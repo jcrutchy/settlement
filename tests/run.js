@@ -9,7 +9,7 @@ const steps = [
     ["engine (alone)", "compare.js", [J(ENGINE), "false", root, "manual"]],
     ["engine + automation", "compare.js", [J(AUTO), "false", root, "manual,solo"]],
     ["engine + automation + world", "compare.js", [J(WORLD), "false", root, "manual,solo,neighbours"]],
-    ["page layer", "page.js", [root]], ["real index.html loader", "loader.js", [root]], ["example mod", "mod.js", []]
+    ["page layer", "page.js", [root]], ["real index.html loader", "loader.js", [root]], ["example mod", "mod.js", []], ["economy rules", "economy.js", []]
 ];
 let bad = 0;
 for (const [name, script, args] of steps) { process.stdout.write(name.padEnd(30)); const r = spawnSync(process.execPath, [path.join(__dirname, script), ...args], { encoding: "utf8" }); const ok = r.status === 0; if (!ok) { bad++; console.log("FAIL\n" + (r.stdout + r.stderr).split("\n").filter(l => /DIFF|FAIL|ERROR|MISMATCH/.test(l)).slice(0, 8).join("\n")); } else console.log("ok"); }

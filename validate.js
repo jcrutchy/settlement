@@ -79,6 +79,7 @@
                 if (!ids.deposits.has(j.deposit)) err(w, `unknown deposit "${j.deposit}"`);
                 else if (!(G.deposits.find(d => d.id === j.deposit).resource in (j.outputs || {}))) warn(w, "deposit resource is not one of its outputs");
             }
+            if (j.surplusOnly !== undefined && typeof j.surplusOnly !== "boolean") err(w, "surplusOnly must be true or false (a surplus-only job, such as a trader, only uses stock above what the next buildings and the settlers' food need)");
             if (j.slots !== undefined) {
                 if (!j.slots || !ids.buildings.has(j.slots.building)) err(w, "slots must name an existing building");
                 else if (!isNum(j.slots.per, 1)) err(w, "slots.per must be a number >= 1");
@@ -252,7 +253,7 @@
         }
         if (G.ai !== undefined) {
             const A = G.ai, cats = ["food", "storage", "research", "production", "housing", "welfare", "policy", "land"];
-            ["spacing", "max", "awayStepSec", "awayMaxSec", "tradeEverySec", "offerEverySec", "offerTtl"].forEach(k => { if (A[k] !== undefined && !isNum(A[k], 1)) err("ai", `${k} must be a number >= 1`); });
+            ["spacing", "max", "minFrontier", "awayStepSec", "awayMaxSec", "tradeEverySec", "offerEverySec", "offerTtl"].forEach(k => { if (A[k] !== undefined && !isNum(A[k], 1)) err("ai", `${k} must be a number >= 1`); });
             if (A.names !== undefined && (!Array.isArray(A.names) || !A.names.length || A.names.some(n => typeof n !== "string"))) err("ai", "names must be a non-empty list of strings");
             const ngIds = new Set(((G.newGame || {}).options || []).map(o => o.id));
             for (const k in A.start || {}) if (!ngIds.has(k)) err("ai", `start sets unknown new-game option "${k}"`); // the AI starts from the same options a new game has (settlers, huts, stock...)

@@ -63,6 +63,8 @@ Neighbours play on the same clock as you. When you were away they catch up in co
 
 **Trade** needs a Market (unlocked by Bartering). Every resource has a `value`; a settlement prices it higher when its stockpile is low and lower when it is full (`trade.scarce`, `trade.glut`), with a `trade.spread` either way, so a round trip always loses a little. Neighbours keep a reserve (`trade.keep`, plus what their settlers eat) and won't sell below it. They also trade with each other, and now and then send you an offer to accept or decline. Resources flagged `"tradable": false` (knowledge) stay home.
 
+Jobs flagged `"surplusOnly": true` (the Market's traders) only use stock above what the next buildings, the next piece of land and five minutes of the settlers' food need, so they can't drain a resource you are saving for. A processing job whose products are all at capacity stops instead of burning its inputs. AI neighbours also keep at least `ai.minFrontier` claimable tiles open and prefer open and contested land, so they are harder to box in.
+
 Saves carry the neighbours' states, so they sync through the gist with everything else. Old saves load with no neighbours.
 
 ## Display and graphics

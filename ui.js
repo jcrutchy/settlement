@@ -46,24 +46,26 @@ function claimTile() {
 
 function renderLogs() { $("log-panel").innerHTML = S.logs.map(l => `<div class="log-entry">${esc(l)}</div>`).join(""); }
 
+// Markup is only replaced when it actually changed: a rebuilt list would throw away the very button the player is about to press (a click needs the
+// same element at press and release) and make the page jump. Only containers written solely by renderAll may use this; numbers inside them are
+// refreshed in place by renderDynamic.
+const HTML_CACHE = new Map();
+function setHTML(id, html) { if (HTML_CACHE.get(id) === html) return false; HTML_CACHE.set(id, html); $(id).innerHTML = html; return true; }
+
 function renderAll() {
     renderLogs(); renderMap();
     const rs = G.resources.filter(r => S.unlocked["res:" + r.id]);
     const badge = "font-size:0.65rem;padding:1px 4px;";
-    $("resources-list").innerHTML = rs.map(r => `<div class="stat-card"><div class="stat-card-content"><span>${r.icon} ${r.name}</span><strong id="res-val-${r.id}">0</strong><div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;"><span class="rate-badge positive" style="${badge}" id="res-prod-${r.id}"></span><span class="rate-badge negative" style="${badge}" id="res-cons-${r.id}"></span><span class="rate-badge neutral" style="${badge}" id="res-net-${r.id}"></span></div></div></div>`).join("");
-    $("manual-actions").innerHTML = rs.filter(r => r.manual).map(r => `<button onclick="UIACT.gather('${r.id}')">+ Gather ${r.name}</button>`).join("");
-    $("tiers-list").innerHTML = (G.pop.tiers || []).filter(t => S.unlocked["tier:" + t.id]).map(t => `<div class="row-item"><div class="row-info"><strong>${esc(((t.icon || "") + " " + t.name).trim())}</strong><span id="tier-info-${t.id}"></span></div><span class="badge" id="tier-val-${t.id}">0%</span></div>`).join("");
-    $("gauges-list").innerHTML = (G.gauges || []).map(g => `<div class="row-item"><div class="row-info"><strong>${esc(((g.icon || "") + " " + g.name).trim())}</strong><span id="gauge-info-${g.id}"></span></div><span class="badge" id="gauge-val-${g.id}">0%</span></div>`).join("");
+    setHTML("resources-list", rs.map(r => `<div class="stat-card"><div class="stat-card-content"><span>${r.icon} ${r.name}</span><strong id="res-val-${r.id}">0</strong><div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;"><span class="rate-badge positive" style="${badge}" id="res-prod-${r.id}"></span><span class="rate-badge negative" style="${badge}" id="res-cons-${r.id}"></span><span class="rate-badge neutral" style="${badge}" id="res-net-${r.id}"></span></div></div></div>`).join(""));
+    setHTML("manual-actions", rs.filter(r => r.manual).map(r => `<button onclick="UIACT.gather('${r.id}')">+ Gather ${r.name}</button>`).join(""));
+    setHTML("tiers-list", (G.pop.tiers || []).filter(t => S.unlocked["tier:" + t.id]).map(t => `<div class="row-item"><div class="row-info"><strong>${esc(((t.icon || "") + " " + t.name).trim())}</strong><span id="tier-info-${t.id}"></span></div><span class="badge" id="tier-val-${t.id}">0%</span></div>`).join(""));
+    setHTML("gauges-list", (G.gauges || []).map(g => `<div class="row-item"><div class="row-info"><strong>${esc(((g.icon || "") + " " + g.name).trim())}</strong><span id="gauge-info-${g.id}"></span></div><span class="badge" id="gauge-val-${g.id}">0%</span></div>`).join(""));
     buildBar(); renderPolicies(); buildNeighbours();
-    $("deposits-list").innerHTML = G.deposits.map(d => `<div class="row-item"><div class="row-info"><strong>${d.name}</strong><span id="dep-${d.id}"></span></div></div>`).join("");
-    $("jobs-list").innerHTML = G.jobs.filter(j => S.unlocked["job:" + j.id]).map(j => `<div class="row-item"><div class="row-info"><strong>${j.name}</strong><span id="job-info-${j.id}"></span></div><div class="button-row" style="align-items:center;"><button onclick="UIACT.adjustJob('${j.id}',-1)">-</button><span class="badge" id="job-val-${j.id}">0</span><button id="job-add-${j.id}" onclick="UIACT.adjustJob('${j.id}',1)">+</button></div></div>`).join("");
-    $("buildings-list").innerHTML = G.buildings.filter(b => S.unlocked["bld:" + b.id]).map(b => `<div class="row-item"><div class="row-info"><strong id="bld-name-${b.id}"></strong><span id="bld-desc-${b.id}"></span></div><button id="bld-btn-${b.id}" onclick="UIACT.build('${b.id}')">Build</button></div>`).join("");
+    setHTML("deposits-list", G.deposits.map(d => `<div class="row-item"><div class="row-info"><strong>${d.name}</strong><span id="dep-${d.id}"></span></div></div>`).join(""));
+    setHTML("jobs-list", G.jobs.filter(j => S.unlocked["job:" + j.id]).map(j => `<div class="row-item"><div class="row-info"><strong>${j.name}</strong><span id="job-info-${j.id}"></span></div><div class="button-row" style="align-items:center;"><button onclick="UIACT.adjustJob('${j.id}',-1)">-</button><span class="badge" id="job-val-${j.id}">0</span><button id="job-add-${j.id}" onclick="UIACT.adjustJob('${j.id}',1)">+</button></div></div>`).join(""));
+    setHTML("buildings-list", G.buildings.filter(b => S.unlocked["bld:" + b.id]).map(b => `<div class="row-item"><div class="row-info"><strong id="bld-name-${b.id}"></strong><span id="bld-desc-${b.id}"></span></div><button id="bld-btn-${b.id}" onclick="UIACT.build('${b.id}')">Build</button></div>`).join(""));
     const techs = G.techs.filter(q => S.unlocked["tech:" + q.id] && !S.tech[q.id]);
-    $("tech-list").replaceChildren(...(techs.length ? techs.map(q => {
-        const d = document.createElement("div"); d.className = "row-item";
-        d.innerHTML = `<div class="row-info"><strong>${esc(q.name)}</strong><span>${esc(q.desc || "")} Cost: ${esc(costStr(q.cost))}</span></div><button id="tech-btn-${q.id}" onclick="UIACT.research('${q.id}')">Research</button>`;
-        return d;
-    }) : [Object.assign(document.createElement("span"), { className: "hint", textContent: "Nothing to research right now. More appears as you build." })]));
+    setHTML("tech-list", techs.length ? techs.map(q => `<div class="row-item"><div class="row-info"><strong>${esc(q.name)}</strong><span>${esc(q.desc || "")} Cost: ${esc(costStr(q.cost))}</span></div><button id="tech-btn-${q.id}" onclick="UIACT.research('${q.id}')">Research</button></div>`).join("") : `<span class="hint">Nothing to research right now. More appears as you build.</span>`);
     renderDynamic();
 }
 
@@ -105,7 +107,7 @@ const saveSettings = () => { try { localStorage.setItem(SKEY, JSON.stringify({ r
 
 const applyLayout = () => { // resources: "bar" is the compact Civ-style top bar, "boxes" the stockpile cards, "auto" picks the bar on narrow screens
     $("map").style.height = SETTINGS.layout.mapHeightVh + "vh"; const m = SETTINGS.layout.resources;
-    document.body.classList.toggle("resbar", m === "bar" || (m === "auto" && window.innerWidth < 900));
+    document.body.classList.toggle("resbar-mode", m === "bar" || (m === "auto" && window.innerWidth < 900));
 };
 
 async function loadSettings() {
@@ -209,11 +211,7 @@ function renderGoals() { // the locked things closest to unlocking
     [["res", G.resources, "resource"], ["job", G.jobs, "role"], ["bld", G.buildings, "structure"], ["tech", G.techs, "technology"]].forEach(([k, list, label]) =>
         list.forEach(x => { if (!S.unlocked[k + ":" + x.id]) need.push({ x, label, p: prog(S, x.requires) }); }));
     need.sort((a, b) => b.p - a.p);
-    $("goals").replaceChildren(...(need.length ? need.slice(0, 4).map(n => {
-        const d = document.createElement("div"); d.className = "row-item";
-        d.innerHTML = `<div class="row-info"><strong>${esc(((n.x.icon || "") + " " + n.x.name).trim())}</strong><span>${n.label} · needs ${esc(needText(S, n.x.requires))}</span></div><span class="badge">${Math.round(n.p * 100)}%</span>`;
-        return d;
-    }) : [Object.assign(document.createElement("span"), { className: "hint", textContent: "Everything is unlocked." })]));
+    setHTML("goals", need.length ? need.slice(0, 4).map(n => `<div class="row-item"><div class="row-info"><strong>${esc(((n.x.icon || "") + " " + n.x.name).trim())}</strong><span>${n.label} · needs ${esc(needText(S, n.x.requires))}</span></div><span class="badge">${Math.round(n.p * 100)}%</span></div>`).join("") : `<span class="hint">Everything is unlocked.</span>`);
 }
 
 const fxBits = o => { const pc = v => (v > 0 ? "+" : "") + Math.round(v * 100) + "%"; return [o.growth ? `${pc(o.growth)} arrivals` : "", o.output ? `${pc(o.output)} output` : ""].filter(Boolean).join(", "); };
@@ -235,10 +233,10 @@ const upkeepStr = o => Object.entries(o || {}).map(([k, v]) => `${+(S.pop * v * 
 function renderPolicies() {
     const list = (G.policies || []).filter(p => S.unlocked["pol:" + p.id]);
     $("policy-panel").classList.toggle("hidden", !list.length);
-    $("policy-list").innerHTML = (G.policyGroups || []).map(g => {
+    setHTML("policy-list", (G.policyGroups || []).map(g => {
         const ps = list.filter(p => p.group === g.id); if (!ps.length) return "";
         return `<h3 class="muted" style="margin:10px 0 4px;">${esc(g.name)}</h3>` + ps.map(p => `<div class="row-item"><div class="row-info"><strong>${esc(p.icon + " " + p.name)}</strong><span id="pol-desc-${p.id}"></span></div><button id="pol-btn-${p.id}" onclick="UIACT.togglePolicy('${p.id}')">Adopt</button></div>`).join("");
-    }).join("");
+    }).join(""));
 }
 
 function updatePolicies() {
@@ -262,8 +260,8 @@ let selBar = null;
 
 function buildBar() {
     const rs = G.resources.filter(r => S.unlocked["res:" + r.id]);
-    $("resbar-items").innerHTML = `<span class="ri" data-k="pop">👥<b id="rb-pop"></b></span>` + (G.gauges || []).map(g => `<span class="ri" data-k="g:${g.id}">${g.icon || ""}<b id="rb-g-${g.id}"></b></span>`).join("")
-        + rs.map(r => `<span class="ri" data-k="r:${r.id}">${r.icon}<b id="rb-v-${r.id}"></b><small id="rb-n-${r.id}"></small></span>`).join("");
+    setHTML("resbar-items", `<span class="ri" data-k="pop">👥<b id="rb-pop"></b></span>` + (G.gauges || []).map(g => `<span class="ri" data-k="g:${g.id}">${g.icon || ""}<b id="rb-g-${g.id}"></b></span>`).join("")
+        + rs.map(r => `<span class="ri" data-k="r:${r.id}">${r.icon}<b id="rb-v-${r.id}"></b><small id="rb-n-${r.id}"></small></span>`).join(""));
     $("resbar-items").onclick = e => { const t = e.target.closest(".ri"); if (t) { selBar = selBar === t.dataset.k ? null : t.dataset.k; renderDynamic(); } };
 }
 

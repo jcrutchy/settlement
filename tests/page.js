@@ -46,5 +46,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); 
     }
     // inline handler strings only use things that exist
     const html = run(`document.getElementById("resources-list").innerHTML + ""`); ok(typeof UIACT === "object" || html !== undefined, "UIACT present for inline handlers");
+    ok(run(`setHTML("jobs-list", HTML_CACHE.get("jobs-list")) === false && setHTML("buildings-list", HTML_CACHE.get("buildings-list")) === false`), "unchanged lists are not rebuilt (buttons keep their identity)");
+    run(`renderAll()`); { const css = fs.readFileSync(ROOT + "/style.css", "utf8"), js = fs.readFileSync(ROOT + "/ui.js", "utf8");
+      ok(!/(^|\n)\.resbar\s*\{[^}]*display:\s*none/.test(css) && /classList\.toggle\("resbar-mode"/.test(js), "top bar mode class cannot hide the page (body.resbar-mode vs #resbar)"); }
     console.log(fails ? fails + " FAILED" : "all passed"); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error("ERROR", e.stack || e); process.exit(2); });

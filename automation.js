@@ -34,15 +34,19 @@ function autoTrim(S) { // release a worker from an input-starved job or an over-
         const j = G.jobs.find(x => x.deposit === d.id && S.jobs[x.id] > 0);
         if (j) { const n = Math.ceil(S.jobs[j.id] / 3); S.jobs[j.id] -= n; S.rev++; RUN(S).autoNote = true; log(S, `released ${n} ${j.name}${n > 1 ? "s" : ""}: ${d.name} is exhausted.`); RUN(S).autoNote = false; return true; }
     }
-    const R = flows(S, 1).R;
+    const R = flows(S, 1).R, flo = surplusFloor(S);
+    // with nobody idle and something wanted still short, workers parked on full stockpiles are the only ones to move, so accept a thin surplus
+    const slack = getIdle(S) === 0 && Object.entries(wants(S)).some(([k, v]) => S.res[k] < v && netOf(R, k) < 0.3) ? 0.05 : 0.5;
     for (const j of G.jobs) { // everything this job makes is full and in surplus: let some workers go so they can be reassigned
         const ks = Object.keys(j.outputs);
-        if (S.jobs[j.id] > 1 && ks.every(k => S.res[k] >= capOf(S, k) * 0.98 && netOf(R, k) > 0.15 * R[k].c + 0.5)) { const n = Math.ceil(S.jobs[j.id] / 5); S.jobs[j.id] -= n; S.rev++; RUN(S).autoNote = true; log(S, `released ${n} ${j.name}${n > 1 ? "s" : ""}: ${ks.map(k => RES[k].name).join("/")} is full.`); RUN(S).autoNote = false; return true; }
+        // a processing job with everything it makes full has stopped (see flows), so it shows no surplus; with nobody idle it is just parked workers
+        const parked = slack < 0.5 && j.inputs && ks.every(k => S.res[k] >= capOf(S, k) * 0.98);
+        if (S.jobs[j.id] > 1 && (parked || ks.every(k => S.res[k] >= capOf(S, k) * 0.98 && netOf(R, k) > 0.15 * R[k].c + slack))) { const n = Math.ceil(S.jobs[j.id] / 5); S.jobs[j.id] -= n; S.rev++; RUN(S).autoNote = true; log(S, `released ${n} ${j.name}${n > 1 ? "s" : ""}: ${ks.map(k => RES[k].name).join("/")} is full.`); RUN(S).autoNote = false; return true; }
     }
     for (const j of G.jobs) {
-        if (S.jobs[j.id] > 0 && Object.keys(j.inputs || {}).some(k => S.res[k] < 1 && netOf(R, k) <= 0)) { // starved of an input: release a third at once (min 1), not one per tick
+        if (S.jobs[j.id] > 0 && Object.keys(j.inputs || {}).some(k => jobStock(S, j, k, flo) < 1 && netOf(R, k) <= 0)) { // starved of an input: release a third at once (min 1), not one per tick
             const n = Math.max(1, Math.ceil(S.jobs[j.id] / 3)); S.jobs[j.id] -= n; S.rev++; RUN(S).autoNote = true;
-            log(S, `released ${n > 1 ? n : "a"} ${j.name}${n > 1 ? "s" : ""}: out of ${Object.keys(j.inputs).filter(k => S.res[k] < 1 && netOf(R, k) <= 0).map(k => RES[k].name).join("/")}.`); RUN(S).autoNote = false; return true;
+            log(S, `released ${n > 1 ? n : "a"} ${j.name}${n > 1 ? "s" : ""}: out of ${Object.keys(j.inputs).filter(k => jobStock(S, j, k, flo) < 1 && netOf(R, k) <= 0).map(k => RES[k].name).join("/")}.`); RUN(S).autoNote = false; return true;
         }
     }
     for (const d of G.deposits) {
@@ -57,13 +61,14 @@ function autoTrim(S) { // release a worker from an input-starved job or an over-
 
 function autoAssign(S) { // put idle settlers where something is actually needed: low food first, then whatever the next purchases lack
     let did = false, idle = getIdle(S);
+    const flo = surplusFloor(S);
     while (idle > 0) { // each pass re-plans, then moves a batch (a twelfth of the idle) so thousands of idle settlers cost a dozen passes, not thousands
         const R = flows(S, 1).R, want = wants(S); let best = null, top = 0, bestNeed = Infinity;
         G.jobs.forEach(j => {
             if (!S.unlocked["job:" + j.id] || S.jobs[j.id] >= slotCap(S, j)) return;
             if (j.deposit && !(S.dep[j.deposit].cap > 0 && S.dep[j.deposit].amt > 1)) return;
             if (j.deposit && DEP[j.deposit].regrow && workersOn(S, DEP[j.deposit]) >= sustain(S, DEP[j.deposit])) return; // more hands would only strip the deposit
-            if (Object.keys(j.inputs || {}).some(k => S.res[k] < 5 || (netOf(R, k) < 0 && S.res[k] < 0.5 * capOf(S, k) && S.res[k] < 300 * j.inputs[k] * (S.jobs[j.id] + 1)))) return; // would stand idle, or deepen a shortage of its input (a stock that covers five minutes of work is fine)
+            if (Object.keys(j.inputs || {}).some(k => jobStock(S, j, k, flo) < 5 || (netOf(R, k) < 0 && S.res[k] < 0.5 * capOf(S, k) && S.res[k] < 300 * j.inputs[k] * (S.jobs[j.id] + 1)))) return; // would stand idle, or deepen a shortage of its input (a stock that covers five minutes of work is fine)
             let score = 0, need = Infinity;
             Object.keys(j.outputs).forEach(k => {
                 let w, nd = Infinity;
@@ -197,6 +202,11 @@ function autoHousing(S, reserve) { // build the best affordable housing when the
     return best ? autoDo(S, () => build(S, best.id)) : false;
 }
 
+function frontier(S) { // the distinct tiles this settlement could claim right now
+    const seen = new Set();
+    owned(S).forEach(t => nb4.forEach(([dx, dy]) => { const x = t.x + dx, y = t.y + dy; if (claimable(S, x, y)) seen.add(K(x, y)); }));
+    return [...seen];
+}
 function autoClaim(S, force, reserve) { // when building space runs out, or a wanted deposit is missing or thin, claim the most useful neighbouring tile
     reserve = reserve || {};
     if (!force && !claimOk(S)) return false;
@@ -207,7 +217,9 @@ function autoClaim(S, force, reserve) { // when building space runs out, or a wa
         const missing = (e.cap === 0 || (!d.regrow && e.amt < 1)) && S.res[d.resource] < 1.5 * (wnt[d.resource] || 0) && G.jobs.some(j => j.deposit === d.id);
         if (thin || missing) dterr(d).forEach(t => goal.add(t));
     });
-    if (!force && !goal.size && owned(S).filter(t => !t.b && !TD[terrainAt(t.x, t.y)].water).length >= 2) return false;
+    const ai = S.pid > 0; // a neighbour also keeps its frontier open: a settlement that lets itself be boxed in has nowhere left to grow
+    const open = ai ? frontier(S).length : Infinity, cramped = open < ((G.ai && G.ai.minFrontier) || 12);
+    if (!force && !goal.size && !cramped && owned(S).filter(t => !t.b && !TD[terrainAt(t.x, t.y)].water).length >= 2) return false;
     const c = claimCost(S); if (!afford1(S, c, force ? 1 : 1.5) || !keeps(S, c, reserve)) return false;
     const toward = (x, y) => { // how close is the nearest tile of a wanted terrain (0 = this one)
         if (!goal.size) return 99;
@@ -218,7 +230,9 @@ function autoClaim(S, force, reserve) { // when building space runs out, or a wa
     owned(S).forEach(t => nb4.forEach(([dx, dy]) => {
         const x = t.x + dx, y = t.y + dy; if (!claimable(S, x, y)) return;
         const tid = terrainAt(x, y), td = TD[tid], d0 = toward(x, y);
-        const sc = (td.water ? -3 : 1) - dist({ x, y }, S.center) * 0.3 + (G.deposits.some(d => dterr(d).includes(tid) && S.dep[d.id].cap === 0) ? 1.5 : 0) + (d0 === 0 ? 4 : Math.max(0, 3 - 0.4 * d0));
+        let room = 0, contested = 0; // AI only: unclaimed land beyond this tile, and whether someone else already holds a neighbour of it
+        if (ai) { for (let ey = -1; ey <= 1; ey++) for (let ex = -1; ex <= 1; ex++) if (ex || ey) { const k2 = K(x + ex, y + ey); if (!WS.owner.has(k2) && !TD[terrainAt(x + ex, y + ey)].water) room++; } nb4.forEach(([ex, ey]) => { const o = WS.owner.get(K(x + ex, y + ey)); if (o && o.pid !== S.pid) contested = 1; }); }
+        const sc = (td.water ? -3 : 1) - dist({ x, y }, S.center) * (ai ? 0.1 : 0.3) + room * 0.25 + contested * 1.5 + (G.deposits.some(d => dterr(d).includes(tid) && S.dep[d.id].cap === 0) ? 1.5 : 0) + (d0 === 0 ? 4 : Math.max(0, 3 - 0.4 * d0));
         if (sc > top) { top = sc; best = [x, y]; }
     }));
     return best ? autoDo(S, () => claimAt(S, best[0], best[1])) : false;

@@ -88,8 +88,17 @@ function tierFloor(S) { // what the next buildings and technologies still need o
     return m;
 }
 
+function surplusFloor(S) { // what a surplus-only job (a trader) leaves alone: what the next buildings and techs still need, the next piece of land (with a cushion, as automation wants one), and five minutes of what settlers eat
+    const f = tierFloor(S), land = claimCost(S);
+    for (const k in land) f[k] = Math.max(f[k] || 0, Math.min(land[k] * 1.25, capOf(S, k) * 0.9));
+    for (const k in G.pop.needs) f[k] = Math.max(f[k] || 0, S.pop * G.pop.needs[k] * 300);
+    return f;
+}
+const jobStock = (S, j, k, flo) => j.surplusOnly ? Math.max(0, S.res[k] - (flo[k] || 0)) : S.res[k]; // how much of input k job j may use (flo: surplusFloor)
+
 function flows(S, dt) { // production/consumption per second for the next dt seconds
     const R = {}, harvest = {}, paid = {}, T = {};
+    let sfl = null; // surplusFloor, worked out only if a surplus-only job has workers
     let gMult = 0, oMult = 0, satSum = 0, satN = 0;
     G.resources.forEach(r => R[r.id] = { p: 0, c: 0 });
     for (const k in G.pop.needs) R[k].c += S.pop * G.pop.needs[k];
@@ -126,8 +135,10 @@ function flows(S, dt) { // production/consumption per second for the next dt sec
     G.jobs.forEach(j => {
         const n = S.jobs[j.id]; if (!n) return;
         let e = 1; // efficiency: limited by input stock
-        for (const k in j.inputs || {}) { const need = n * j.inputs[k] * dt; if (need > 0) e = Math.min(e, S.res[k] / need); }
+        const sf = j.surplusOnly ? (sfl = sfl || surplusFloor(S)) : null;
+        for (const k in j.inputs || {}) { const need = n * j.inputs[k] * dt; if (need > 0) e = Math.min(e, (sf ? jobStock(S, j, k, sf) : S.res[k]) / need); }
         e = Math.min(1, e);
+        if (j.inputs && Object.keys(j.outputs).every(k => S.res[k] >= capOf(S, k) - 1e-6)) e = 0; // a processing job whose products are all at capacity stops, instead of burning inputs to make what would be thrown away
         const d = j.deposit && S.dep[j.deposit], wear = j.slots ? strength(S, j.slots.building) : 1;
         for (const k in j.outputs) {
             let o = n * j.outputs[k] * e * (1 + eff(S, "outputMult", k)) * om * wear;

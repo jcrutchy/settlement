@@ -200,8 +200,8 @@ footer { display: flex; justify-content: space-between; margin-top: 20px; }
 #auto-panel select, #auto-panel button, #newgame-panel input[type=number], #newgame-panel input[type=text], #newgame-panel select, #display-panel select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; font: 0.85rem var(--font-mono); max-width: 100%; }
 
 /* compact resource bar (Display > Resources): hidden unless the bar mode is on */
-.resbar { display: none; }
-body.resbar .resbar { display: block; position: sticky; top: 0; z-index: 30; margin: -16px -16px 12px; padding: 6px 16px; background: rgba(15, 17, 21, 0.96); border-bottom: 1px solid var(--border); backdrop-filter: blur(4px); }
+#resbar { display: none; }
+body.resbar-mode #resbar { display: block; position: sticky; top: 0; z-index: 30; margin: -16px -16px 12px; padding: 6px 16px; background: rgba(15, 17, 21, 0.96); border-bottom: 1px solid var(--border); backdrop-filter: blur(4px); }
 .resbar-items { display: flex; flex-wrap: wrap; gap: 2px 10px; font: 0.8rem var(--font-mono); }
 .ri { display: inline-flex; align-items: baseline; gap: 3px; cursor: pointer; white-space: nowrap; padding: 1px 4px; border-radius: 3px; user-select: none; }
 .ri:hover { background: #232832; }
@@ -210,8 +210,13 @@ body.resbar .resbar { display: block; position: sticky; top: 0; z-index: 30; mar
 .ri small.pos { color: #34d399; } .ri small.neg { color: #f87171; }
 .ri b.full { color: var(--accent); } .ri b.low { color: #f87171; }
 .resbar-detail { font: 0.75rem var(--font-mono); color: var(--muted); margin-top: 3px; min-height: 1.3em; overflow-wrap: anywhere; }
-body.resbar #resources-list, body.resbar .p-stock h2 { display: none; }
-body.resbar .p-stock:not(:has(#manual-actions button)) { display: none; }
-body.resbar .p-stock #manual-actions { margin-top: 0 !important; }
-body.resbar .panel { padding: 10px 12px; margin-bottom: 10px; }
-@media (min-width: 1000px) { body.resbar:has(.cols) .resbar { margin: -16px -24px 12px; padding: 6px 24px; } }
+body.resbar-mode #resources-list, body.resbar-mode .p-stock h2 { display: none; }
+body.resbar-mode .p-stock:not(:has(#manual-actions button)) { display: none; }
+body.resbar-mode .p-stock #manual-actions { margin-top: 0 !important; }
+body.resbar-mode .panel { padding: 10px 12px; margin-bottom: 10px; }
+@media (min-width: 1000px) { body.resbar-mode:has(.cols) #resbar { margin: -16px -24px 12px; padding: 6px 24px; } }
+
+/* steady layout: warnings float over the page instead of pushing it down, and rows that update every second keep a minimum height */
+.alert { position: fixed; left: 12px; right: 12px; bottom: 12px; max-width: 520px; z-index: 40; pointer-events: none; margin: 0; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5); }
+.row-info span[id^="bld-desc-"], .row-info span[id^="job-info-"], .row-info span[id^="pol-desc-"] { min-height: 2.6em; }
+.row-item button { touch-action: manipulation; }
