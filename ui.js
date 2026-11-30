@@ -19,7 +19,8 @@ function armed(btn, label, fn, ctx) { // two-tap confirm that works on phones (n
 
 function recenter() { cam = { x: S.center.x + 0.5, y: S.center.y + 0.5 }; }
 
-const clampZoom = z => Math.max(8, Math.min(64, z));
+const ZMIN = 2, ZMAX = 96, ZFAR = 6; // zoom range (pixels per tile); below ZFAR the renderer plugins are bypassed for a fast flat view
+const clampZoom = z => Math.max(ZMIN, Math.min(ZMAX, z));
 
 function tapTile(k) { // placing = key of the tile whose building is being moved
     const t = S.own[k];
@@ -146,7 +147,27 @@ function drawMap() {
     const bw = Math.round(W * dpr), bh = Math.round(Hh * dpr);
     if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; } // keep the bitmap in step with the displayed size, or tiles stretch
     const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (zoom < ZFAR) { drawFar(c, W, Hh); return; }
     rd.draw({ ctx: c, W, H: Hh, cam, zoom, time: performance.now() / 1000, world: WORLD, opts: optsOf(rd) });
+}
+
+function drawFar(c, W, H) { // zoomed far out: flat colour blocks (one per s x s tiles) instead of the renderer, so a screen of tens of thousands of tiles stays quick
+    const z = zoom, s = Math.max(1, Math.ceil(4 / z)), PX = x => (x - cam.x) * z + W / 2, PY = y => (y - cam.y) * z + H / 2;
+    const x1 = Math.ceil(cam.x + W / 2 / z), y1 = Math.ceil(cam.y + H / 2 / z), a0 = Math.floor((cam.x - W / 2 / z) / s) * s, b0 = Math.floor((cam.y - H / 2 / z) / s) * s; // blocks sit on a fixed grid, so they don't shimmer while panning
+    c.fillStyle = "#0b0d10"; c.fillRect(0, 0, W, H);
+    for (let y = b0; y <= y1; y += s) for (let x = a0; x <= x1; x += s) { c.fillStyle = TD[terrainAt(x + (s >> 1), y + (s >> 1))].color; c.fillRect(PX(x), PY(y), s * z + 0.5, s * z + 0.5); }
+    const mark = (st, color, alpha, dot) => { // territory tint, plus a dot on built tiles once they are big enough to see
+        c.fillStyle = color; c.globalAlpha = alpha;
+        for (const k in st.own) { const o = st.own[k], px = PX(o.x), py = PY(o.y); if (px > W || py > H || px < -z || py < -z) continue; c.fillRect(px, py, z + 0.5, z + 0.5); }
+        if (z >= 3) { c.fillStyle = dot; c.globalAlpha = 0.9; const d = Math.max(1.5, z * 0.45); for (const k in st.own) { const o = st.own[k]; if (!o.b) continue; const px = PX(o.x), py = PY(o.y); if (px > W || py > H || px < -z || py < -z) continue; c.fillRect(px + (z - d) / 2, py + (z - d) / 2, d, d); } }
+        c.globalAlpha = 1;
+    };
+    (S.rivals || []).forEach(r => mark(r.st, r.color, 0.5, r.color));
+    mark(S, "#ffffff", 0.32, "#fde68a");
+    c.textAlign = "center"; c.textBaseline = "middle"; // town centres, so you can always find your way back
+    const icon = (ct, ic) => { const px = PX(ct.x + 0.5), py = PY(ct.y + 0.5); if (px < -20 || py < -20 || px > W + 20 || py > H + 20) return; c.font = Math.max(12, Math.round(z * 4)) + "px sans-serif"; c.fillText(ic, px, py); };
+    (S.rivals || []).forEach(r => icon(r.st.center, r.icon)); icon(S.center, G.map.centerIcon);
+    if (selTile && S.own[selTile]) { const o = S.own[selTile]; c.strokeStyle = "#e2e8f0"; c.lineWidth = 2; c.strokeRect(PX(o.x) + 1, PY(o.y) + 1, Math.max(2, z - 2), Math.max(2, z - 2)); }
 }
 
 function renderDisplayUI() {

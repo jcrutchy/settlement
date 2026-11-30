@@ -150,6 +150,7 @@ function wants(S) { // the biggest single purchase of each resource that is curr
     G.techs.forEach(q => { if (S.unlocked["tech:" + q.id] && !S.tech[q.id]) add(q.cost); });
     const req = c => { if (!c) return; (c.all || c.any || []).forEach(req); if (c.resource !== undefined) m[c.resource] = Math.max(m[c.resource] || 0, c.gte); };
     G.buildings.forEach(b => { if (!S.unlocked["bld:" + b.id]) req(b.requires); }); // e.g. stone for a storehouse that is still locked
+    G.techs.forEach(q => { if (!S.unlocked["tech:" + q.id] && !S.tech[q.id]) req(q.requires); }); // e.g. hides for a technology that is still locked: without this, nothing ever builds the trapper's hut
     return m;
 }
 
@@ -263,10 +264,19 @@ function producePlan(S, R) { // build what a wanted resource, or a locked techno
         }
         return null;
     };
-    for (const k of keys) { if (!R[k] || S.res[k] >= w[k] || R[k].p > 0.01) continue; const b = plan(k, 0); if (b) return { b }; }
+    const viable = (b, depth) => { // a building whose cost needs something nobody makes can never be bought: build the maker of it first, or skip this building, so it can't block every other plan
+        if (depth > 3) return null;
+        const c = costOf(S, b);
+        for (const k in c) {
+            if (S.res[k] >= c[k] || R[k].p > 0.01) continue;
+            const pb = plan(k, 0); return pb && pb.id !== b.id ? viable(pb, depth + 1) : null;
+        }
+        return b;
+    };
+    for (const k of keys) { if (!R[k] || S.res[k] >= w[k] || R[k].p > 0.01) continue; const b = plan(k, 0), v = b && viable(b, 0); if (v) return { b: v }; }
     // technologies still locked behind a building count (e.g. a second farm)
     const terms = c => !c ? [] : c.all || c.any ? (c.all || c.any).flatMap(terms) : c.building !== undefined && S.bld[c.building] < c.gte ? [c.building] : [];
-    for (const q of G.techs) { if (S.unlocked["tech:" + q.id]) continue; for (const bid of terms(q.requires)) if (S.unlocked["bld:" + bid] && canPlace(S, bOf(bid))) return { b: bOf(bid) }; }
+    for (const q of G.techs) { if (S.unlocked["tech:" + q.id]) continue; for (const bid of terms(q.requires)) if (S.unlocked["bld:" + bid] && canPlace(S, bOf(bid))) { const v = viable(bOf(bid), 0); if (v) return { b: v }; } }
     return null;
 }
 

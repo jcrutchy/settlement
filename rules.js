@@ -74,7 +74,7 @@ function applyRules(rules) { // working copy of the game data = pristine data pl
     for (const p in rules || {}) setPath(G, p, rules[p]);
     [RES, DEP, TD].forEach(m => Object.keys(m).forEach(k => delete m[k]));
     G.resources.forEach(r => RES[r.id] = r); G.deposits.forEach(d => DEP[d.id] = d); G.map.terrain.forEach(t => TD[t.id] = t);
-    TCACHE.clear();
+    TCACHE.clear(); EFFN = -1; // drop cached effect lists: they point at objects from the previous G
 }
 
 const optDefault = o => o.default !== undefined ? o.default : o.kind === "rule" ? getPath(GP, o.path) : o.kind === "resource" ? (GP.resources.find(r => r.id === o.resource).initial || 0) : o.type === "bool" ? false : 0;

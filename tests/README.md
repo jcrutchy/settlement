@@ -12,3 +12,4 @@ If you change rules or balance on purpose, the hashes will differ; run `node tes
 - `earth.js`: the real-Earth map (known places, start regions, save and load with neighbours).
 - `content.js`: plays every job, building effect, tier and policy in `gamedata.json`.
 - `validate-data.js`: runs the data validator (shape and reachability) from the command line.
+- `soak.js`: long headless runs with automation on (`node tests/soak.js --hours 12 --seeds 1,2,3`; options `--preset`, `--neighbours`, `--stall`, `--csv`). Not part of `run.js` because it takes minutes. Reports when techs arrive, the longest stretch with no progress, resources often empty or at capacity, and invariant violations (NaN, negative, over capacity); exits 1 on a violation or a long stall.

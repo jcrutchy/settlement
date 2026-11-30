@@ -40,6 +40,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); 
     run(`addRival(S); renderAll();`); ok(run("S.rivals.length") === 3, "add neighbour from the page");
     // renderers draw neighbour tiles
     const c2d = new Proxy({}, { get: (t, k) => k in t ? t[k] : () => undefined, set: (t, k, v) => { t[k] = v; return true; } }); ctx.__c = c2d;
+    ok(run(`(() => { for (const z of [2, 3.5, 5.9]) { zoom = z; drawFar(__c, 1200, 800); } zoom = 28; return clampZoom(0.1) === 2 && clampZoom(1e3) === 96 && clampZoom(28) === 28; })()`), "far-zoom view draws, and the zoom range is 2 to 96");
     for (const id of ["classic", "painted"]) {
         const n = run(`(() => { cam = { x: S.rivals[0].st.center.x + 0.5, y: S.rivals[0].st.center.y + 0.5 }; zoom = 28; const rd = RENDERERS["${id}"]; let f = 0; for (let y = -10; y <= 10; y++) for (let x = -14; x <= 14; x++) if (WORLD.foreign(Math.floor(cam.x) + x, Math.floor(cam.y) + y)) f++; rd.draw({ ctx: __c, W: 800, H: 600, cam, zoom, time: 0, world: WORLD, opts: optsOf(rd) }); return f; })()`);
         ok(n > 0, `${id} renderer draws ${n} neighbour tiles`);

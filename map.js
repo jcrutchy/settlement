@@ -76,7 +76,7 @@ function genTerrain(x, y, sd, f) { // first terrain whose gen rules all match wi
 
 function terrainAt(x, y) {
     const k = K(x, y); let t = TCACHE.get(k);
-    if (t === undefined) { t = WMAP ? mapTerrain(WMAP, x, y, WSEED) : genTerrain(x, y, WSEED); if (TCACHE.size > 80000) TCACHE.clear(); TCACHE.set(k, t); }
+    if (t === undefined) { t = WMAP ? mapTerrain(WMAP, x, y, WSEED) : genTerrain(x, y, WSEED); if (TCACHE.size > 250000) TCACHE.clear(); TCACHE.set(k, t); }
     return t;
 }
 
