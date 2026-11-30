@@ -1,0 +1,31 @@
+[
+ {
+  "id": "earth-10km",
+  "name": "Earth (10 km tiles)",
+  "starts": [
+   "Rhine delta",
+   "Thames valley",
+   "Loire",
+   "Rhone",
+   "Po valley",
+   "Danube bend",
+   "Vistula",
+   "Dnieper",
+   "Volga",
+   "Ganges",
+   "Yangtze",
+   "Yellow River",
+   "Mekong",
+   "Honshu",
+   "Mississippi",
+   "Ohio valley",
+   "Great Lakes",
+   "Hudson",
+   "Amazon",
+   "Parana",
+   "Zambezi",
+   "Murray-Darling",
+   "Canterbury plains"
+  ]
+ }
+]

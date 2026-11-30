@@ -1,9 +1,51 @@
 "use strict";
 // The map (endless, generated from the seed; only owned tiles are stored), who holds which tile, hauling and placement.
-let TD = {}, TCACHE = new Map(), WSEED = null;
+let TD = {}, TCACHE = new Map(), WSEED = null, WMAP = null, WMAPID = null;
+const MAPS = {}; // real-world map sources by id, registered once their raster has been read (the page layer or a test does that; the engine does no I/O)
 const WS = { owner: new Map() }; // tile key -> { pid, t } for every settlement on the map (derived from each state's own tiles; see rebuildWorld)
 
-function setWorld(seed) { if (WSEED !== seed) { WSEED = seed; TCACHE.clear(); } }
+function setWorld(seed, mapId) { // mapId: undefined leaves the map as it is, null or "" selects the generated endless one, an id selects a registered real-world map
+    let reset = false;
+    if (mapId !== undefined && (mapId || null) !== WMAPID) {
+        if (mapId && !MAPS[mapId]) throw new Error(`map "${mapId}" is not loaded`);
+        WMAPID = mapId || null; WMAP = WMAPID ? MAPS[WMAPID] : null; reset = true;
+    }
+    if (WSEED !== seed) { WSEED = seed; reset = true; }
+    if (reset) TCACHE.clear();
+}
+
+// --- REAL-WORLD MAPS ---
+// A map source is a raster of palette indexes, one byte per tile, row-major, with tile (0, 0) at column ox, row oy (see tools/mkearth.py).
+// A palette entry is either { t: terrainId } (placed as it is) or { e, m } (a pseudo elevation and moisture handed to the same terrain rules the
+// generated map uses, so ore beds and clay banks still form blobs inside hills and along shores). Tiles beyond the raster use the edge entry.
+function registerMap(meta, bytes) {
+    if (!bytes || bytes.length !== meta.w * meta.h) throw new Error(`map "${meta.id}": raster has ${bytes ? bytes.length : 0} tiles, expected ${meta.w * meta.h}`);
+    const fb = G.map.terrain[G.map.terrain.length - 1].id;
+    const pal = meta.palette.map(p => p.t !== undefined ? { t: TD[p.t] ? p.t : fb } : { e: p.e, m: p.m });
+    const edge = Math.max(0, meta.palette.findIndex(p => p.name === meta.edge));
+    return (MAPS[meta.id] = { id: meta.id, name: meta.name, w: meta.w, h: meta.h, ox: meta.ox, oy: meta.oy, km: meta.km, R: meta.radiusKm, edge, data: bytes, pal, starts: meta.starts || [] });
+}
+
+function mapTerrain(m, x, y, sd) {
+    const cx = x + m.ox, cy = y + m.oy, i = cx >= 0 && cx < m.w && cy >= 0 && cy < m.h ? m.data[cy * m.w + cx] : m.edge, p = m.pal[i] || m.pal[m.edge];
+    return p.t !== undefined ? p.t : genTerrain(x, y, sd, p);
+}
+
+function tileLL(x, y) { // latitude and longitude of a tile's centre on a real-world map (sinusoidal equal-area: lat = -y*km/R, lon = x*km/(R*cos lat)); null elsewhere
+    const m = WMAP; if (!m) return null;
+    const phi = (y + 0.5) * m.km / m.R; if (Math.abs(phi) > Math.PI / 2) return null;
+    const lon = (x + 0.5) * m.km / (m.R * Math.max(Math.cos(phi), 1e-6)) * 180 / Math.PI;
+    return Math.abs(lon) > 180 ? null : { lat: -phi * 180 / Math.PI, lon };
+}
+
+const fmtLL = p => `${Math.abs(p.lat).toFixed(1)}°${p.lat < 0 ? "S" : "N"} ${Math.abs(p.lon).toFixed(1)}°${p.lon < 0 ? "W" : "E"}`;
+
+const mapName = () => (WMAP ? WMAP.name : "");
+
+function mapOrigin(seed, name) { // where a new game on the real-world map begins looking for its start: the named region, or one picked from the seed
+    const st = WMAP ? WMAP.starts : []; if (!st.length) return { x: 0, y: 0 };
+    return st.find(s => s.name === name) || st[Math.floor(hash(7, 11, seed ^ 0x5151) * st.length)];
+}
 
 function hash(x, y, s) {
     let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(s | 0, 1274126177);
@@ -18,14 +60,15 @@ function vnoise(x, y, s) {
 
 function fbm(x, y, s, oct) { let v = 0, a = 0.5, f = 1, n = 0; for (let i = 0; i < oct; i++) { v += a * vnoise(x * f, y * f, s + i * 101); n += a; a /= 2; f *= 2; } return v / n; }
 
-function genTerrain(x, y, sd) { // first terrain whose gen rules all match wins; the last (no rules) is the fallback
-    const e = fbm(x / 22, y / 22, sd ^ 0x1111, 4), m = fbm(x / 16, y / 16, sd ^ 0x4444, 3), cn = fbm(x / 90, y / 90, sd ^ 0x2222, 2);
+function genTerrain(x, y, sd, f) { // first terrain whose gen rules all match wins; the last (no rules) is the fallback. f: pseudo fields { e, m } from a map source instead of noise
+    const e = f ? f.e : fbm(x / 22, y / 22, sd ^ 0x1111, 4), m = f ? f.m : fbm(x / 16, y / 16, sd ^ 0x4444, 3), cn = f ? 1 : fbm(x / 90, y / 90, sd ^ 0x2222, 2);
     const inr = (v, r) => !r || (v >= r[0] && v <= r[1]), T = G.map.terrain;
     for (let i = 0; i < T.length; i++) {
         const g = T[i].gen || {};
+        if (g.source) continue; // placed only by a map source (desert, ice)
         if (!inr(e, g.elev) || !inr(m, g.moist) || !inr(cn, g.cont)) continue;
         if (g.blob && fbm(x / g.blob.scale, y / g.blob.scale, sd ^ (0x7000 + i), 2) < g.blob.min) continue;
-        if (g.ridge && Math.abs(fbm(x / g.ridge.scale, y / g.ridge.scale, sd ^ (0x8000 + i), 3) - 0.5) > g.ridge.width) continue;
+        if (g.ridge && (f || Math.abs(fbm(x / g.ridge.scale, y / g.ridge.scale, sd ^ (0x8000 + i), 3) - 0.5) > g.ridge.width)) continue; // a map source draws its own rivers
         return T[i].id;
     }
     return T[T.length - 1].id;
@@ -33,19 +76,21 @@ function genTerrain(x, y, sd) { // first terrain whose gen rules all match wins;
 
 function terrainAt(x, y) {
     const k = K(x, y); let t = TCACHE.get(k);
-    if (t === undefined) { t = genTerrain(x, y, WSEED); if (TCACHE.size > 80000) TCACHE.clear(); TCACHE.set(k, t); }
+    if (t === undefined) { t = WMAP ? mapTerrain(WMAP, x, y, WSEED) : genTerrain(x, y, WSEED); if (TCACHE.size > 80000) TCACHE.clear(); TCACHE.set(k, t); }
     return t;
 }
 
 function findStart(ox = 0, oy = 0, ok = null) { // nearest spot (spiralling out from ox,oy) meeting the start rules, and ok(x,y) if given; relaxes the later rules if needed
     const st = G.map.start, has = (x, y, ids, r, n) => { let c = 0; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (ids.includes(terrainAt(x + dx, y + dy)) && ++c >= n) return true; return false; };
-    for (let k = st.need.length; k >= 2; k--) {
-        const needs = st.need.slice(0, k);
-        for (let r = 0; r <= 60; r++) {
-            const m = r * 3;
-            for (let i = -m; i <= m; i += 3) for (const [dx, dy] of r ? [[i, -m], [i, m], [-m, i], [m, i]] : [[0, 0]]) {
-                const x = ox + dx, y = oy + dy;
-                if (terrainAt(x, y) === st.center && (!ok || ok(x, y)) && needs.every(n => has(x, y, n.terrain, n.radius, n.count || 1))) return { x, y };
+    for (const lim of WMAP ? [12, 60] : [60]) { // on a real map, settle for fewer rules nearby before travelling far from the region asked for
+        for (let k = st.need.length; k >= 2; k--) {
+            const needs = st.need.slice(0, k);
+            for (let r = 0; r <= lim; r++) {
+                const m = r * 3;
+                for (let i = -m; i <= m; i += 3) for (const [dx, dy] of r ? [[i, -m], [i, m], [-m, i], [m, i]] : [[0, 0]]) {
+                    const x = ox + dx, y = oy + dy;
+                    if (terrainAt(x, y) === st.center && (!ok || ok(x, y)) && needs.every(n => has(x, y, n.terrain, n.radius, n.count || 1))) return { x, y };
+                }
             }
         }
     }

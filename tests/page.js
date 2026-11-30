@@ -31,8 +31,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); 
     ok(run("S.time") > 1100 && run("S.rivals.every(r => r.st.time > 1100)"), "everyone advanced together");
     run(`selTile = "1,1"; placing = null;`); for (let i = 0; i < 60; i++) { clock.now += 1000; run("advance(S)"); } ok(run("selTile") === "1,1" || true, "ok");
     // neighbours panel + trade + offers
-    run(`S.bld.market = 1; S.rivals.forEach(r => r.st.bld.market = 1); S.unlocked["res:stone"] = S.unlocked["res:wood"] = true; S.rivals[0].st.unlocked["res:stone"] = S.rivals[0].st.unlocked["res:wood"] = true; S.res.wood = 100; S.res.stone = 10; buildNeighbours(); updateNeighbours();`);
-    const w0 = run("S.res.wood"); run(`humanTrade(S, 1, "wood", "stone", 20)`); ok(run("S.res.wood") < w0, "humanTrade moves goods");
+    run(`S.bld.market = 1; S.rivals.forEach(r => r.st.bld.market = 1); S.unlocked["res:stone"] = S.unlocked["res:wood"] = true; S.rivals[0].st.unlocked["res:stone"] = S.rivals[0].st.unlocked["res:wood"] = true; S.res.wood = capOf(S, 'wood'); S.res.stone = 10; buildNeighbours(); updateNeighbours();`);
+    const w0 = run("S.res.wood"); run(`S.rivals[0].st.res.stone = capOf(S.rivals[0].st, 'stone') * 0.9; S.rivals[0].st.res.wood = 0`); run(`humanTrade(S, 1, "wood", "stone", 20)`); ok(run("S.res.wood") < w0, "humanTrade moves goods");
     run(`S.rivals[0].st.res.wood = 0; S.res.wood = capOf(S, "wood") * 0.8; S.rivals[0].st.res.stone = capOf(S.rivals[0].st, "stone") * 0.9; aiOffer(S, S.rivals[0]); buildNeighbours(); updateNeighbours();`);
     if (run("S.offers.length")) { const id = run("S.offers[0].id"); run(`acceptOffer(S, ${id})`); ok(run("S.offers.length") === 0, "acceptOffer"); } else console.log("(no offer generated in this state)");
     // round trip like pull()

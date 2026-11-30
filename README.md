@@ -42,6 +42,7 @@ The token and gist ID are stored only in that browser's local storage. Each save
 | `automation.js`, `world.js` | The automation planners, and AI neighbours with trade |
 | `ui.js`, `save.js`, `main.js` | Everything that touches the page, saving and gist sync, startup |
 | `mods/` | Optional extra scripts (one example) |
+| `maps/`, `tools/mkearth.py` | The real-Earth map (raster and meta files) and the tool that builds them |
 | `tests/` | Optional layered tests (Node, no dependencies): `node tests/run.js` |
 | `gamedata.json` | All content: resources, jobs, buildings, deposits, land, population rules |
 | `validate.js`, `validate.html` | Data checker (see below) |
@@ -54,6 +55,16 @@ The token and gist ID are stored only in that browser's local storage. Each save
 **New Game…** (footer) opens a panel with presets (Standard, Relaxed, Hard) and every option listed under `newGame` in `gamedata.json`: starting settlers, starting buildings and resources, starting land radius, and rule tweaks such as food eaten per settler, arrival and starvation speed, claim prices, spoilage and hauling loss. Rule options override a number in the game data by dotted path (for example `resources.food.spoil`), and the overrides are saved with the run. To expose another number, add an option with `"kind": "rule"` and its path; the checker verifies that the path exists.
 
 **Automation** (header button) is for casual play and works while the game is open. It can assign idle settlers, keep food supplied, build storehouses and depots, research technologies, build the buildings a production chain needs (a kiln for bricks, a library for knowledge), build housing, and claim land. The panel lists those purchase categories in priority order, with a checkbox and up/down arrows for each: higher ones go first, and a purchase being saved up for is never spent on something lower down. **Resource focus** (Low, Normal, High) steers which jobs idle settlers prefer. Automation keeps a spending reserve, releases workers from exhausted or over-staffed deposits, and stops buying land once it costs more than `automation.claimMaxMult` times the starting price. It doesn't run while the game is closed.
+
+## What there is to find
+
+The data library (all in `gamedata.json`) has 54 resources, 74 jobs, 84 buildings, 73 technologies, 32 policies in six groups, 42 events, 15 deposit types, 11 needs tiers and four gauges. Past the early game it grows into chains: grain to flour to bread and ale; wax to candles; dyed cloth and clothes; sand and charcoal to glass; clay to roof tiles; lead, silver and gold, then coins from a mint and jewellery; iron to steel; paper to books to universities; herbs to medicine and hospitals. Two new gauges, **security** (watchtowers, guardhouses, palisades, town hall, courthouse, defence policies; low security invites bandits and raiders) and **culture** (amphitheatres, monuments, temples, patronage), join happiness and health. Luxuries (cheese, wine, jewellery, candles, medicine) are consumed through needs tiers, which reward a well-supplied settlement with growth and output. `node tests/validate-data.js` checks the data's shape and reachability, and `node tests/content.js` plays every job, building effect, tier and policy.
+
+## The real Earth
+
+New Game, **World**, offers the real Earth next to the generated endless map (or pick the **Earth** preset). One tile is 10 km by 10 km (100 km2) everywhere, so deposits and yields mean the same thing on every continent. The map is an equal-area (sinusoidal) projection: tile (0, 0) is where the equator meets the prime meridian, and tapping a tile shows its latitude and longitude. Pick a **Start region** or let the seed choose one; the game settles you on the nearest spot that meets the start rules. Beyond the map's edge is open ocean. Deserts and ice caps are new terrains (no farms on desert; ice is unbuildable).
+
+The map is two plain files in `maps/` (`earth-10km.json` and a gzipped one-byte-per-tile raster), listed in `maps/index.json`; the game reads them only when an Earth game is started or loaded. Land, lakes and rivers come from Natural Earth, land cover from NASA Blue Marble and uplands from NOAA ETOPO1 and shaded relief, all public domain. `tools/mkearth.py` rebuilds them (numpy, scipy and pillow; the game itself needs none of that). Hills hold ore beds and shores hold clay banks as blobs, the same as on generated maps; real deposit data is not used yet. Saves record the map id, so a game always reloads on the world it was started on.
 
 ## Neighbours and trade
 

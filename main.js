@@ -3,6 +3,7 @@
 
 function bindEvents() {
     $("toggle-sync-btn").onclick = () => $("sync-panel").classList.toggle("hidden");
+    $("toggle-help-btn").onclick = () => $("help-panel").classList.toggle("hidden");
     $("toggle-display-btn").onclick = () => $("display-panel").classList.toggle("hidden");
     $("toggle-auto-btn").onclick = () => { $("auto-panel").classList.toggle("hidden"); renderAutoUI(); };
     $("gist-token").oninput = $("gist-id").oninput = saveCreds;
@@ -14,8 +15,9 @@ function bindEvents() {
     $("local-save-btn").onclick = () => { saveLocal(); log(S, "Game saved locally."); };
     $("hard-reset-btn").onclick = openNewGame;
     $("ng-cancel").onclick = () => $("newgame-panel").classList.add("hidden");
-    $("ng-start").onclick = () => {
+    $("ng-start").onclick = async () => {
         const t = $("seed-in").value.trim();
+        if (ngVals.map) { try { $("ng-start").disabled = true; await ensureMap(ngVals.map); } catch (e) { alert("Could not load the map: " + e.message); return; } finally { $("ng-start").disabled = false; } }
         newRun(t ? toSeed(t) : randSeed(), ngVals); saveLocal(); $("newgame-panel").classList.add("hidden"); $("seed-in").value = "";
         renderAll(); renderDisplayUI(); log(S, `New run started (seed ${S.seed}).`);
     };
@@ -31,10 +33,23 @@ async function fetchFresh(u) { // revalidate with the server; use the cached cop
     return fetch(u, { cache: "force-cache" });
 }
 
+let MAPLIST = []; // real-world maps on offer (maps/index.json), for the New Game panel
+
+async function loadMapList() { try { const r = await fetchFresh("maps/index.json"); MAPLIST = r.ok ? await r.json() : []; } catch (e) { MAPLIST = []; } }
+
+async function ensureMap(id) { // reads a real-world map's raster once and hands it to the engine (map.js registerMap)
+    if (MAPS[id]) return;
+    if (typeof DecompressionStream === "undefined") throw new Error("this browser cannot read the map file (it needs DecompressionStream)");
+    const mr = await fetchFresh(`maps/${id}.json`); if (!mr.ok) throw new Error(`map "${id}" not found (HTTP ${mr.status})`);
+    const meta = await mr.json(), rr = await fetchFresh("maps/" + meta.file); if (!rr.ok) throw new Error(`map file ${meta.file} not found (HTTP ${rr.status})`);
+    registerMap(meta, new Uint8Array(await new Response(rr.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()));
+}
+
 async function init() {
-    loadData(await (await fetchFresh("gamedata.json")).text());
+    loadData(await (await fetchFresh("gamedata.json")).text()); await loadMapList();
     document.title = G.meta.title; $("game-h1").textContent = G.meta.title;
     S = loadLocal();
+    if (S && S.map) await ensureMap(S.map); // a failure here stops the start-up with a message and leaves the save untouched
     if (S) { loadState(S); recenter(); } else newRun(randSeed());
     await loadSettings(); applyLayout(); window.addEventListener("resize", applyLayout); await useRenderer(); renderDisplayUI();
     loadCredsUI(); syncUI(); bindEvents();

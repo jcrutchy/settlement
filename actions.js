@@ -66,7 +66,7 @@ function startNew(seed, prev, vals) { // a fresh run: returns the new settlement
     const opts = (GP.newGame && GP.newGame.options) || [], val = o => vals[o.id] !== undefined ? vals[o.id] : optDefault(o), rules = {};
     opts.filter(o => o.kind === "rule").forEach(o => { const v = val(o); if (v !== optDefault(o)) rules[o.path] = v; });
     applyRules(rules);
-    const S = newState(seed, prev); S.rules = rules; S.auto = {};
+    const S = newState(seed, prev, null, vals.map || null, vals.mapstart); S.rules = rules; S.auto = {};
     ensure(S); rebuildWorld(S); seedStart(S, opts, val, true);
     checkUnlocks(S, true); Settlement.emit("newgame", S, opts, val);
     return S;

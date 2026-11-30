@@ -1,20 +1,21 @@
 "use strict";
 // Settlement state and the simulation: gauges, effects, flows, one step, events, catching up with real time.
 
-function newState(seed, prev, at) { // at: a start tile chosen by the caller (AI neighbours); the player's start comes from findStart()
-    setWorld(seed);
-    const c = at || findStart(), own = {}, R = G.map.startRadius;
+function newState(seed, prev, at, mapId, startName) { // at: a start tile chosen by the caller (AI neighbours); the player's start comes from findStart(). mapId: a real-world map, null for the generated one, undefined to keep the current map
+    setWorld(seed, mapId);
+    const o = WMAP ? mapOrigin(seed, startName) : { x: 0, y: 0 }, c = at || findStart(o.x, o.y), own = {}, R = G.map.startRadius;
     for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) own[K(c.x + dx, c.y + dy)] = { x: c.x + dx, y: c.y + dy, b: null };
     own[K(c.x, c.y)].b = "center";
     const s = { version: 4, seed, rev: prev ? prev.rev + 1 : 0, cloudRev: prev ? prev.cloudRev : 0, lastTick: Date.now(),
         res: {}, unlocked: {}, tech: {}, pop: 0, growth: 0, starve: 0, jobs: {}, bld: {}, claims: 0, cond: {}, gauge: {}, pol: {}, mods: [], evCool: {}, time: 0, center: c, own, dep: {},
         logs: [`You arrive at a quiet clearing (seed ${seed}). Gather wood to build shelter.`] };
+    if (WMAPID) s.map = WMAPID; // only real-world maps are recorded, so saves from the generated map keep their old shape
     G.deposits.forEach(d => { const k = poolCap(s, d); s.dep[d.id] = { cap: k, amt: k }; });
     return s;
 }
 
 function ensure(S) { // fills in anything new in gamedata.json, and repairs NaN left by older versions
-    setWorld(S.seed); S.tech = S.tech || {}; S.auto = S.auto || {}; S.rules = S.rules || {}; S.autoOrder = S.autoOrder || []; S.autoFocus = S.autoFocus || {}; S.cond = S.cond || {};
+    setWorld(S.seed, S.map || null); S.tech = S.tech || {}; S.auto = S.auto || {}; S.rules = S.rules || {}; S.autoOrder = S.autoOrder || []; S.autoFocus = S.autoFocus || {}; S.cond = S.cond || {};
     G.resources.forEach(r => { if (S.res[r.id] !== undefined && !Number.isFinite(S.res[r.id])) S.res[r.id] = r.initial || 0; });
     G.deposits.forEach(d => { const p = S.dep[d.id]; if (p && !(Number.isFinite(p.amt) && Number.isFinite(p.cap))) { const k = poolCap(S, d); S.dep[d.id] = { cap: k, amt: k }; } });
     G.resources.forEach(r => { if (S.res[r.id] === undefined) S.res[r.id] = r.initial || 0; });
@@ -62,13 +63,22 @@ function gaugeFx(S, g) { // change in settler arrivals and output from a gauge a
     return r;
 }
 
+let EFFX = {}, EFFN = -1; // effects by type, each with the buildings, techs and policies that have one, so eff() never walks everything that has none
+function effProviders(type) {
+    const n = G.buildings.length + G.techs.length + (G.policies || []).length;
+    if (n !== EFFN) { EFFX = {}; EFFN = n; }
+    if (!EFFX[type]) { const pick = list => list.map(o => [o, (o.effects || []).filter(e => e.type === type)]).filter(([, l]) => l.length); EFFX[type] = { b: pick(G.buildings), t: pick(G.techs), p: pick(G.policies || []) }; }
+    return EFFX[type];
+}
+
 function eff(S, type, key) { // sum of an effect type across everything built and every researched tech
     let t = 0;
-    const add = (list, n) => list.forEach(e => { if (e.type === type && (key === undefined || e.resource === key || (type === "capacity" && e.resource === "*"))) t += e.value * n; });
-    G.buildings.forEach(b => { if (S.bld[b.id]) add(b.effects, S.bld[b.id] * (type === "housing" ? 1 : strength(S, b.id))); });
-    G.techs.forEach(q => { if (S.tech[q.id]) add(q.effects || [], 1); });
-    (G.policies || []).forEach(p => { if (S.pol[p.id]) add(p.effects || [], S.pol[p.id].str); }); // a policy fades while its upkeep goes unpaid
-    S.mods.forEach(m => add(m.effects, 1)); // timed conditions from events
+    const add = (list, n) => list.forEach(e => { if (key === undefined || e.resource === key || (type === "capacity" && e.resource === "*")) t += e.value * n; });
+    const X = effProviders(type);
+    X.b.forEach(([b, l]) => { if (S.bld[b.id]) add(l, S.bld[b.id] * (type === "housing" ? 1 : strength(S, b.id))); });
+    X.t.forEach(([q, l]) => { if (S.tech[q.id]) add(l, 1); });
+    X.p.forEach(([p, l]) => { if (S.pol[p.id]) add(l, S.pol[p.id].str); }); // a policy fades while its upkeep goes unpaid
+    S.mods.forEach(m => m.effects.forEach(e => { if (e.type === type && (key === undefined || e.resource === key || (type === "capacity" && e.resource === "*"))) t += e.value; })); // timed conditions from events
     return t;
 }
 

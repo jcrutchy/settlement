@@ -3,8 +3,12 @@
 `node tests/run.js` plays scripted runs and compares them with recorded results, each layer of the game on its own and then together.
 
 - `scenarios.js`: three runs (manual play; automation; neighbours with trade, catch-up and save/load). A state hash is taken at checkpoints.
-- `golden.json`: the hashes, recorded from the single-file version of the game before it was split into modules, so a pass means the split changed nothing about how a run plays out.
+- `golden.json`: the hashes. They were first recorded from the single-file version of the game before it was split into modules (so a pass then meant the split changed nothing), and are re-recorded with `node tests/record.js` whenever the data or rules change on purpose; the last re-record was for the content expansion.
 - `harness.js`, `adapter.js`: load module files into a Node `vm` with a fake clock; with no page stubs for the engine layers.
 - `page.js`, `loader.js`, `mod.js`: the page layer, the real `index.html` loader, and the example mod.
 
 If you change rules or balance on purpose, the hashes will differ; run `node tests/record.js` to take new ones. Delete this folder any time; nothing else uses it.
+
+- `earth.js`: the real-Earth map (known places, start regions, save and load with neighbours).
+- `content.js`: plays every job, building effect, tier and policy in `gamedata.json`.
+- `validate-data.js`: runs the data validator (shape and reachability) from the command line.

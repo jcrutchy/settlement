@@ -65,6 +65,7 @@ async function pull() {
         const cloud = await gistGet(c);
         if (!cloud || cloud.version !== 4) throw new Error("No v0.4 save in the gist yet. Push one first.");
         if (S.rev > S.cloudRev && !confirm("This device has progress that hasn't been pushed. Replace it with the cloud save?")) return setStatus("Pull cancelled.");
+        if (cloud.map) await ensureMap(cloud.map);
         S = cloud; S.cloudRev = S.rev; placing = selTile = null; loadState(S); recenter(); advance(S); saveLocal(); renderAll(); renderDisplayUI();
         setStatus("Loaded cloud save.");
     } catch (e) { setStatus("Pull failed: " + e.message, true); }

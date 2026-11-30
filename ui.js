@@ -76,7 +76,8 @@ function renderMap() { // info line and buttons, then the canvas
     let msg = mv ? `Tap one of your empty tiles to move ${bOf(S.own[placing].b).name} (costs ${costStr(moveCost(S, bOf(S.own[placing].b)))}).` : "Drag to pan, pinch or use +/- to zoom. Tap a tile to inspect it; claim tiles next to your land.";
     if (!mv && xy) {
         const tid = terrainAt(xy[0], xy[1]), ds = G.deposits.filter(q => dterr(q).includes(tid));
-        msg = `${tid} (${xy[0]}, ${xy[1]})${ds.map(d => ` · ${tileCap(d, xy[0], xy[1])} ${d.name.toLowerCase()}`).join("")} · ${t ? (t.b ? (t.b === "center" ? "town centre" : bOf(t.b).name) : "yours, empty") : foreignAt(S, xy[0], xy[1]) ? "held by " + foreignAt(S, xy[0], xy[1]).name : claimable(S, xy[0], xy[1]) ? "next to your land" : "out of reach"}`;
+        const ll = tileLL(xy[0], xy[1]);
+        msg = `${tid} (${xy[0]}, ${xy[1]})${ll ? " · " + fmtLL(ll) : ""}${ds.map(d => ` · ${tileCap(d, xy[0], xy[1])} ${d.name.toLowerCase()}`).join("")} · ${t ? (t.b ? (t.b === "center" ? "town centre" : bOf(t.b).name) : "yours, empty") : foreignAt(S, xy[0], xy[1]) ? "held by " + foreignAt(S, xy[0], xy[1]).name : claimable(S, xy[0], xy[1]) ? "next to your land" : "out of reach"}`;
     }
     $("tile-info").textContent = msg;
     cb.style.display = !mv && xy && !t && claimable(S, xy[0], xy[1]) ? "" : "none";
@@ -282,6 +283,7 @@ function renderBar(R) {
     else if (selBar && selBar.startsWith("r:")) { const r = RES[selBar.slice(2)], x = R[r.id], net = x.p - x.c, cap = capOf(S, r.id); d = `${r.icon} ${r.name} ${fmt(S.res[r.id])} / ${fmt(cap)} · made ${x.p.toFixed(1)}/s · used ${x.c.toFixed(1)}/s · net ${net > 0 ? "+" : ""}${net.toFixed(1)}/s${net > 0 && S.res[r.id] < cap ? " · full in " + dur((cap - S.res[r.id]) / net) : net < 0 && S.res[r.id] > 0 ? " · empty in " + dur(S.res[r.id] / -net) : ""}`; }
     else { const act = [...Object.keys(S.pol).map(id => polOf(id).name), ...S.mods.map(m => `${m.name} (${dur(m.left)})`)]; d = act.length ? "Active: " + act.join(" · ") : "Tap a resource for details"; }
     set("resbar-detail", d);
+    const bi = $("resbar-items"); if (bi && bi.children && bi.children.length) for (const e of Array.from(bi.children)) e.classList.toggle("sel", e.dataset.k === selBar);
 }
 
 function renderDynamic() {
@@ -305,7 +307,7 @@ function renderDynamic() {
     G.techs.forEach(q => { const b = $("tech-btn-" + q.id); if (b) b.disabled = !afford(S, q.cost); });
     const free = freeTiles(S);
     set("land-counter", `${ownedCount(S)} tiles owned · ${free} free`);
-    set("seed-hint", `World seed ${S.seed}. Claim tiles next to your land (pricier as you grow) and build on them. Structures are placed automatically; select one on the map to move or demolish it. Depots near deposits cut hauling loss.`);
+    set("seed-hint", `${mapName() ? mapName() + ", seed " + S.seed : "World seed " + S.seed}. Claim tiles next to your land (pricier as you grow) and build on them. Structures are placed automatically; select one on the map to move or demolish it. Depots near deposits cut hauling loss.`);
     $("claim-tile-btn").disabled = selTile === null || !afford(S, claimCost(S));
     set("pop-counter", `${S.pop} / ${housing(S)}`);
     set("idle-pop", getIdle(S));
@@ -371,15 +373,20 @@ function openNewGame() {
         const upd = () => { const room = ng.options.filter(o => o.kind === "building").reduce((a, o) => a + (+vals[o.id] || 0) * housingOf(o.building), 0), n = +vals.settlers || 0; warn.textContent = n > room ? `${n} settlers but housing for only ${room}: the extra ${n - room} will drift away. Add huts or lower the settlers.` : ""; };
         const pick = mk("select", { onchange: e => { preset = e.target.value; fill(); draw(); } }, ...ng.presets.map(p => mk("option", { value: p.id, textContent: p.name })));
         pick.value = preset;
+        const mapInfo = () => MAPLIST.find(m => m.id === vals.map);
+        const choice = (o, items) => mk("select", { onchange: e => { vals[o.id] = e.target.value; if (o.kind === "map") vals.mapstart = ""; draw(); } }, ...items.map(([v, n]) => mk("option", { value: v, textContent: n, selected: v === (vals[o.id] || "") })));
         const field = o => {
+            if (o.kind === "map") return mk("div", { className: "ng-row" }, mk("span", { textContent: o.label }), choice(o, [["", "Generated (endless)"], ...MAPLIST.map(m => [m.id, m.name])]));
+            if (o.kind === "mapstart") return mk("div", { className: "ng-row" }, mk("span", { textContent: o.label }), choice(o, [["", "Random (from the seed)"], ...((mapInfo() || { starts: [] }).starts.map(n => [n, n]))]));
             const input = o.kind === "auto" || o.type === "bool"
                 ? mk("input", { type: "checkbox", checked: !!vals[o.id], onchange: e => { vals[o.id] = e.target.checked; } })
                 : mk("input", { type: "number", min: o.min, max: o.max, step: o.step || 1, value: vals[o.id], onchange: e => { const n = parseFloat(e.target.value); vals[o.id] = isFinite(n) ? Math.max(o.min, Math.min(o.max, n)) : optDefault(o); e.target.value = vals[o.id]; upd(); } });
             return mk("div", { className: "ng-row" }, mk("span", { textContent: o.label }), input);
         };
-        const groups = [...new Set(ng.options.map(o => o.group || "Options"))], p = ng.presets.find(x => x.id === preset);
+        const shown = ng.options.filter(o => o.kind === "map" ? MAPLIST.length : o.kind === "mapstart" ? vals.map && mapInfo() : true);
+        const groups = [...new Set(shown.map(o => o.group || "Options"))], p = ng.presets.find(x => x.id === preset);
         box.replaceChildren(mk("div", { className: "ng-row" }, mk("span", { textContent: "Preset" }), pick), mk("p", { className: "hint", textContent: p ? p.desc : "" }),
-            ...groups.flatMap(g => [mk("h3", { textContent: g }), ...ng.options.filter(o => (o.group || "Options") === g).map(field)]), warn);
+            ...groups.flatMap(g => [mk("h3", { textContent: g }), ...shown.filter(o => (o.group || "Options") === g).map(field)]), warn);
         upd();
     };
     fill(); draw(); $("newgame-panel").classList.remove("hidden"); window.scrollTo(0, 0);

@@ -3,13 +3,51 @@
 <header>
     <div class="title-bar">
         <h1 id="game-h1">SETTLEMENT</h1>
-        <span><a href="stats.html" class="muted">stats</a> · <a href="tree.html" class="muted">tech tree</a></span>
-        <span><button id="toggle-auto-btn" class="btn-subtle">Automation</button> <button id="toggle-display-btn" class="btn-subtle">Display</button> <button id="toggle-sync-btn" class="btn-subtle">⚙ Cloud Sync</button></span>
+        <span style="white-space: nowrap;"><a href="stats.html" class="muted">stats</a> · <a href="tree.html" class="muted">tech tree</a></span>
+        <span><button id="toggle-auto-btn" class="btn-subtle">Automation</button> <button id="toggle-display-btn" class="btn-subtle">Display</button> <button id="toggle-help-btn" class="btn-subtle">Help</button> <button id="toggle-sync-btn" class="btn-subtle">⚙ Cloud Sync</button></span>
     </div>
     <div id="auto-panel" class="panel hidden">
         <h3>Automation</h3>
         <p class="hint">For casual play. Works while the game is open, and is saved with this run.</p>
         <div id="auto-body"></div>
+    </div>
+    <div id="help-panel" class="panel hidden">
+        <h3>How to play</h3>
+        <div class="help-body">
+            <p>Gather food and wood by hand, then build Timber Huts to attract settlers. Settlers arrive while there is free housing and food, and every one of them eats.</p>
+            <h4>The numbers</h4>
+            <ul>
+                <li><strong>P / C / Net</strong>: production, consumption and the difference per second. Watch Net on every stockpile.</li>
+                <li>Stockpiles have a <strong>capacity</strong>. Storehouses and granaries raise it. A full stockpile wastes production.</li>
+                <li>Top bar (compact mode): tap a resource for its rates and when it will be full or empty.</li>
+            </ul>
+            <h4>People and jobs</h4>
+            <ul>
+                <li>Assign idle villagers to jobs with + and -. Some jobs turn one resource into another.</li>
+                <li>Farms (plain tiles) feed far more people than foraging. Fishing Huts must stand next to water.</li>
+                <li>Libraries make knowledge, which buys technologies and policies.</li>
+            </ul>
+            <h4>The map</h4>
+            <ul>
+                <li>Drag to pan, pinch or scroll to zoom. Claim tiles next to your land, then press Build: it goes on the best free tile.</li>
+                <li>Select a building's tile to Move (costs 25%) or Demolish (refunds half).</li>
+                <li>Gatherers deliver less the further their deposit is from a depot (town centre or Storehouse). Forests regrow; stone, clay and iron run out.</li>
+            </ul>
+            <h4>Playing casually</h4>
+            <ul>
+                <li><strong>Automation</strong> assigns settlers, builds and researches for you, in the priority order you set. It runs only while the game is open.</li>
+                <li><strong>Earth</strong> (New Game, World) puts you on the real Earth, 10 km per tile; tap a tile to see its latitude and longitude.</li>
+                <li><strong>Neighbours</strong> are AI settlements that claim land and trade once you have a Market.</li>
+                <li><strong>Cloud Sync</strong> moves your save between devices through a secret gist. <strong>Display</strong> changes graphics and the resource bar.</li>
+            </ul>
+            <div class="help-links">
+                <a href="https://github.com/jcrutchy/settlement#readme" target="_blank" rel="noopener noreferrer">Full guide (README)</a>
+                <a href="https://github.com/jcrutchy/settlement" target="_blank" rel="noopener noreferrer">Source code on GitHub</a>
+                <a href="https://github.com/jcrutchy/settlement/issues" target="_blank" rel="noopener noreferrer">Report a problem or idea</a>
+                <a href="stats.html">Stats</a>
+                <a href="tree.html">Tech tree</a>
+            </div>
+        </div>
     </div>
     <div id="display-panel" class="panel hidden">
         <h3>Display</h3>
@@ -115,6 +153,7 @@
 <footer>
     <button id="local-save-btn" class="btn-subtle">Save Local</button>
         <button id="hard-reset-btn" class="btn-danger">New Game…</button>
+    <span class="foot-links"><a href="https://github.com/jcrutchy/settlement" target="_blank" rel="noopener noreferrer" class="muted">GitHub</a></span>
 </footer>
 
 

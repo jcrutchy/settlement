@@ -272,12 +272,12 @@
             (G.newGame.options || []).forEach(o => {
                 const w = `newGame option "${o.id}"`;
                 if (!o.id || oid.has(o.id)) err(w, "missing or duplicate id"); oid.add(o.id);
-                if (!["settlers", "building", "resource", "rule", "auto", "rivals"].includes(o.kind)) err(w, "kind must be settlers, building, resource, rule, auto or rivals");
+                if (!["settlers", "building", "resource", "rule", "auto", "rivals", "map", "mapstart"].includes(o.kind)) err(w, "kind must be settlers, building, resource, rule, auto, rivals, map or mapstart");
                 if (o.kind === "building" && !ids.buildings.has(o.building)) err(w, `unknown building "${o.building}"`);
                 if (o.kind === "resource" && !hasRes(o.resource)) err(w, `unknown resource "${o.resource}"`);
                 if (o.kind === "rule" && typeof getP(G, o.path) !== "number") err(w, `path "${o.path}" does not point at a number in this file`);
                 if (o.kind === "auto" && !o.auto) err(w, "needs an auto key");
-                if (o.kind !== "auto" && (!isNum(o.min) || !isNum(o.max) || o.max < o.min)) err(w, "needs numeric min and max (max >= min)");
+                if (o.kind !== "auto" && o.kind !== "map" && o.kind !== "mapstart" && (!isNum(o.min) || !isNum(o.max) || o.max < o.min)) err(w, "needs numeric min and max (max >= min)");
             });
             (G.newGame.presets || []).forEach(p => { for (const k in p.values || {}) if (!oid.has(k)) err(`newGame preset "${p.id}"`, `sets unknown option "${k}"`); });
         }
