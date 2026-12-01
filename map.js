@@ -23,7 +23,7 @@ function registerMap(meta, bytes) {
     const fb = G.map.terrain[G.map.terrain.length - 1].id;
     const pal = meta.palette.map(p => p.t !== undefined ? { t: TD[p.t] ? p.t : fb } : { e: p.e, m: p.m });
     const edge = Math.max(0, meta.palette.findIndex(p => p.name === meta.edge));
-    return (MAPS[meta.id] = { id: meta.id, name: meta.name, w: meta.w, h: meta.h, ox: meta.ox, oy: meta.oy, km: meta.km, R: meta.radiusKm, edge, data: bytes, pal, starts: meta.starts || [] });
+    return (MAPS[meta.id] = { id: meta.id, name: meta.name, w: meta.w, h: meta.h, ox: meta.ox, oy: meta.oy, km: meta.km, R: meta.radiusKm, proj: meta.projection || "sinusoidal", edge, data: bytes, pal, starts: meta.starts || [] });
 }
 
 function mapTerrain(m, x, y, sd) {
@@ -31,8 +31,12 @@ function mapTerrain(m, x, y, sd) {
     return p.t !== undefined ? p.t : genTerrain(x, y, sd, p);
 }
 
-function tileLL(x, y) { // latitude and longitude of a tile's centre on a real-world map (sinusoidal equal-area: lat = -y*km/R, lon = x*km/(R*cos lat)); null elsewhere
+function tileLL(x, y) { // latitude and longitude of a tile's centre on a real-world map; null elsewhere. Sinusoidal (equal-area): lat = -y*km/R, lon = x*km/(R*cos lat). Mercator: lon = x*km/R, lat = 2*atan(exp(-y*km/R)) - 90 degrees
     const m = WMAP; if (!m) return null;
+    if (m.proj === "mercator") {
+        const lon = (x + 0.5) * m.km / m.R * 180 / Math.PI, lat = (2 * Math.atan(Math.exp(-(y + 0.5) * m.km / m.R)) - Math.PI / 2) * 180 / Math.PI;
+        return Math.abs(lon) > 180 ? null : { lat, lon };
+    }
     const phi = (y + 0.5) * m.km / m.R; if (Math.abs(phi) > Math.PI / 2) return null;
     const lon = (x + 0.5) * m.km / (m.R * Math.max(Math.cos(phi), 1e-6)) * 180 / Math.PI;
     return Math.abs(lon) > 180 ? null : { lat: -phi * 180 / Math.PI, lon };

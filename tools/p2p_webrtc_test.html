@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WebRTC 1s Ticks — Encrypted Gist Signaling</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 800px;
+      margin: 2rem auto;
+      padding: 0 1rem;
+      line-height: 1.45;
+    }
+    input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 0.45rem 0.55rem;
+      margin: 0.25rem 0 0.5rem;
+      font-family: monospace;
+      font-size: 12px;
+    }
+    button {
+      margin: 0.25rem 0.35rem 0.25rem 0;
+      padding: 0.45rem 0.85rem;
+      cursor: pointer;
+    }
+    #log {
+      background: #111;
+      color: #eee;
+      padding: 0.75rem;
+      height: 240px;
+      overflow-y: auto;
+      font-family: monospace;
+      font-size: 12px;
+      white-space: pre-wrap;
+    }
+    .row {
+      margin: 0.65rem 0;
+    }
+  </style>
+</head>
+<body>
+  <h1>WebRTC 1s Ticks (Encrypted Gist Signaling)</h1>
+  <div class="row">
+    Status: <strong id="status">Idle</strong> | Peer ID: <code id="peerId"></code>
+  </div>
+
+  <div class="row">
+    <label for="tokenInput"><strong>GitHub Token (in-memory only; needs Gist scope):</strong></label>
+    <input id="tokenInput" type="password" placeholder="ghp_... or fine-grained PAT" autocomplete="off" />
+
+    <label for="passInput"><strong>Shared Passphrase (encrypts offer.json and answer.json):</strong></label>
+    <input id="passInput" type="password" placeholder="Shared secret passphrase" autocomplete="off" />
+
+    <label for="gistIdInput"><strong>Shared Gist ID:</strong></label>
+    <input id="gistIdInput" placeholder="Leave blank on Host to create a secret Gist, or paste Gist ID on Joiner" />
+  </div>
+
+  <div class="row">
+    <button id="hostBtn">1. Host (Create Gist + Offer)</button>
+    <button id="joinBtn">2. Join (Poll Offer + Post Answer)</button>
+    <button id="stopBtn">Stop Polling &amp; Ticks</button>
+  </div>
+
+  <div class="row">
+    <strong>Log:</strong>
+    <div id="log"></div>
+  </div>
+
+  <script>
+    const EMPTY_MARKER = "-";
+    const peerId = crypto.randomUUID().slice(0, 8);
+    document.getElementById("peerId").textContent = peerId;
+
+    const statusEl = document.getElementById("status");
+    const tokenInput = document.getElementById("tokenInput");
+    const passInput = document.getElementById("passInput");
+    const gistIdInput = document.getElementById("gistIdInput");
+    const logEl = document.getElementById("log");
+
+    const rtcConfig = {
+      iceServers: [
+        { urls: "stun:stun.l.google.com:19302" },
+        { urls: "stun:stun1.l.google.com:19302" },
+        { urls: "stun:stun.cloudflare.com:3478" }
+      ]
+    };
+
+    const enc = new TextEncoder();
+    const dec = new TextDecoder();
+
+    let pc = null;
+    let channel = null;
+    let pollTimer = null;
+    let tickTimer = null;
+    let tickCount = 0;
+
+    function log(msg) {
+      const time = new Date().toISOString().slice(11, 19);
+      logEl.textContent += `[${time}] ${msg}\n`;
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function setStatus(text) {
+      statusEl.textContent = text;
+    }
+
+    function toBase64(bytes) {
+      let bin = "";
+      const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+      for (let i = 0; i < arr.length; i++) bin += String.fromCharCode(arr[i]);
+      return btoa(bin);
+    }
+
+    function fromBase64(b64) {
+      const bin = atob(b64);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    }
+
+    async function deriveAesKey(passphrase, saltBytes) {
+      const baseKey = await crypto.subtle.importKey(
+        "raw",
+        enc.encode(passphrase),
+        "PBKDF2",
+        false,
+        ["deriveKey"]
+      );
+      return crypto.subtle.deriveKey(
+        {
+          name: "PBKDF2",
+          salt: saltBytes,
+          iterations: 250000,
+          hash: "SHA-256"
+        },
+        baseKey,
+        { name: "AES-GCM", length: 256 },
+        false,
+        ["encrypt", "decrypt"]
+      );
+    }
+
+    async function encryptSignalJson(plainText, passphrase) {
+      if (!passphrase) throw new Error("Enter a shared passphrase first.");
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const key = await deriveAesKey(passphrase, salt);
+      const cipherBuf = await crypto.subtle.encrypt(
+        { name: "AES-GCM", iv },
+        key,
+        enc.encode(plainText)
+      );
+      return JSON.stringify({
+        v: 1,
+        salt: toBase64(salt),
+        iv: toBase64(iv),
+        data: toBase64(cipherBuf)
+      });
+    }
+
+    async function decryptSignalJson(envelopeText, passphrase) {
+      if (!passphrase) throw new Error("Enter a shared passphrase first.");
+      const env = JSON.parse(envelopeText);
+      if (env.v !== 1 || !env.salt || !env.iv || !env.data) {
+        throw new Error("Malformed encrypted signaling payload.");
+      }
+      const salt = fromBase64(env.salt);
+      const iv = fromBase64(env.iv);
+      const cipherBytes = fromBase64(env.data);
+      const key = await deriveAesKey(passphrase, salt);
+      const plainBuf = await crypto.subtle.decrypt(
+        { name: "AES-GCM", iv },
+        key,
+        cipherBytes
+      );
+      return dec.decode(plainBuf);
+    }
+
+    function getGitHubHeaders() {
+      const token = tokenInput.value.trim();
+      if (!token) throw new Error("Enter a GitHub token first.");
+      return {
+        "Accept": "application/vnd.github+json",
+        "Authorization": `Bearer ${token}`,
+        "Content-Type": "application/json",
+        "X-GitHub-Api-Version": "2022-11-28"
+      };
+    }
+
+    async function createSignalGist(encryptedOffer) {
+      const res = await fetch("https://api.github.com/gists", {
+        method: "POST",
+        headers: getGitHubHeaders(),
+        body: JSON.stringify({
+          description: `WebRTC encrypted signaling (${peerId})`,
+          public: false,
+          files: {
+            "offer.json": { content: encryptedOffer }
+          }
+        })
+      });
+      if (!res.ok) throw new Error(`Gist create failed (${res.status})`);
+      const data = await res.json();
+      gistIdInput.value = data.id;
+      return data.id;
+    }
+
+    async function patchSignalGist(gistId, filesObj) {
+      const res = await fetch(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, {
+        method: "PATCH",
+        headers: getGitHubHeaders(),
+        body: JSON.stringify({ files: filesObj })
+      });
+      if (!res.ok) throw new Error(`Gist patch failed (${res.status})`);
+      return res.json();
+    }
+
+    async function readSignalGist(gistId) {
+      const res = await fetch(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, {
+        headers: getGitHubHeaders()
+      });
+      if (!res.ok) throw new Error(`Gist read failed (${res.status})`);
+      return res.json();
+    }
+
+    function stopTimers() {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
+    }
+
+    function startTicks() {
+      if (tickTimer) clearInterval(tickTimer);
+      tickCount = 0;
+      tickTimer = setInterval(() => {
+        if (!channel || channel.readyState !== "open") return;
+        tickCount += 1;
+        channel.send(JSON.stringify({
+          type: "tick",
+          from: peerId,
+          tick: tickCount,
+          ts: Date.now()
+        }));
+        log(`sent tick #${tickCount}`);
+      }, 1000);
+    }
+
+    function bindChannel(dc) {
+      channel = dc;
+      channel.addEventListener("open", () => {
+        stopTimers();
+        setStatus("Connected — sending 1s ticks");
+        log("DataChannel open; stopped Gist polling and started 1s tick loop.");
+        startTicks();
+      });
+
+      channel.addEventListener("message", (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.type === "tick") {
+            log(`recv tick #${data.tick} from ${data.from} (lag ${Date.now() - data.ts} ms)`);
+          }
+        } catch {
+          log(`raw recv: ${event.data}`);
+        }
+      });
+
+      channel.addEventListener("close", () => {
+        if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
+        setStatus("Channel closed");
+        log("DataChannel closed.");
+      });
+    }
+
+    function createPeerConnection(isHost) {
+      if (pc) pc.close();
+      pc = new RTCPeerConnection(rtcConfig);
+      pc.addEventListener("iceconnectionstatechange", () => {
+        log(`ICE state: ${pc.iceConnectionState}`);
+      });
+      if (isHost) {
+        bindChannel(pc.createDataChannel("settlement-ticks", { ordered: true }));
+      } else {
+        pc.addEventListener("datachannel", (ev) => bindChannel(ev.channel));
+      }
+      return pc;
+    }
+
+    function waitForIceComplete(peer) {
+      return new Promise((resolve) => {
+        if (peer.iceGatheringState === "complete") return resolve();
+        const onChange = () => {
+          if (peer.iceGatheringState === "complete") {
+            peer.removeEventListener("icegatheringstatechange", onChange);
+            resolve();
+          }
+        };
+        peer.addEventListener("icegatheringstatechange", onChange);
+      });
+    }
+
+    document.getElementById("hostBtn").addEventListener("click", async () => {
+      try {
+        stopTimers();
+        const passphrase = passInput.value;
+        if (!passphrase) throw new Error("Enter a shared passphrase first.");
+
+        setStatus("Gathering ICE for offer...");
+        const peer = createPeerConnection(true);
+        const offer = await peer.createOffer();
+        await peer.setLocalDescription(offer);
+        await waitForIceComplete(peer);
+
+        const encryptedOffer = await encryptSignalJson(
+          JSON.stringify(peer.localDescription),
+          passphrase
+        );
+
+        const existingId = gistIdInput.value.trim();
+        const gistId = existingId
+          ? (await patchSignalGist(existingId, {
+              "offer.json": { content: encryptedOffer },
+              "answer.json": { content: EMPTY_MARKER  }
+            }), existingId)
+          : await createSignalGist(encryptedOffer);
+
+        setStatus(`Waiting for answer in Gist ${gistId}...`);
+        log(`Encrypted offer.json uploaded to Gist ${gistId}. Polling every 2.5s...`);
+
+        pollTimer = setInterval(async () => {
+          try {
+            const gist = await readSignalGist(gistId);
+            const rawAnswer = gist.files?.["answer.json"]?.content?.trim();
+            if (!rawAnswer) return;
+
+            const decryptedText = await decryptSignalJson(rawAnswer, passInput.value);
+            clearInterval(pollTimer);
+            pollTimer = null;
+
+            await peer.setRemoteDescription(JSON.parse(decryptedText));
+            setStatus("Answer decrypted & applied — opening channel...");
+            log("Decrypted and applied answer.json.");
+          } catch (err) {
+            log(`Poll/decrypt note: ${err.message}`);
+          }
+        }, 2500);
+      } catch (err) {
+        log(`Host error: ${err.message}`);
+        setStatus("Error");
+      }
+    });
+
+    document.getElementById("joinBtn").addEventListener("click", async () => {
+      try {
+        stopTimers();
+        const gistId = gistIdInput.value.trim();
+        const passphrase = passInput.value;
+        if (!gistId) throw new Error("Paste the Host's Gist ID first.");
+        if (!passphrase) throw new Error("Enter a shared passphrase first.");
+
+        setStatus("Polling Gist for offer.json...");
+        log(`Polling Gist ${gistId} every 2.5s for encrypted offer.json...`);
+
+        pollTimer = setInterval(async () => {
+          try {
+            const gist = await readSignalGist(gistId);
+            const rawOffer = gist.files?.["offer.json"]?.content?.trim();
+            if (!rawOffer) return;
+
+            const decryptedOfferText = await decryptSignalJson(rawOffer, passInput.value);
+            clearInterval(pollTimer);
+            pollTimer = null;
+
+            setStatus("Offer decrypted — gathering ICE for answer...");
+            log("Decrypted offer.json; creating answer...");
+            const peer = createPeerConnection(false);
+            await peer.setRemoteDescription(JSON.parse(decryptedOfferText));
+            const answer = await peer.createAnswer();
+            await peer.setLocalDescription(answer);
+            await waitForIceComplete(peer);
+
+            const encryptedAnswer = await encryptSignalJson(
+              JSON.stringify(peer.localDescription),
+              passInput.value
+            );
+            await patchSignalGist(gistId, {
+              "answer.json": { content: encryptedAnswer }
+            });
+
+            setStatus("Encrypted answer posted — opening channel...");
+            log("Posted encrypted answer.json to Gist.");
+          } catch (err) {
+            log(`Join poll/decrypt note: ${err.message}`);
+          }
+        }, 2500);
+      } catch (err) {
+        log(`Join error: ${err.message}`);
+        setStatus("Error");
+      }
+    });
+
+    document.getElementById("stopBtn").addEventListener("click", () => {
+      stopTimers();
+      setStatus("Stopped");
+      log("Stopped Gist polling and local tick timer.");
+    });
+  </script>
+</body>
+</html>

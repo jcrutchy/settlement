@@ -1,12 +1,20 @@
 #!/usr/bin/env python3
-"""Builds maps/earth-10km.bin.gz and maps/earth-10km.json: the real Earth as a grid of 10 km x 10 km tiles.
+"""Builds the real Earth as a grid of 10 km x 10 km tiles, in one of two projections (--projection):
+  sinusoidal (default)  maps/earth-10km.bin.gz and maps/earth-10km.json
+  mercator              maps/earth-mercator-10km.bin.gz and maps/earth-mercator-10km.json
 
 This is an offline, run-once data tool. The game never runs it and never needs Python: it only loads the two files it writes.
-Needs numpy, scipy and pillow:  pip install numpy scipy pillow     Run:  python3 tools/mkearth.py [--data DIR] [--preview out.png]
+Needs numpy, scipy and pillow:  pip install numpy scipy pillow
+Run:  python3 tools/mkearth.py [--projection sinusoidal|mercator] [--maxlat 85.0511] [--data DIR] [--preview out.png]
 
-Projection: sinusoidal (equal-area). Every tile covers the same 100 km2 wherever it is, so deposits and yields mean the same thing
+Projection sinusoidal (equal-area). Every tile covers the same 100 km2 wherever it is, so deposits and yields mean the same thing
 everywhere. Tile (0, 0) is lon 0, lat 0. x grows east, y grows south. Along the equator, and along the central meridian, it is true to scale.
     lat = -y * KM / R         lon = x * KM / (R * cos(lat))
+
+Projection mercator (conformal; the familiar web-map look, with straight meridians and parallels). Tile (0, 0) is still lon 0, lat 0, and a
+tile is 10 km x 10 km only at the equator: it covers 10 km x 10 km * cos(lat) of ground, so land far from the equator is stretched (Greenland
+looks huge). The game does not compensate for that yet. Latitudes beyond --maxlat (default 85.0511, which makes the raster square) are cut off.
+    lon = x * KM / R          lat = 2 * atan(exp(-y * KM / R)) - 90 degrees       (y and lat in radians where the formula needs it)
 
 Sources (all public domain, fetched on first run into --data):
   Natural Earth 1:10m  land, lakes, rivers            github.com/nvkelso/natural-earth-vector
@@ -21,8 +29,19 @@ from scipy.ndimage import binary_dilation, convolve
 
 Image.MAX_IMAGE_PIXELS = None
 R, KM = 6371.0088, 10.0
-W, H = round(2 * math.pi * R / KM), round(math.pi * R / KM)  # 4003 x 2002 tiles
-OX, OY = W // 2, H // 2
+MAXLAT = 85.0511287798                                        # where Mercator is cut off: the latitude that makes the world square
+PROJ = "sinusoidal"
+W = H = OX = OY = 0
+
+
+def setup(proj, maxlat=MAXLAT):  # sets the raster size for a projection: 4003 x 2002 tiles sinusoidal, 4003 x 4003 Mercator at the default cut-off
+    global PROJ, W, H, OX, OY
+    PROJ = proj; W = round(2 * math.pi * R / KM)
+    H = round(2 * R * math.asinh(math.tan(math.radians(maxlat))) / KM) if proj == "mercator" else round(math.pi * R / KM)
+    OX, OY = W // 2, H // 2
+
+
+setup("sinusoidal")
 SUB = 4                                                       # samples per tile edge (16 per tile)
 NE = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/"
 RIVER_MAX_RANK = 5                                            # Natural Earth scalerank: 1 = biggest rivers; higher ranks are too small for a 10 km tile
@@ -43,6 +62,24 @@ STARTS = [  # name, lon, lat: where a new game may begin (the game picks the nea
     ("Mekong", 105.0, 12.0), ("Honshu", 138.0, 36.0), ("Mississippi", -90.5, 35.5), ("Ohio valley", -83.0, 39.0), ("Great Lakes", -82.0, 43.0), ("Hudson", -74.0, 42.0),
     ("Amazon", -60.0, -3.3), ("Parana", -58.5, -33.0), ("Zambezi", 28.0, -16.0), ("Murray-Darling", 144.0, -34.5), ("Canterbury plains", 172.0, -43.5),
 ]
+
+
+def tile_ll(xk, yk):
+    """Latitude, longitude (degrees) and a validity mask for points given in km east and south of tile (0, 0)'s corner, in the current projection."""
+    if PROJ == "mercator":
+        lon = np.degrees(xk / R); lat = np.degrees(2 * np.arctan(np.exp(-yk / R)) - math.pi / 2)
+        return lat, lon, np.abs(lon) <= 180.0
+    phi = yk / R; lat = -np.degrees(phi); c = np.cos(phi)
+    lon = np.degrees(xk / (R * np.maximum(c, 1e-6)))
+    return lat, lon, (np.abs(phi) <= math.pi / 2) & (np.abs(lon) <= 180.0)
+
+
+def ll_tile(lon, lat):
+    """The tile (x, y) that holds a longitude and latitude, in the current projection."""
+    if PROJ == "mercator":
+        return math.floor(math.radians(lon) * R / KM), math.floor(-R * math.log(math.tan(math.pi / 4 + math.radians(lat) / 2)) / KM)
+    phi = -math.radians(lat)
+    return math.floor(math.radians(lon) * R * math.cos(phi) / KM), math.floor(phi * R / KM)
 
 
 def fetch(data):
@@ -111,9 +148,7 @@ def build(data, preview):
         yk = ((jj[..., None, None] - OY + 0.5 + off[:, None]) * KM)
         xk = ((ii[..., None, None] - OX + 0.5 + off[None, :]) * KM)
         yk, xk = np.broadcast_arrays(yk, xk)
-        phi = yk / R; lat = -np.degrees(phi); c = np.cos(phi)
-        lon = np.degrees(xk / (R * np.maximum(c, 1e-6)))
-        ok = (np.abs(phi) <= math.pi / 2) & (np.abs(lon) <= 180.0)
+        lat, lon, ok = tile_ll(xk, yk)
         n = ok.sum((2, 3)).astype(np.float32)
         lon = np.clip(lon, -179.999, 179.999); lat = np.clip(lat, -89.999, 89.999)
         def at(a, w, h): return a[np.clip(((90 - lat) / 180 * h).astype(int), 0, h - 1), np.clip(((lon + 180) / 360 * w).astype(int), 0, w - 1)]
@@ -161,20 +196,19 @@ RUG, UP, MINNB = 13.0, 0.6, 3  # hills: hillshade std dev (0-255) or share of up
 def write(cls, out, preview):
     os.makedirs(out, exist_ok=True)
     raw = cls.tobytes()
-    with gzip.GzipFile(os.path.join(out, "earth-10km.bin.gz"), "wb", compresslevel=9, mtime=0) as f: f.write(raw)
-    starts = []
-    for name, lo, la in STARTS:
-        phi = -math.radians(la); y = math.floor(phi * R / KM); x = math.floor(math.radians(lo) * R * math.cos(phi) / KM)
-        starts.append({"name": name, "x": x, "y": y})
-    meta = {"id": "earth-10km", "name": "Earth (10 km tiles)", "file": "earth-10km.bin.gz", "w": W, "h": H, "ox": OX, "oy": OY, "km": KM, "radiusKm": R,
-            "projection": "sinusoidal", "edge": "ocean", "palette": PALETTE, "starts": starts,
+    mid = "earth-mercator-10km" if PROJ == "mercator" else "earth-10km"
+    with gzip.GzipFile(os.path.join(out, mid + ".bin.gz"), "wb", compresslevel=9, mtime=0) as f: f.write(raw)
+    starts = [{"name": name, "x": ll_tile(lo, la)[0], "y": ll_tile(lo, la)[1]} for name, lo, la in STARTS]
+    merc = PROJ == "mercator"; mid = "earth-mercator-10km" if merc else "earth-10km"
+    meta = {"id": mid, "name": "Earth (Mercator, 10 km at the equator)" if merc else "Earth (10 km tiles)", "file": mid + ".bin.gz", "w": W, "h": H, "ox": OX, "oy": OY, "km": KM, "radiusKm": R,
+            "projection": PROJ, "edge": "ocean", "palette": PALETTE, "starts": starts,
             "credits": "Natural Earth (public domain), NASA Blue Marble, NOAA ETOPO1. Built with tools/mkearth.py."}
-    json.dump(meta, open(os.path.join(out, "earth-10km.json"), "w"), indent=1)
+    json.dump(meta, open(os.path.join(out, mid + ".json"), "w"), indent=1)
     ip = os.path.join(out, "index.json")  # the list the game offers in New Game; other maps' entries are kept
     idx = [m for m in (json.load(open(ip)) if os.path.exists(ip) else []) if m["id"] != meta["id"]]
     idx.append({"id": meta["id"], "name": meta["name"], "starts": [s["name"] for s in starts]})
     json.dump(idx, open(ip, "w"), indent=1)
-    print("wrote", os.path.getsize(os.path.join(out, "earth-10km.bin.gz")), "bytes (gz) for", len(raw), "tiles")
+    print("wrote", os.path.getsize(os.path.join(out, mid + ".bin.gz")), "bytes (gz) for", len(raw), "tiles")
     if preview:
         col = np.array([(29, 78, 137), (43, 108, 176), (59, 130, 196), (235, 240, 245), (194, 164, 90), (107, 114, 128), (77, 124, 58), (31, 90, 46), (96, 150, 70), (40, 110, 60)], np.uint8)
         Image.fromarray(col[cls]).save(preview); print("preview", preview)
@@ -183,5 +217,6 @@ def write(cls, out, preview):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--data", default=os.path.join(os.path.dirname(__file__), "earth-data"))
     ap.add_argument("--out", default=os.path.join(os.path.dirname(__file__), "..", "maps")); ap.add_argument("--preview"); ap.add_argument("--rug", type=float, default=RUG)
-    a = ap.parse_args(); RUG = a.rug
+    ap.add_argument("--projection", choices=("sinusoidal", "mercator"), default="sinusoidal"); ap.add_argument("--maxlat", type=float, default=MAXLAT)
+    a = ap.parse_args(); RUG = a.rug; setup(a.projection, a.maxlat)
     write(build(a.data, a.preview), a.out, a.preview)

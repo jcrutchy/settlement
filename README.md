@@ -42,7 +42,7 @@ The token and gist ID are stored only in that browser's local storage. Each save
 | `automation.js`, `world.js` | The automation planners, and AI neighbours with trade |
 | `ui.js`, `save.js`, `main.js` | Everything that touches the page, saving and gist sync, startup |
 | `mods/` | Optional extra scripts (one example) |
-| `maps/`, `tools/mkearth.py` | The real-Earth map (raster and meta files) and the tool that builds them |
+| `maps/`, `tools/mkearth.py` | The real-Earth maps (raster and meta files, sinusoidal and Mercator) and the tool that builds them |
 | `tests/` | Optional layered tests (Node, no dependencies): `node tests/run.js` |
 | `gamedata.json` | All content: resources, jobs, buildings, deposits, land, population rules |
 | `validate.js`, `validate.html` | Data checker (see below) |
@@ -64,7 +64,9 @@ The data library (all in `gamedata.json`) has 54 resources, 74 jobs, 84 building
 
 New Game, **World**, offers the real Earth next to the generated endless map (or pick the **Earth** preset). One tile is 10 km by 10 km (100 km2) everywhere, so deposits and yields mean the same thing on every continent. The map is an equal-area (sinusoidal) projection: tile (0, 0) is where the equator meets the prime meridian, and tapping a tile shows its latitude and longitude. Pick a **Start region** or let the seed choose one; the game settles you on the nearest spot that meets the start rules. Beyond the map's edge is open ocean. Deserts and ice caps are new terrains (no farms on desert; ice is unbuildable).
 
-The map is two plain files in `maps/` (`earth-10km.json` and a gzipped one-byte-per-tile raster), listed in `maps/index.json`; the game reads them only when an Earth game is started or loaded. Land, lakes and rivers come from Natural Earth, land cover from NASA Blue Marble and uplands from NOAA ETOPO1 and shaded relief, all public domain. `tools/mkearth.py` rebuilds them (numpy, scipy and pillow; the game itself needs none of that). Hills hold ore beds and shores hold clay banks as blobs, the same as on generated maps; real deposit data is not used yet. Saves record the map id, so a game always reloads on the world it was started on.
+There is also an **Earth (Mercator)** map (the preset of the same name, or pick it under **World**): the familiar rectangular world with straight meridians and parallels, cut off at 85.05° N/S so it is square (4003 x 4003 tiles). A tile is 10 km by 10 km only at the equator and covers less ground the nearer the poles, so far-north land is stretched (Greenland looks huge) and the game does not compensate for that yet. Tile (0, 0) is still where the equator meets the prime meridian, and the start regions are the same.
+
+Each map is two plain files in `maps/` (for example `earth-10km.json` and a gzipped one-byte-per-tile raster), listed in `maps/index.json`; the game reads them only when an Earth game is started or loaded. Land, lakes and rivers come from Natural Earth, land cover from NASA Blue Marble and uplands from NOAA ETOPO1 and shaded relief, all public domain. `tools/mkearth.py` rebuilds them (numpy, scipy and pillow; the game itself needs none of that): `python3 tools/mkearth.py` for the sinusoidal map, `python3 tools/mkearth.py --projection mercator` for the Mercator one. Hills hold ore beds and shores hold clay banks as blobs, the same as on generated maps; real deposit data is not used yet. Saves record the map id, so a game always reloads on the world it was started on.
 
 ## Neighbours and trade
 

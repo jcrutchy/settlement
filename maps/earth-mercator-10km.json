@@ -1,0 +1,178 @@
+{
+ "id": "earth-mercator-10km",
+ "name": "Earth (Mercator, 10 km at the equator)",
+ "file": "earth-mercator-10km.bin.gz",
+ "w": 4003,
+ "h": 4003,
+ "ox": 2001,
+ "oy": 2001,
+ "km": 10.0,
+ "radiusKm": 6371.0088,
+ "projection": "mercator",
+ "edge": "ocean",
+ "palette": [
+  {
+   "name": "ocean",
+   "t": "ocean"
+  },
+  {
+   "name": "lake",
+   "t": "lake"
+  },
+  {
+   "name": "river",
+   "t": "river"
+  },
+  {
+   "name": "ice",
+   "t": "ice"
+  },
+  {
+   "name": "desert",
+   "t": "desert"
+  },
+  {
+   "name": "hills",
+   "e": 0.8,
+   "m": 0.3
+  },
+  {
+   "name": "plain",
+   "e": 0.5,
+   "m": 0.2
+  },
+  {
+   "name": "forest",
+   "e": 0.5,
+   "m": 0.8
+  },
+  {
+   "name": "shore plain",
+   "e": 0.41,
+   "m": 0.2
+  },
+  {
+   "name": "shore forest",
+   "e": 0.41,
+   "m": 0.8
+  }
+ ],
+ "starts": [
+  {
+   "name": "Rhine delta",
+   "x": 54,
+   "y": -680
+  },
+  {
+   "name": "Thames valley",
+   "x": -15,
+   "y": -673
+  },
+  {
+   "name": "Loire",
+   "x": 5,
+   "y": -599
+  },
+  {
+   "name": "Rhone",
+   "x": 53,
+   "y": -562
+  },
+  {
+   "name": "Po valley",
+   "x": 116,
+   "y": -564
+  },
+  {
+   "name": "Danube bend",
+   "x": 211,
+   "y": -602
+  },
+  {
+   "name": "Vistula",
+   "x": 227,
+   "y": -680
+  },
+  {
+   "name": "Dnieper",
+   "x": 344,
+   "y": -636
+  },
+  {
+   "name": "Volga",
+   "x": 489,
+   "y": -671
+  },
+  {
+   "name": "Ganges",
+   "x": 911,
+   "y": -298
+  },
+  {
+   "name": "Yangtze",
+   "x": 1245,
+   "y": -357
+  },
+  {
+   "name": "Yellow River",
+   "x": 1273,
+   "y": -416
+  },
+  {
+   "name": "Mekong",
+   "x": 1167,
+   "y": -135
+  },
+  {
+   "name": "Honshu",
+   "x": 1534,
+   "y": -430
+  },
+  {
+   "name": "Mississippi",
+   "x": -1007,
+   "y": -423
+  },
+  {
+   "name": "Ohio valley",
+   "x": -923,
+   "y": -472
+  },
+  {
+   "name": "Great Lakes",
+   "x": -912,
+   "y": -531
+  },
+  {
+   "name": "Hudson",
+   "x": -823,
+   "y": -516
+  },
+  {
+   "name": "Amazon",
+   "x": -668,
+   "y": 36
+  },
+  {
+   "name": "Parana",
+   "x": -651,
+   "y": 389
+  },
+  {
+   "name": "Zambezi",
+   "x": 311,
+   "y": 180
+  },
+  {
+   "name": "Murray-Darling",
+   "x": 1601,
+   "y": 409
+  },
+  {
+   "name": "Canterbury plains",
+   "x": 1912,
+   "y": 538
+  }
+ ],
+ "credits": "Natural Earth (public domain), NASA Blue Marble, NOAA ETOPO1. Built with tools/mkearth.py."
+}

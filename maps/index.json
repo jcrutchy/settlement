@@ -27,5 +27,34 @@
    "Murray-Darling",
    "Canterbury plains"
   ]
+ },
+ {
+  "id": "earth-mercator-10km",
+  "name": "Earth (Mercator, 10 km at the equator)",
+  "starts": [
+   "Rhine delta",
+   "Thames valley",
+   "Loire",
+   "Rhone",
+   "Po valley",
+   "Danube bend",
+   "Vistula",
+   "Dnieper",
+   "Volga",
+   "Ganges",
+   "Yangtze",
+   "Yellow River",
+   "Mekong",
+   "Honshu",
+   "Mississippi",
+   "Ohio valley",
+   "Great Lakes",
+   "Hudson",
+   "Amazon",
+   "Parana",
+   "Zambezi",
+   "Murray-Darling",
+   "Canterbury plains"
+  ]
  }
 ]
