@@ -1,8 +1,8 @@
 "use strict";
 // Settlement state and the simulation: gauges, effects, flows, one step, events, catching up with real time.
 
-function newState(seed, prev, at, mapId, startName) { // at: a start tile chosen by the caller (AI neighbours); the player's start comes from findStart(). mapId: a real-world map, null for the generated one, undefined to keep the current map
-    setWorld(seed, mapId);
+function newState(seed, prev, at, mapId, startName, wrap) { // at: a start tile chosen by the caller (AI neighbours); the player's start comes from findStart(). mapId: a real-world map, null for the generated one, undefined to keep the current map. wrap: repeat that map east-west
+    setWorld(seed, mapId, wrap);
     const o = WMAP ? mapOrigin(seed, startName) : { x: 0, y: 0 }, c = at || findStart(o.x, o.y), own = {}, R = G.map.startRadius;
     for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) own[K(c.x + dx, c.y + dy)] = { x: c.x + dx, y: c.y + dy, b: null };
     own[K(c.x, c.y)].b = "center";
@@ -10,12 +10,13 @@ function newState(seed, prev, at, mapId, startName) { // at: a start tile chosen
         res: {}, unlocked: {}, tech: {}, pop: 0, growth: 0, starve: 0, jobs: {}, bld: {}, claims: 0, cond: {}, gauge: {}, pol: {}, mods: [], evCool: {}, time: 0, center: c, own, dep: {},
         logs: [`You arrive at a quiet clearing (seed ${seed}). Gather wood to build shelter.`] };
     if (WMAPID) s.map = WMAPID; // only real-world maps are recorded, so saves from the generated map keep their old shape
+    if (WWRAP) s.wrap = true;
     G.deposits.forEach(d => { const k = poolCap(s, d); s.dep[d.id] = { cap: k, amt: k }; });
     return s;
 }
 
 function ensure(S) { // fills in anything new in gamedata.json, and repairs NaN left by older versions
-    setWorld(S.seed, S.map || null); S.tech = S.tech || {}; S.auto = S.auto || {}; S.rules = S.rules || {}; S.autoOrder = S.autoOrder || []; S.autoFocus = S.autoFocus || {}; S.cond = S.cond || {};
+    setWorld(S.seed, S.map || null, !!S.wrap); S.tech = S.tech || {}; S.auto = S.auto || {}; S.rules = S.rules || {}; S.autoOrder = S.autoOrder || []; S.autoFocus = S.autoFocus || {}; S.cond = S.cond || {};
     G.resources.forEach(r => { if (S.res[r.id] !== undefined && !Number.isFinite(S.res[r.id])) S.res[r.id] = r.initial || 0; });
     G.deposits.forEach(d => { const p = S.dep[d.id]; if (p && !(Number.isFinite(p.amt) && Number.isFinite(p.cap))) { const k = poolCap(S, d); S.dep[d.id] = { cap: k, amt: k }; } });
     G.resources.forEach(r => { if (S.res[r.id] === undefined) S.res[r.id] = r.initial || 0; });

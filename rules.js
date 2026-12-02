@@ -57,7 +57,7 @@ const afford = (S, c) => Object.entries(c).every(([k, v]) => S.res[k] >= v);
 
 const spend = (S, c) => { for (const k in c) S.res[k] -= c[k]; };
 
-const K = (x, y) => x + "," + y, bOf = id => G.buildings.find(x => x.id === id);
+const K = (x, y) => (WWRAP ? wrapX(x) : x) + "," + y, bOf = id => G.buildings.find(x => x.id === id);
 
 const nb4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 

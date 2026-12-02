@@ -19,8 +19,28 @@ const AUTO_ALL = ["idle", "feed", "storage", "research", "production", "housing"
 
 Settlement.on("tick", (S, dt, away) => { if (!away) { stepRivals(S, dt, false); marketTick(S, false); } }); // neighbours play in step with you...
 Settlement.on("away", (S, total) => catchUpRivals(S, total)); // ...or catch up in coarse steps, for a limited time (see ai.awayMaxSec)
-Settlement.on("newgame", (S, opts, val) => { const n = opts.filter(o => o.kind === "rivals").reduce((a, o) => a + (+val(o) || 0), 0); for (let i = 0; i < n; i++) addRival(S); });
+Settlement.on("newgame", (S, opts, val) => { const lo = opts.find(o => o.kind === "ailevel"); if (lo && Number.isInteger(+val(lo)) && +val(lo) !== aiDefault()) S.aiLevel = +val(lo); const n = opts.filter(o => o.kind === "rivals").reduce((a, o) => a + (+val(o) || 0), 0); for (let i = 0; i < n; i++) addRival(S); });
 Settlement.on("load", S => S.rivals.forEach(r => ensure(r.st))); // fill in anything new in gamedata.json for each neighbour
+
+// --- AI SKILL ---
+// ai.levels (gamedata.json) set how sharp the neighbours are: expand (an expansion level, see automation.js), every (seconds of game time between actions),
+// contest (how strongly they claim tiles next to other settlements) and off (automation categories they never use). The game's level is S.aiLevel;
+// the default level (ai.defaultLevel) writes nothing, so it plays exactly as before and older saves are unchanged.
+const aiLevels = () => AIC().levels || [], aiDefault = () => Math.max(0, Math.min(aiLevels().length - 1, AIC().defaultLevel ?? 1));
+const aiLevelOf = S => Math.max(0, Math.min(aiLevels().length - 1, S.aiLevel ?? aiDefault()));
+
+function applyAiLevel(S, st) { // sets one neighbour up for the game's AI level
+    const L = aiLevels(); if (!L.length) return;
+    const i = aiLevelOf(S), lv = L[i], off = lv.off || [];
+    AUTO_ALL.forEach(k => st.auto[k] = !off.includes(k));
+    if (i === aiDefault()) { delete st.autoExpand; delete st.aiP; } else { st.autoExpand = lv.expand; st.aiP = { every: lv.every, contest: lv.contest }; }
+}
+
+function setAiLevel(S, i) { // changes the AI level of the game and of every neighbour already settled
+    i = Math.max(0, Math.min(aiLevels().length - 1, Math.floor(+i) || 0));
+    if (i === aiDefault()) delete S.aiLevel; else S.aiLevel = i;
+    S.rivals.forEach(r => applyAiLevel(S, r.st)); S.rev++;
+}
 
 // --- AI NEIGHBOURS ---
 function addRival(S) { // settles a new AI neighbour roughly ai.spacing tiles from your town centre; null if nowhere suitable
@@ -32,11 +52,12 @@ function addRival(S) { // settles a new AI neighbour roughly ai.spacing tiles fr
     let c = null;
     for (let sep = A.spacing; sep >= 6 && !c; sep = Math.floor(sep / 2)) { // if the map is crowded, settle for being closer
         const d = sep * (1 + 0.5 * hash(idx, 6, S.seed));
-        c = findStart(Math.round(S.center.x + Math.cos(ang) * d), Math.round(S.center.y + Math.sin(ang) * d), (x, y) => clear(x, y) && centers.every(q => Math.max(Math.abs(q.x - x), Math.abs(q.y - y)) >= sep));
+        c = findStart(Math.round(S.center.x + Math.cos(ang) * d), Math.round(S.center.y + Math.sin(ang) * d), (x, y) => clear(x, y) && centers.every(q => Math.max(dxw(q.x, x), Math.abs(q.y - y)) >= sep));
     }
     if (!c) return null;
     const st = newState(S.seed, null, c); st.pid = pid;
     st.auto = {}; AUTO_ALL.forEach(k => st.auto[k] = true);
+    applyAiLevel(S, st);
     st.autoOrder = (pers.order || []).slice(); st.autoFocus = {};
     for (const k in pers.focus || {}) if (RES[k]) st.autoFocus[k] = pers.focus[k];
     const rv = { id: pid, name: A.names[idx % A.names.length] + (idx >= A.names.length ? " " + (Math.floor(idx / A.names.length) + 1) : ""), icon: pers.icon, color: RIVAL_COLORS[idx % RIVAL_COLORS.length], pers: pers.id, persName: pers.name, deals: 0, st };
@@ -44,7 +65,7 @@ function addRival(S) { // settles a new AI neighbour roughly ai.spacing tiles fr
     const opts = (GP.newGame && GP.newGame.options) || [], val = o => A.start[o.id] !== undefined ? A.start[o.id] : optDefault(o);
     ensure(st); seedStart(st, opts, val, false); checkUnlocks(st, true);
     rebuildWorld(S); S.rev++;
-    log(S, `${rv.name} (${pers.name}) has settled ${Math.max(Math.abs(c.x - S.center.x), Math.abs(c.y - S.center.y))} tiles away.`);
+    log(S, `${rv.name} (${pers.name}) has settled ${Math.max(dxw(c.x, S.center.x), Math.abs(c.y - S.center.y))} tiles away.`);
     return rv;
 }
 

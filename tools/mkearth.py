@@ -201,12 +201,12 @@ def write(cls, out, preview):
     starts = [{"name": name, "x": ll_tile(lo, la)[0], "y": ll_tile(lo, la)[1]} for name, lo, la in STARTS]
     merc = PROJ == "mercator"; mid = "earth-mercator-10km" if merc else "earth-10km"
     meta = {"id": mid, "name": "Earth (Mercator, 10 km at the equator)" if merc else "Earth (10 km tiles)", "file": mid + ".bin.gz", "w": W, "h": H, "ox": OX, "oy": OY, "km": KM, "radiusKm": R,
-            "projection": PROJ, "edge": "ocean", "palette": PALETTE, "starts": starts,
+            "projection": PROJ, **({"wrap": True} if merc else {}), "edge": "ocean", "palette": PALETTE, "starts": starts,
             "credits": "Natural Earth (public domain), NASA Blue Marble, NOAA ETOPO1. Built with tools/mkearth.py."}
     json.dump(meta, open(os.path.join(out, mid + ".json"), "w"), indent=1)
     ip = os.path.join(out, "index.json")  # the list the game offers in New Game; other maps' entries are kept
     idx = [m for m in (json.load(open(ip)) if os.path.exists(ip) else []) if m["id"] != meta["id"]]
-    idx.append({"id": meta["id"], "name": meta["name"], "starts": [s["name"] for s in starts]})
+    idx.append({"id": meta["id"], "name": meta["name"], "starts": [s["name"] for s in starts], **({"wrap": True} if merc else {})})
     json.dump(idx, open(ip, "w"), indent=1)
     print("wrote", os.path.getsize(os.path.join(out, mid + ".bin.gz")), "bytes (gz) for", len(raw), "tiles")
     if preview:

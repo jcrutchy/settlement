@@ -1,15 +1,16 @@
 "use strict";
 // The map (endless, generated from the seed; only owned tiles are stored), who holds which tile, hauling and placement.
-let TD = {}, TCACHE = new Map(), WSEED = null, WMAP = null, WMAPID = null;
+let TD = {}, TCACHE = new Map(), WSEED = null, WMAP = null, WMAPID = null, WWRAP = false; // WWRAP: the real-world map in use repeats east-west (a new-game option, on maps that allow it)
 const MAPS = {}; // real-world map sources by id, registered once their raster has been read (the page layer or a test does that; the engine does no I/O)
 const WS = { owner: new Map() }; // tile key -> { pid, t } for every settlement on the map (derived from each state's own tiles; see rebuildWorld)
 
-function setWorld(seed, mapId) { // mapId: undefined leaves the map as it is, null or "" selects the generated endless one, an id selects a registered real-world map
+function setWorld(seed, mapId, wrap) { // mapId: undefined leaves the map as it is, null or "" selects the generated endless one, an id selects a registered real-world map. wrap: undefined leaves it as it is (a change of map clears it); true repeats the map east-west, where the map allows it
     let reset = false;
     if (mapId !== undefined && (mapId || null) !== WMAPID) {
         if (mapId && !MAPS[mapId]) throw new Error(`map "${mapId}" is not loaded`);
-        WMAPID = mapId || null; WMAP = WMAPID ? MAPS[WMAPID] : null; reset = true;
+        WMAPID = mapId || null; WMAP = WMAPID ? MAPS[WMAPID] : null; WWRAP = false; reset = true;
     }
+    if (wrap !== undefined) { const w = !!wrap && !!WMAP && !!WMAP.wrap; if (w !== WWRAP) { WWRAP = w; reset = true; } }
     if (WSEED !== seed) { WSEED = seed; reset = true; }
     if (reset) TCACHE.clear();
 }
@@ -23,8 +24,11 @@ function registerMap(meta, bytes) {
     const fb = G.map.terrain[G.map.terrain.length - 1].id;
     const pal = meta.palette.map(p => p.t !== undefined ? { t: TD[p.t] ? p.t : fb } : { e: p.e, m: p.m });
     const edge = Math.max(0, meta.palette.findIndex(p => p.name === meta.edge));
-    return (MAPS[meta.id] = { id: meta.id, name: meta.name, w: meta.w, h: meta.h, ox: meta.ox, oy: meta.oy, km: meta.km, R: meta.radiusKm, proj: meta.projection || "sinusoidal", edge, data: bytes, pal, starts: meta.starts || [] });
+    return (MAPS[meta.id] = { id: meta.id, name: meta.name, w: meta.w, h: meta.h, ox: meta.ox, oy: meta.oy, km: meta.km, R: meta.radiusKm, proj: meta.projection || "sinusoidal", wrap: !!meta.wrap, edge, data: bytes, pal, starts: meta.starts || [] });
 }
+
+// With wrap-around, x is only meaningful modulo the map width: tiles a world apart are the same tile. Settlements keep the x they were given, so a town can sit across the seam.
+const wrapX = x => { const m = WMAP; return ((x + m.ox) % m.w + m.w) % m.w - m.ox; };
 
 function mapTerrain(m, x, y, sd) {
     const cx = x + m.ox, cy = y + m.oy, i = cx >= 0 && cx < m.w && cy >= 0 && cy < m.h ? m.data[cy * m.w + cx] : m.edge, p = m.pal[i] || m.pal[m.edge];
@@ -33,6 +37,7 @@ function mapTerrain(m, x, y, sd) {
 
 function tileLL(x, y) { // latitude and longitude of a tile's centre on a real-world map; null elsewhere. Sinusoidal (equal-area): lat = -y*km/R, lon = x*km/(R*cos lat). Mercator: lon = x*km/R, lat = 2*atan(exp(-y*km/R)) - 90 degrees
     const m = WMAP; if (!m) return null;
+    if (WWRAP) x = wrapX(x);
     if (m.proj === "mercator") {
         const lon = (x + 0.5) * m.km / m.R * 180 / Math.PI, lat = (2 * Math.atan(Math.exp(-(y + 0.5) * m.km / m.R)) - Math.PI / 2) * 180 / Math.PI;
         return Math.abs(lon) > 180 ? null : { lat, lon };
@@ -80,7 +85,7 @@ function genTerrain(x, y, sd, f) { // first terrain whose gen rules all match wi
 
 function terrainAt(x, y) {
     const k = K(x, y); let t = TCACHE.get(k);
-    if (t === undefined) { t = WMAP ? mapTerrain(WMAP, x, y, WSEED) : genTerrain(x, y, WSEED); if (TCACHE.size > 250000) TCACHE.clear(); TCACHE.set(k, t); }
+    if (t === undefined) { t = WMAP ? mapTerrain(WMAP, WWRAP ? wrapX(x) : x, y, WSEED) : genTerrain(x, y, WSEED); if (TCACHE.size > 250000) TCACHE.clear(); TCACHE.set(k, t); }
     return t;
 }
 
@@ -103,7 +108,7 @@ function findStart(ox = 0, oy = 0, ok = null) { // nearest spot (spiralling out 
 
 const dterr = d => [].concat(d.terrain);
 
-const hk = (x, y) => hash(x, y, WSEED ^ 0x9999);
+const hk = (x, y) => hash(WWRAP ? wrapX(x) : x, y, WSEED ^ 0x9999);
 
 const tileCap = (d, x, y) => Math.round(d.perTile * (1 - d.variance + 2 * d.variance * hk(x, y)));
 
@@ -111,7 +116,9 @@ const owned = (S) => Object.values(S.own), ownedCount = (S) => Object.keys(S.own
 
 const poolCap = (st, d) => Object.values(st.own).reduce((a, t) => a + (dterr(d).includes(terrainAt(t.x, t.y)) ? tileCap(d, t.x, t.y) : 0), 0);
 
-const dist = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+const dxw = (a, b) => { const d = Math.abs(a - b); return WWRAP && d > WMAP.w / 2 ? WMAP.w - d : d; }; // east-west distance in tiles, the short way round when the map wraps
+
+const dist = (a, b) => dxw(a.x, b.x) + Math.abs(a.y - b.y);
 
 const isDepot = bid => bid === "center" || (!!bid && bOf(bid).effects.some(e => e.type === "depot"));
 

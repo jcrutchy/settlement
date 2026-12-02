@@ -20,7 +20,8 @@ function armed(btn, label, fn, ctx) { // two-tap confirm that works on phones (n
 function recenter() { cam = { x: S.center.x + 0.5, y: S.center.y + 0.5 }; }
 
 const ZMIN = 2, ZMAX = 96, ZFAR = 6; // zoom range (pixels per tile); below ZFAR the renderer plugins are bypassed for a fast flat view
-const clampZoom = z => Math.max(ZMIN, Math.min(ZMAX, z));
+const zmin = () => { const w = $("map") ? $("map").clientWidth : 0; return WMAP && w ? Math.max(0.02, Math.min(ZMIN, w / WMAP.w)) : ZMIN; }; // on a real-world map you can zoom out until the whole world is as wide as the screen
+const clampZoom = z => Math.max(zmin(), Math.min(ZMAX, z));
 
 function tapTile(k) { // placing = key of the tile whose building is being moved
     const t = S.own[k];
@@ -147,6 +148,7 @@ function drawMap() {
     const bw = Math.round(W * dpr), bh = Math.round(Hh * dpr);
     if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; } // keep the bitmap in step with the displayed size, or tiles stretch
     const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    zoom = clampZoom(zoom); // a smaller map, or the endless one, after a world view
     if (zoom < ZFAR) { drawFar(c, W, Hh); return; }
     rd.draw({ ctx: c, W, H: Hh, cam, zoom, time: performance.now() / 1000, world: WORLD, opts: optsOf(rd) });
 }
@@ -155,17 +157,25 @@ function drawFar(c, W, H) { // zoomed far out: flat colour blocks (one per s x s
     const z = zoom, s = Math.max(1, Math.ceil(4 / z)), PX = x => (x - cam.x) * z + W / 2, PY = y => (y - cam.y) * z + H / 2;
     const x1 = Math.ceil(cam.x + W / 2 / z), y1 = Math.ceil(cam.y + H / 2 / z), a0 = Math.floor((cam.x - W / 2 / z) / s) * s, b0 = Math.floor((cam.y - H / 2 / z) / s) * s; // blocks sit on a fixed grid, so they don't shimmer while panning
     c.fillStyle = "#0b0d10"; c.fillRect(0, 0, W, H);
-    for (let y = b0; y <= y1; y += s) for (let x = a0; x <= x1; x += s) { c.fillStyle = TD[terrainAt(x + (s >> 1), y + (s >> 1))].color; c.fillRect(PX(x), PY(y), s * z + 0.5, s * z + 0.5); }
+    const pick = (x, y) => { // the terrain a block shows: its centre tile, or once blocks are big, the commonest of four tiles in it (ties go to land), so coasts and islands don't flicker
+        if (s < 6) return terrainAt(x + (s >> 1), y + (s >> 1));
+        const q = s >> 2, ids = [terrainAt(x + q, y + q), terrainAt(x + s - q, y + q), terrainAt(x + q, y + s - q), terrainAt(x + s - q, y + s - q)]; let best = ids[0], bn = 0;
+        for (const id of ids) { let n = 0; for (const j of ids) if (j === id) n++; if (n > bn || (n === bn && TD[best].water && !TD[id].water)) { best = id; bn = n; } }
+        return best;
+    };
+    for (let y = b0; y <= y1; y += s) for (let x = a0; x <= x1; x += s) { c.fillStyle = TD[pick(x, y)].color; c.fillRect(PX(x), PY(y), s * z + 0.5, s * z + 0.5); }
+    const copies = x => { if (!WWRAP) return [x]; const Wd = WMAP.w, out = []; for (let k = Math.ceil((cam.x - W / 2 / z - 1 - x) / Wd); x + k * Wd <= cam.x + W / 2 / z; k++) out.push(x + k * Wd); return out; }; // a wrapping world repeats: draw what you hold in every copy on screen
+    const bz = Math.max(z + 0.5, 1.5); // territory stays visible as a speck however far out you are
     const mark = (st, color, alpha, dot) => { // territory tint, plus a dot on built tiles once they are big enough to see
         c.fillStyle = color; c.globalAlpha = alpha;
-        for (const k in st.own) { const o = st.own[k], px = PX(o.x), py = PY(o.y); if (px > W || py > H || px < -z || py < -z) continue; c.fillRect(px, py, z + 0.5, z + 0.5); }
-        if (z >= 3) { c.fillStyle = dot; c.globalAlpha = 0.9; const d = Math.max(1.5, z * 0.45); for (const k in st.own) { const o = st.own[k]; if (!o.b) continue; const px = PX(o.x), py = PY(o.y); if (px > W || py > H || px < -z || py < -z) continue; c.fillRect(px + (z - d) / 2, py + (z - d) / 2, d, d); } }
+        for (const k in st.own) { const o = st.own[k], py = PY(o.y); if (py > H || py < -z) continue; for (const x of copies(o.x)) { const px = PX(x); if (px > W || px < -z) continue; c.fillRect(px, py, bz, bz); } }
+        if (z >= 3) { c.fillStyle = dot; c.globalAlpha = 0.9; const d = Math.max(1.5, z * 0.45); for (const k in st.own) { const o = st.own[k]; if (!o.b) continue; const py = PY(o.y); if (py > H || py < -z) continue; for (const x of copies(o.x)) { const px = PX(x); if (px > W || px < -z) continue; c.fillRect(px + (z - d) / 2, py + (z - d) / 2, d, d); } } }
         c.globalAlpha = 1;
     };
     (S.rivals || []).forEach(r => mark(r.st, r.color, 0.5, r.color));
     mark(S, "#ffffff", 0.32, "#fde68a");
     c.textAlign = "center"; c.textBaseline = "middle"; // town centres, so you can always find your way back
-    const icon = (ct, ic) => { const px = PX(ct.x + 0.5), py = PY(ct.y + 0.5); if (px < -20 || py < -20 || px > W + 20 || py > H + 20) return; c.font = Math.max(12, Math.round(z * 4)) + "px sans-serif"; c.fillText(ic, px, py); };
+    const icon = (ct, ic) => { const py = PY(ct.y + 0.5); if (py < -20 || py > H + 20) return; for (const x of copies(ct.x)) { const px = PX(x + 0.5); if (px < -20 || px > W + 20) continue; c.font = Math.max(12, Math.round(z * 4)) + "px sans-serif"; c.fillText(ic, px, py); } };
     (S.rivals || []).forEach(r => icon(r.st.center, r.icon)); icon(S.center, G.map.centerIcon);
     if (selTile && S.own[selTile]) { const o = S.own[selTile]; c.strokeStyle = "#e2e8f0"; c.lineWidth = 2; c.strokeRect(PX(o.x) + 1, PY(o.y) + 1, Math.max(2, z - 2), Math.max(2, z - 2)); }
 }
@@ -395,16 +405,18 @@ function openNewGame() {
         const pick = mk("select", { onchange: e => { preset = e.target.value; fill(); draw(); } }, ...ng.presets.map(p => mk("option", { value: p.id, textContent: p.name })));
         pick.value = preset;
         const mapInfo = () => MAPLIST.find(m => m.id === vals.map);
-        const choice = (o, items) => mk("select", { onchange: e => { vals[o.id] = e.target.value; if (o.kind === "map") vals.mapstart = ""; draw(); } }, ...items.map(([v, n]) => mk("option", { value: v, textContent: n, selected: v === (vals[o.id] || "") })));
+        const choice = (o, items) => mk("select", { onchange: e => { vals[o.id] = e.target.value; if (o.kind === "map") { vals.mapstart = ""; vals.wrap = false; } draw(); } }, ...items.map(([v, n]) => mk("option", { value: v, textContent: n, selected: v === (vals[o.id] || "") })));
         const field = o => {
             if (o.kind === "map") return mk("div", { className: "ng-row" }, mk("span", { textContent: o.label }), choice(o, [["", "Generated (endless)"], ...MAPLIST.map(m => [m.id, m.name])]));
+            if (o.kind === "expand") { const L = ((G.automation && G.automation.expansion) || {}).levels || [], cur = String(vals[o.id] ?? G.automation.expansion.default ?? 1); return L.length ? mk("div", { className: "ng-row" }, mk("span", { textContent: o.label }), mk("select", { onchange: e => { vals[o.id] = +e.target.value; } }, ...L.map((l, i) => mk("option", { value: String(i), textContent: l.name, selected: String(i) === cur })))) : mk("span"); }
+            if (o.kind === "ailevel") { const L = aiLevels(), cur = String(vals[o.id] ?? aiDefault()); return L.length ? mk("div", { className: "ng-row" }, mk("span", { textContent: o.label }), mk("select", { onchange: e => { vals[o.id] = +e.target.value; } }, ...L.map((l, i) => mk("option", { value: String(i), textContent: l.name, selected: String(i) === cur })))) : mk("span"); }
             if (o.kind === "mapstart") return mk("div", { className: "ng-row" }, mk("span", { textContent: o.label }), choice(o, [["", "Random (from the seed)"], ...((mapInfo() || { starts: [] }).starts.map(n => [n, n]))]));
             const input = o.kind === "auto" || o.type === "bool"
                 ? mk("input", { type: "checkbox", checked: !!vals[o.id], onchange: e => { vals[o.id] = e.target.checked; } })
                 : mk("input", { type: "number", min: o.min, max: o.max, step: o.step || 1, value: vals[o.id], onchange: e => { const n = parseFloat(e.target.value); vals[o.id] = isFinite(n) ? Math.max(o.min, Math.min(o.max, n)) : optDefault(o); e.target.value = vals[o.id]; upd(); } });
             return mk("div", { className: "ng-row" }, mk("span", { textContent: o.label }), input);
         };
-        const shown = ng.options.filter(o => o.kind === "map" ? MAPLIST.length : o.kind === "mapstart" ? vals.map && mapInfo() : true);
+        const shown = ng.options.filter(o => o.kind === "map" ? MAPLIST.length : o.kind === "mapstart" ? vals.map && mapInfo() : o.kind === "wrap" ? vals.map && mapInfo() && mapInfo().wrap : true);
         const groups = [...new Set(shown.map(o => o.group || "Options"))], p = ng.presets.find(x => x.id === preset);
         box.replaceChildren(mk("div", { className: "ng-row" }, mk("span", { textContent: "Preset" }), pick), mk("p", { className: "hint", textContent: p ? p.desc : "" }),
             ...groups.flatMap(g => [mk("h3", { textContent: g }), ...shown.filter(o => (o.group || "Options") === g).map(field)]), warn);
@@ -425,8 +437,13 @@ function renderAutoUI() { // the Automation panel: idle assignment, purchase pri
         sel.value = String((S.autoFocus || {})[r.id] ?? 1);
         return mk("div", { className: "ng-row" }, mk("span", { textContent: `${r.icon || ""} ${r.name}` }), sel);
     });
+    const E = (G.automation && G.automation.expansion) || { levels: [] }, lv = () => E.levels[S.autoExpand ?? E.default ?? 1] || {};
+    const xdesc = mk("p", { className: "hint", textContent: lv().desc || "" });
+    const xsel = mk("select", { onchange: e => { S.autoExpand = +e.target.value; xdesc.textContent = lv().desc || ""; S.rev++; saveLocal(); } }, ...E.levels.map((l, v) => mk("option", { value: String(v), textContent: l.name })));
+    xsel.value = String(S.autoExpand ?? E.default ?? 1);
+    const expand = E.levels.length ? [mk("h3", { textContent: "Expansion (how readily land is claimed)" }), mk("div", { className: "ng-row" }, mk("span", { textContent: "Land claiming" }), xsel), xdesc] : [];
     box.replaceChildren(cb("idle"), mk("h3", { textContent: "Purchase priorities (top is first)" }), ...rows,
-        mk("p", { className: "hint", textContent: "A purchase being saved up for is not spent on anything below it." }),
+        mk("p", { className: "hint", textContent: "A purchase being saved up for is not spent on anything below it." }), ...expand,
         mk("h3", { textContent: "Resource focus (which jobs idle settlers prefer)" }), ...focus);
 }
 
@@ -447,15 +464,18 @@ function buildNeighbours() { // the structure of the panel; rebuilt only when ne
     const box = $("nb-body"); if (!box) return;
     const add = $("nb-add"); if (!add.onclick) add.onclick = () => { if (!addRival(S)) log(S, "There's no room to settle another neighbour."); renderAll(); };
     const rs = S.rivals, mkt = canTrade(S), rl = G.resources.filter(r => tradable(r.id) && S.unlocked["res:" + r.id]).map(r => r.id);
-    const sig = rs.map(r => r.name).join() + "|" + mkt + "|" + rl.join();
+    const sig = rs.map(r => r.name).join() + "|" + mkt + "|" + rl.join() + "|" + aiLevelOf(S);
     add.style.display = rs.length >= AIC().max ? "none" : "";
     $("nb-count").textContent = rs.length;
     if (sig === NBUI.sig) return; NBUI.sig = sig; NBUI.offerSig = "";
     if (!rl.includes(NBUI.give)) NBUI.give = rl[0] || ""; if (!rl.includes(NBUI.get) || NBUI.get === NBUI.give) NBUI.get = rl.find(k => k !== NBUI.give) || "";
     if (!rs[NBUI.pid - 1]) NBUI.pid = 1;
-    const kids = rs.map(r => mk("div", { className: "row-item" },
+    const AL = aiLevels(), adesc = mk("p", { className: "hint", textContent: (AL[aiLevelOf(S)] || {}).desc || "" });
+    const asel = mk("select", { onchange: e => { setAiLevel(S, +e.target.value); adesc.textContent = (AL[aiLevelOf(S)] || {}).desc || ""; saveLocal(); } }, ...AL.map((l, i) => mk("option", { value: String(i), textContent: l.name })));
+    asel.value = String(aiLevelOf(S));
+    const kids = (AL.length ? [mk("div", { className: "ng-row" }, mk("span", { textContent: "AI skill" }), asel), adesc] : []).concat(rs.map(r => mk("div", { className: "row-item" },
         mk("div", { className: "row-info" }, mk("strong", { textContent: `${r.icon} ${r.name}` }), mk("span", { id: "nb-info-" + r.id })),
-        mk("div", { className: "button-row", style: "align-items:center;" }, mk("span", { className: "badge", id: "nb-deals-" + r.id, title: "trades made" }), mk("button", { textContent: "📍", title: "Show on the map", onclick: () => { cam = { x: r.st.center.x + 0.5, y: r.st.center.y + 0.5 }; drawMap(); } }))));
+        mk("div", { className: "button-row", style: "align-items:center;" }, mk("span", { className: "badge", id: "nb-deals-" + r.id, title: "trades made" }), mk("button", { textContent: "📍", title: "Show on the map", onclick: () => { cam = { x: r.st.center.x + 0.5, y: r.st.center.y + 0.5 }; drawMap(); } })))));
     if (!rs.length) kids.push(mk("span", { className: "hint", textContent: "No neighbours yet. Add an AI settlement on this map; it plays by the same rules, competes for land and, once it has a Market, trades." }));
     else if (!mkt) kids.push(mk("span", { className: "hint", textContent: "Build a Market (unlocked by Bartering) to trade with your neighbours." }));
     else {

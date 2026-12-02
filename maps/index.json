@@ -55,6 +55,7 @@
    "Zambezi",
    "Murray-Darling",
    "Canterbury plains"
-  ]
+  ],
+  "wrap": true
  }
 ]

@@ -66,8 +66,10 @@ function startNew(seed, prev, vals) { // a fresh run: returns the new settlement
     const opts = (GP.newGame && GP.newGame.options) || [], val = o => vals[o.id] !== undefined ? vals[o.id] : optDefault(o), rules = {};
     opts.filter(o => o.kind === "rule").forEach(o => { const v = val(o); if (v !== optDefault(o)) rules[o.path] = v; });
     applyRules(rules);
-    const S = newState(seed, prev, null, vals.map || null, vals.mapstart); S.rules = rules; S.auto = {};
+    const S = newState(seed, prev, null, vals.map || null, vals.mapstart, !!vals.wrap); S.rules = rules; S.auto = {};
     ensure(S); rebuildWorld(S); seedStart(S, opts, val, true);
+    const xo = opts.find(o => o.kind === "expand"), xd = ((G.automation && G.automation.expansion) || {}).default ?? 1; // the expansion level is only stored when it is not the default, so older saves keep their shape
+    if (xo && Number.isInteger(+val(xo)) && +val(xo) !== xd) S.autoExpand = +val(xo);
     checkUnlocks(S, true); Settlement.emit("newgame", S, opts, val);
     return S;
 }

@@ -9,7 +9,10 @@
 
 If you change rules or balance on purpose, the hashes will differ; run `node tests/record.js` to take new ones. Delete this folder any time; nothing else uses it.
 
-- `earth.js`: the real-Earth maps, sinusoidal and Mercator (known places, start regions, save and load with neighbours).
+- `earth.js`: the real-Earth maps, sinusoidal and Mercator (known places, start regions, save and load with neighbours, and east-west wrap-around on Mercator).
+- `expansion.js`: the automation expansion level (the default level is the old behaviour; higher levels hold more land). Takes about 40 s.
+- `zoom.js`: the zoomed-out world view (zoom limit from the map width, coarse blocks, wrapped copies of your town).
+- `ailevel.js`: the AI skill levels (the default level changes nothing; levels set a neighbour's expansion, pace, rivalry and automations; sharper holds more land). Takes about 25 s.
 - `content.js`: plays every job, building effect, tier and policy in `gamedata.json`.
 - `validate-data.js`: runs the data validator (shape and reachability) from the command line.
 - `soak.js`: long headless runs with automation on (`node tests/soak.js --hours 12 --seeds 1,2,3`; options `--preset`, `--neighbours`, `--stall`, `--csv`). Not part of `run.js` because it takes minutes. Reports when techs arrive, the longest stretch with no progress, resources often empty or at capacity, and invariant violations (NaN, negative, over capacity); exits 1 on a violation or a long stall.

@@ -130,10 +130,15 @@ function foodPlan(S, R) { // food is draining and no job has a free slot: the ch
     return null;
 }
 
-function claimOk(S) { // automation buys land while the price is cheap, and past that only while the economy could pay it off within claimPayMin minutes
-    const c = claimCost(S);
-    if (sum(c) <= sum(G.land.cost) * ((G.automation && G.automation.claimMaxMult) || 12)) return true;
-    const R = flows(S, 1).R, secs = ((G.automation && G.automation.claimPayMin) || 10) * 60, idle = getIdle(S);
+function expandOf(S) { // the settlement's expansion level (automation.expansion): how readily automation buys land. Unset means the default level, which is the original behaviour
+    const E = (G.automation && G.automation.expansion) || {}, L = E.levels || [];
+    return L[Math.max(0, Math.min(L.length - 1, S.autoExpand ?? E.default ?? 1))] || {};
+}
+
+function claimOk(S) { // automation buys land while the price is cheap, and past that only while the economy could pay it off within claimPayMin minutes (both scaled by the expansion level)
+    const c = claimCost(S), X = expandOf(S);
+    if (sum(c) <= sum(G.land.cost) * ((G.automation && G.automation.claimMaxMult) || 12) * (X.price ?? 1)) return true;
+    const R = flows(S, 1).R, secs = ((G.automation && G.automation.claimPayMin) || 10) * 60 * (X.payback ?? 1), idle = getIdle(S);
     const potential = k => G.jobs.reduce((m, j) => { // what idle settlers could add: the best job making k, limited by its free slots and what its deposit sustains
         if (!j.outputs[k] || !S.unlocked["job:" + j.id] || j.inputs) return m;
         const room = Math.min(idle, slotCap(S, j) - S.jobs[j.id], j.deposit && DEP[j.deposit].regrow ? sustain(S, DEP[j.deposit]) : Infinity);
@@ -220,8 +225,9 @@ function autoClaim(S, force, reserve) { // when building space runs out, or a wa
     });
     const ai = S.pid > 0; // a neighbour also keeps its frontier open: a settlement that lets itself be boxed in has nowhere left to grow
     const open = ai ? frontier(S).length : Infinity, cramped = open < ((G.ai && G.ai.minFrontier) || 12);
-    if (!force && !goal.size && !cramped && owned(S).filter(t => !t.b && !TD[terrainAt(t.x, t.y)].water).length >= 2) return false;
-    const c = claimCost(S); if (!afford1(S, c, force ? 1 : 1.5) || !keeps(S, c, reserve)) return false;
+    const X = expandOf(S); // the expansion level sets how many spare building tiles to keep in hand, and how much cash to hold beyond the price
+    if (!force && !goal.size && !cramped && owned(S).filter(t => !t.b && !TD[terrainAt(t.x, t.y)].water).length >= (X.spare ?? 2)) return false;
+    const c = claimCost(S); if (!afford1(S, c, force ? 1 : (X.margin ?? 1.5)) || !keeps(S, c, reserve)) return false;
     const toward = (x, y) => { // how close is the nearest tile of a wanted terrain (0 = this one)
         if (!goal.size) return 99;
         for (let r = 0; r <= 10; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r && goal.has(terrainAt(x + dx, y + dy))) return r;
@@ -233,7 +239,7 @@ function autoClaim(S, force, reserve) { // when building space runs out, or a wa
         const tid = terrainAt(x, y), td = TD[tid], d0 = toward(x, y);
         let room = 0, contested = 0; // AI only: unclaimed land beyond this tile, and whether someone else already holds a neighbour of it
         if (ai) { for (let ey = -1; ey <= 1; ey++) for (let ex = -1; ex <= 1; ex++) if (ex || ey) { const k2 = K(x + ex, y + ey); if (!WS.owner.has(k2) && !TD[terrainAt(x + ex, y + ey)].water) room++; } nb4.forEach(([ex, ey]) => { const o = WS.owner.get(K(x + ex, y + ey)); if (o && o.pid !== S.pid) contested = 1; }); }
-        const sc = (td.water ? -3 : 1) - dist({ x, y }, S.center) * (ai ? 0.1 : 0.3) + room * 0.25 + contested * 1.5 + (G.deposits.some(d => dterr(d).includes(tid) && S.dep[d.id].cap === 0) ? 1.5 : 0) + (d0 === 0 ? 4 : Math.max(0, 3 - 0.4 * d0));
+        const sc = (td.water ? -3 : 1) - dist({ x, y }, S.center) * (ai ? 0.1 : 0.3) + room * 0.25 + contested * 1.5 * ((S.aiP && S.aiP.contest) ?? 1) + (G.deposits.some(d => dterr(d).includes(tid) && S.dep[d.id].cap === 0) ? 1.5 : 0) + (d0 === 0 ? 4 : Math.max(0, 3 - 0.4 * d0));
         if (sc > top) { top = sc; best = [x, y]; }
     }));
     return best ? autoDo(S, () => claimAt(S, best[0], best[1])) : false;
@@ -319,7 +325,7 @@ function autoOrder(S) { // the player's order first, then any categories they ha
 
 function runAuto(S, sim) { // live ticks only. Assignment every tick; purchases at most one every 3 s, in priority order, each keeping what higher ones are saving for.
     // sim: an AI neighbour, paced by its own game clock instead (everything, assignment included, once per 3 s of game time), so it can also play on in coarse steps while you are away
-    if (sim) { if (S.time - (S.autoT ?? -99) < 3) return false; S.autoT = S.time; }
+    if (sim) { if (S.time - (S.autoT ?? -99) < ((S.aiP && S.aiP.every) || 3)) return false; S.autoT = S.time; } // S.aiP: a neighbour's skill (world.js), absent for the default level
     const a = S.auto || {}; let acted = false;
     if (a.idle && getIdle(S) > 0 && autoAssign(S)) acted = true;
     if (!sim) { const now = Date.now(); if (now - lastAuto < 3000) return acted; lastAuto = now; }

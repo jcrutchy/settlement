@@ -240,6 +240,18 @@
             const A = G.automation, cats = ["food", "storage", "research", "production", "housing", "welfare", "policy", "land"];
             if (!Array.isArray(A.order) || A.order.some(c => !cats.includes(c))) err("automation", `order must list categories from: ${cats.join(", ")}`);
             ["claimMaxMult", "storageWantMult"].forEach(k => { if (!isNum(A[k], 1)) err("automation", `${k} must be a number >= 1`); });
+            if (A.expansion !== undefined) {
+                const X = A.expansion;
+                if (!Array.isArray(X.levels) || !X.levels.length) err("automation", "expansion.levels must be a non-empty list");
+                else {
+                    if (!Number.isInteger(X.default) || X.default < 0 || X.default >= X.levels.length) err("automation", "expansion.default must be the index of one of the levels");
+                    X.levels.forEach((l, i) => {
+                        if (!l.name || typeof l.name !== "string") err("automation", `expansion level ${i} needs a name`);
+                        ["price", "payback", "margin"].forEach(k => { if (!isNum(l[k], 0.01)) err("automation", `expansion level ${i}: ${k} must be a number > 0`); });
+                        if (!isNum(l.spare, 0)) err("automation", `expansion level ${i}: spare must be a number >= 0`);
+                    });
+                }
+            }
         }
         // trade and AI neighbours (world.js)
         if (G.trade !== undefined) {
@@ -257,6 +269,21 @@
             if (A.names !== undefined && (!Array.isArray(A.names) || !A.names.length || A.names.some(n => typeof n !== "string"))) err("ai", "names must be a non-empty list of strings");
             const ngIds = new Set(((G.newGame || {}).options || []).map(o => o.id));
             for (const k in A.start || {}) if (!ngIds.has(k)) err("ai", `start sets unknown new-game option "${k}"`); // the AI starts from the same options a new game has (settlers, huts, stock...)
+            if (A.levels !== undefined) {
+                const autoKeys = ["idle", "feed", "storage", "research", "production", "housing", "welfare", "policy", "claim"], XL = ((G.automation || {}).expansion || {}).levels || [];
+                if (!Array.isArray(A.levels) || !A.levels.length) err("ai", "levels must be a non-empty list");
+                else {
+                    if (!Number.isInteger(A.defaultLevel) || A.defaultLevel < 0 || A.defaultLevel >= A.levels.length) err("ai", "defaultLevel must be the index of one of the levels");
+                    A.levels.forEach((l, i) => {
+                        const w = `ai level ${i}`;
+                        if (!l.name || typeof l.name !== "string") err(w, "needs a name");
+                        if (XL.length && !(Number.isInteger(l.expand) && l.expand >= 0 && l.expand < XL.length)) err(w, `expand must be the index of an automation.expansion level (0 to ${XL.length - 1})`);
+                        if (!isNum(l.every, 0.5)) err(w, "every must be a number of seconds >= 0.5");
+                        if (!isNum(l.contest, 0)) err(w, "contest must be a number >= 0");
+                        if (l.off !== undefined && (!Array.isArray(l.off) || l.off.some(k => !autoKeys.includes(k)))) err(w, `off must list automations from: ${autoKeys.join(", ")}`);
+                    });
+                }
+            }
             if (!Array.isArray(A.personalities) || !A.personalities.length) err("ai", "personalities must be a non-empty array");
             else A.personalities.forEach(p => {
                 const w = `ai personality "${p.id}"`;
@@ -272,12 +299,12 @@
             (G.newGame.options || []).forEach(o => {
                 const w = `newGame option "${o.id}"`;
                 if (!o.id || oid.has(o.id)) err(w, "missing or duplicate id"); oid.add(o.id);
-                if (!["settlers", "building", "resource", "rule", "auto", "rivals", "map", "mapstart"].includes(o.kind)) err(w, "kind must be settlers, building, resource, rule, auto, rivals, map or mapstart");
+                if (!["settlers", "building", "resource", "rule", "auto", "rivals", "map", "mapstart", "wrap", "ailevel", "expand"].includes(o.kind)) err(w, "kind must be settlers, building, resource, rule, auto, rivals, map, mapstart, wrap, ailevel or expand");
                 if (o.kind === "building" && !ids.buildings.has(o.building)) err(w, `unknown building "${o.building}"`);
                 if (o.kind === "resource" && !hasRes(o.resource)) err(w, `unknown resource "${o.resource}"`);
                 if (o.kind === "rule" && typeof getP(G, o.path) !== "number") err(w, `path "${o.path}" does not point at a number in this file`);
                 if (o.kind === "auto" && !o.auto) err(w, "needs an auto key");
-                if (o.kind !== "auto" && o.kind !== "map" && o.kind !== "mapstart" && (!isNum(o.min) || !isNum(o.max) || o.max < o.min)) err(w, "needs numeric min and max (max >= min)");
+                if (o.kind !== "auto" && o.kind !== "map" && o.kind !== "mapstart" && o.kind !== "wrap" && o.kind !== "ailevel" && o.kind !== "expand" && (!isNum(o.min) || !isNum(o.max) || o.max < o.min)) err(w, "needs numeric min and max (max >= min)");
             });
             (G.newGame.presets || []).forEach(p => { for (const k in p.values || {}) if (!oid.has(k)) err(`newGame preset "${p.id}"`, `sets unknown option "${k}"`); });
         }
