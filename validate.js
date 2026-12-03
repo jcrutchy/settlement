@@ -269,6 +269,13 @@
             if (A.names !== undefined && (!Array.isArray(A.names) || !A.names.length || A.names.some(n => typeof n !== "string"))) err("ai", "names must be a non-empty list of strings");
             const ngIds = new Set(((G.newGame || {}).options || []).map(o => o.id));
             for (const k in A.start || {}) if (!ngIds.has(k)) err("ai", `start sets unknown new-game option "${k}"`); // the AI starts from the same options a new game has (settlers, huts, stock...)
+            if (A.spreads !== undefined) {
+                if (!Array.isArray(A.spreads) || !A.spreads.length) err("ai", "spreads must be a non-empty list");
+                else {
+                    if (!Number.isInteger(A.defaultSpread) || A.defaultSpread < 0 || A.defaultSpread >= A.spreads.length) err("ai", "defaultSpread must be the index of one of the spreads");
+                    A.spreads.forEach((l, i) => { if (!l.name || typeof l.name !== "string") err(`ai spread ${i}`, "needs a name"); if (!isNum(l.scale, 0.1)) err(`ai spread ${i}`, "scale must be a number >= 0.1 (times ai.spacing)"); });
+                }
+            }
             if (A.levels !== undefined) {
                 const autoKeys = ["idle", "feed", "storage", "research", "production", "housing", "welfare", "policy", "claim"], XL = ((G.automation || {}).expansion || {}).levels || [];
                 if (!Array.isArray(A.levels) || !A.levels.length) err("ai", "levels must be a non-empty list");
@@ -299,12 +306,12 @@
             (G.newGame.options || []).forEach(o => {
                 const w = `newGame option "${o.id}"`;
                 if (!o.id || oid.has(o.id)) err(w, "missing or duplicate id"); oid.add(o.id);
-                if (!["settlers", "building", "resource", "rule", "auto", "rivals", "map", "mapstart", "wrap", "ailevel", "expand"].includes(o.kind)) err(w, "kind must be settlers, building, resource, rule, auto, rivals, map, mapstart, wrap, ailevel or expand");
+                if (!["settlers", "building", "resource", "rule", "auto", "rivals", "map", "mapstart", "wrap", "ailevel", "expand", "aispread"].includes(o.kind)) err(w, "kind must be settlers, building, resource, rule, auto, rivals, map, mapstart, wrap, ailevel, expand or aispread");
                 if (o.kind === "building" && !ids.buildings.has(o.building)) err(w, `unknown building "${o.building}"`);
                 if (o.kind === "resource" && !hasRes(o.resource)) err(w, `unknown resource "${o.resource}"`);
                 if (o.kind === "rule" && typeof getP(G, o.path) !== "number") err(w, `path "${o.path}" does not point at a number in this file`);
                 if (o.kind === "auto" && !o.auto) err(w, "needs an auto key");
-                if (o.kind !== "auto" && o.kind !== "map" && o.kind !== "mapstart" && o.kind !== "wrap" && o.kind !== "ailevel" && o.kind !== "expand" && (!isNum(o.min) || !isNum(o.max) || o.max < o.min)) err(w, "needs numeric min and max (max >= min)");
+                if (o.kind !== "auto" && o.kind !== "map" && o.kind !== "mapstart" && o.kind !== "wrap" && o.kind !== "ailevel" && o.kind !== "expand" && o.kind !== "aispread" && (!isNum(o.min) || !isNum(o.max) || o.max < o.min)) err(w, "needs numeric min and max (max >= min)");
             });
             (G.newGame.presets || []).forEach(p => { for (const k in p.values || {}) if (!oid.has(k)) err(`newGame preset "${p.id}"`, `sets unknown option "${k}"`); });
         }

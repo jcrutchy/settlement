@@ -19,7 +19,7 @@ const AUTO_ALL = ["idle", "feed", "storage", "research", "production", "housing"
 
 Settlement.on("tick", (S, dt, away) => { if (!away) { stepRivals(S, dt, false); marketTick(S, false); } }); // neighbours play in step with you...
 Settlement.on("away", (S, total) => catchUpRivals(S, total)); // ...or catch up in coarse steps, for a limited time (see ai.awayMaxSec)
-Settlement.on("newgame", (S, opts, val) => { const lo = opts.find(o => o.kind === "ailevel"); if (lo && Number.isInteger(+val(lo)) && +val(lo) !== aiDefault()) S.aiLevel = +val(lo); const n = opts.filter(o => o.kind === "rivals").reduce((a, o) => a + (+val(o) || 0), 0); for (let i = 0; i < n; i++) addRival(S); });
+Settlement.on("newgame", (S, opts, val) => { const so = opts.find(o => o.kind === "aispread"); if (so && Number.isInteger(+val(so)) && +val(so) !== aiSpreadDefault()) S.aiSpread = +val(so); const lo = opts.find(o => o.kind === "ailevel"); if (lo && Number.isInteger(+val(lo)) && +val(lo) !== aiDefault()) S.aiLevel = +val(lo); const n = opts.filter(o => o.kind === "rivals").reduce((a, o) => a + (+val(o) || 0), 0); for (let i = 0; i < n; i++) addRival(S); });
 Settlement.on("load", S => S.rivals.forEach(r => ensure(r.st))); // fill in anything new in gamedata.json for each neighbour
 
 // --- AI SKILL ---
@@ -42,6 +42,16 @@ function setAiLevel(S, i) { // changes the AI level of the game and of every nei
     S.rivals.forEach(r => applyAiLevel(S, r.st)); S.rev++;
 }
 
+// --- AI SPREAD ---
+// ai.spreads (gamedata.json) set how far from the others a new neighbour settles: scale multiplies ai.spacing, and a world spread on a real-world map
+// puts each one at the named start region farthest from every settlement so far. The game's spread is S.aiSpread, stored only when it is not the default.
+const aiSpreads = () => AIC().spreads || [], aiSpreadDefault = () => Math.max(0, Math.min(aiSpreads().length - 1, AIC().defaultSpread ?? 1));
+const aiSpreadOf = S => Math.max(0, Math.min(aiSpreads().length - 1, S.aiSpread ?? aiSpreadDefault()));
+function setAiSpread(S, i) { // applies to neighbours settled from now on
+    i = Math.max(0, Math.min(aiSpreads().length - 1, Math.floor(+i) || 0));
+    if (i === aiSpreadDefault()) delete S.aiSpread; else S.aiSpread = i; S.rev++;
+}
+
 // --- AI NEIGHBOURS ---
 function addRival(S) { // settles a new AI neighbour roughly ai.spacing tiles from your town centre; null if nowhere suitable
     const A = AIC(), idx = S.rivals.length, pid = idx + 1, pers = A.personalities[idx % A.personalities.length];
@@ -49,8 +59,13 @@ function addRival(S) { // settles a new AI neighbour roughly ai.spacing tiles fr
     const R = G.map.startRadius, centers = [S.center, ...S.rivals.map(r => r.st.center)];
     const clear = (x, y) => { for (let dy = -R - 1; dy <= R + 1; dy++) for (let dx = -R - 1; dx <= R + 1; dx++) if (WS.owner.has(K(x + dx, y + dy))) return false; return true; };
     const ang = (hash(idx, 5, S.seed) + idx * 0.618) * Math.PI * 2;
+    const sp = aiSpreads()[aiSpreadOf(S)] || { scale: 1 }, far = (x, y) => centers.every(q => Math.max(dxw(q.x, x), Math.abs(q.y - y)) >= A.spacing);
     let c = null;
-    for (let sep = A.spacing; sep >= 6 && !c; sep = Math.floor(sep / 2)) { // if the map is crowded, settle for being closer
+    if (sp.world && WMAP && WMAP.starts.length) { // scattered: the named start region farthest from everyone so far, if it is at least ai.spacing away
+        const gap = s => Math.min(...centers.map(q => Math.max(dxw(q.x, s.x), Math.abs(q.y - s.y))));
+        for (const s of WMAP.starts.slice().sort((a, b) => gap(b) - gap(a))) { if (gap(s) < A.spacing) break; c = findStart(s.x, s.y, (x, y) => clear(x, y) && far(x, y)); if (c) break; }
+    }
+    for (let sep = Math.round(A.spacing * (sp.scale ?? 1)); sep >= 6 && !c; sep = Math.floor(sep / 2)) { // if the map is crowded, settle for being closer
         const d = sep * (1 + 0.5 * hash(idx, 6, S.seed));
         c = findStart(Math.round(S.center.x + Math.cos(ang) * d), Math.round(S.center.y + Math.sin(ang) * d), (x, y) => clear(x, y) && centers.every(q => Math.max(dxw(q.x, x), Math.abs(q.y - y)) >= sep));
     }

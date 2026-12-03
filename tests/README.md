@@ -12,6 +12,8 @@ If you change rules or balance on purpose, the hashes will differ; run `node tes
 - `earth.js`: the real-Earth maps, sinusoidal and Mercator (known places, start regions, save and load with neighbours, and east-west wrap-around on Mercator).
 - `expansion.js`: the automation expansion level (the default level is the old behaviour; higher levels hold more land). Takes about 40 s.
 - `zoom.js`: the zoomed-out world view (zoom limit from the map width, coarse blocks, wrapped copies of your town).
+- `flows.js`: the resource flow lines (routes match the hauling model, show only when zoomed in, pulses move).
+- `aispread.js`: where new AI neighbours settle (Close to Remote, and Scattered across the continents on a real-world map).
 - `ailevel.js`: the AI skill levels (the default level changes nothing; levels set a neighbour's expansion, pace, rivalry and automations; sharper holds more land). Takes about 25 s.
 - `content.js`: plays every job, building effect, tier and policy in `gamedata.json`.
 - `validate-data.js`: runs the data validator (shape and reachability) from the command line.

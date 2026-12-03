@@ -132,12 +132,51 @@ async function useRenderer() { // load the selected renderer script on first use
     syncAnim(); drawMap();
 }
 
-function syncAnim() { // renderers with animated: true get a repaint every frame while the tab is visible
-    const r = curRenderer();
-    if (!r || !r.animated || animOn) return;
+function syncAnim() { // renderers with animated: true, and the resource flow lines when they are showing, get a repaint every frame while the tab is visible
+    if (animOn) return;
+    const want = () => { const r = curRenderer(); return !!((r && r.animated) || flowsOn()); };
+    if (!want()) return;
     animOn = true;
-    const tick = () => { const c = curRenderer(); if (!c || !c.animated) { animOn = false; return; } if (!document.hidden) drawMap(); requestAnimationFrame(tick); };
+    const tick = () => { if (!want()) { animOn = false; return; } if (!document.hidden) drawMap(); requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
+}
+
+// --- RESOURCE FLOW LINES ---
+// Zoomed in (FLOWZ pixels per tile or more), every tile you work for a deposit gets a line to its nearest depot, with pulses running along it: the line
+// shows how far that resource has to travel (white up to the free hauling radius, then yellow to red as the distance costs more and more efficiency, using
+// the game's own distancePenalty) and the pulse speed how much is moving; each resource has its own pulse colour. It mirrors the hauling model (haul() in map.js), which is a mean distance per deposit type, so every tile of a worked type is drawn with its share.
+const FLOWZ = 12, FX = { key: "", routes: [] };
+const resHue = id => { let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; }; // resources have icons but no colour, so each gets a stable hue of its own
+const flowsOn = () => !!S && SETTINGS.layout.flows !== false && zoom >= Math.max(FLOWZ, ZFAR);
+function flowRoutes() {
+    const key = S.rev + "|" + Object.keys(S.own).length + "|" + Math.floor(S.time / 2); // refreshed every couple of seconds, not every frame
+    if (FX.key === key) return FX.routes;
+    FX.key = key; FX.routes = [];
+    const ts = owned(S), depots = ts.filter(t => isDepot(t.b)); if (!depots.length) return FX.routes;
+    const H = flows(S, 1).harvest, M = G.map, free = M.freeRadius;
+    G.deposits.forEach(d => {
+        const rate = H[d.id] || 0; if (rate <= 0) return;
+        const mine = ts.filter(t => !isDepot(t.b) && dterr(d).includes(terrainAt(t.x, t.y))); if (!mine.length) return;
+        const color = `hsl(${resHue(d.resource)}, 75%, 62%)`;
+        mine.forEach(t => {
+            let p = depots[0], m = Infinity; for (const q of depots) { const e = dist(t, q); if (e < m) { m = e; p = q; } }
+            FX.routes.push({ x0: t.x, y0: t.y, x1: p.x, y1: p.y, len: m, far: m > free, loss: Math.max(0, Math.min(1, M.distancePenalty * (m - free) / (1 - M.minEfficiency))), color, flow: rate / mine.length }); // loss: 0 at the free radius, 1 once efficiency hits its floor
+        });
+    });
+    return FX.routes;
+}
+function drawFlows(c, W, H) {
+    const z = zoom, PX = x => (x - cam.x) * z + W / 2, PY = y => (y - cam.y) * z + H / 2, t = performance.now() / 1000;
+    const vx0 = cam.x - W / 2 / z - 1, vx1 = cam.x + W / 2 / z + 1, vy0 = cam.y - H / 2 / z - 1, vy1 = cam.y + H / 2 / z + 1;
+    const routes = flowRoutes().filter(r => Math.max(r.x0, r.x1) >= vx0 && Math.min(r.x0, r.x1) <= vx1 && Math.max(r.y0, r.y1) >= vy0 && Math.min(r.y0, r.y1) <= vy1).slice(0, 600);
+    if (!routes.length) return;
+    c.save(); c.lineCap = "round"; c.lineJoin = "round";
+    const path = r => { c.beginPath(); c.moveTo(PX(r.x0 + 0.5), PY(r.y0 + 0.5)); c.lineTo(PX(r.x1 + 0.5), PY(r.y0 + 0.5)); c.lineTo(PX(r.x1 + 0.5), PY(r.y1 + 0.5)); }; // along x, then along y, which is how hauling distance is measured
+    c.setLineDash([]); c.lineWidth = Math.max(1, z * 0.06);
+    routes.forEach(r => { if (!r.len) return; path(r); c.strokeStyle = r.far ? `hsla(${Math.round(55 - 55 * r.loss)}, 90%, 55%, ${(0.3 + 0.45 * r.loss).toFixed(2)})` : "rgba(255,255,255,0.16)"; c.stroke(); });
+    c.lineWidth = Math.max(2, z * 0.11); c.setLineDash([z * 0.3, z * 0.7]);
+    routes.forEach(r => { if (!r.len) return; path(r); c.strokeStyle = r.color; c.globalAlpha = 0.9; c.lineDashOffset = -t * z * (0.5 + Math.min(2, r.flow * 3)); c.stroke(); });
+    c.restore();
 }
 
 function drawMap() {
@@ -151,6 +190,8 @@ function drawMap() {
     zoom = clampZoom(zoom); // a smaller map, or the endless one, after a world view
     if (zoom < ZFAR) { drawFar(c, W, Hh); return; }
     rd.draw({ ctx: c, W, H: Hh, cam, zoom, time: performance.now() / 1000, world: WORLD, opts: optsOf(rd) });
+    if (flowsOn()) drawFlows(c, W, Hh);
+    syncAnim(); // starts or stops the per-frame repaint as the flow lines come into and out of view
 }
 
 function drawFar(c, W, H) { // zoomed far out: flat colour blocks (one per s x s tiles) instead of the renderer, so a screen of tens of thousands of tiles stays quick
@@ -194,7 +235,8 @@ function renderDisplayUI() {
     const height = mk("input", { type: "range", min: 30, max: 90, value: SETTINGS.layout.mapHeightVh, oninput: e => { SETTINGS.layout.mapHeightVh = +e.target.value; applyLayout(); drawMap(); }, onchange: saveSettings });
     const resPick = mk("select", { onchange: e => { SETTINGS.layout.resources = e.target.value; applyLayout(); saveSettings(); } }, ...[["auto", "Auto (bar on narrow screens)"], ["bar", "Compact top bar"], ["boxes", "Boxes"]].map(([id, name]) => mk("option", { value: id, textContent: name })));
     resPick.value = SETTINGS.layout.resources;
-    box.replaceChildren(row("Graphics", pick), ...opts, row("Map height", height), row("Resources", resPick));
+    const flowCb = mk("label", { className: "hint", style: "display:block;margin:4px 0;" }, mk("input", { type: "checkbox", checked: SETTINGS.layout.flows !== false, onchange: e => { SETTINGS.layout.flows = e.target.checked; saveSettings(); drawMap(); } }), " Resource flow lines when zoomed in");
+    box.replaceChildren(row("Graphics", pick), ...opts, flowCb, row("Map height", height), row("Resources", resPick));
     renderAutoUI();
 }
 
@@ -409,6 +451,7 @@ function openNewGame() {
         const field = o => {
             if (o.kind === "map") return mk("div", { className: "ng-row" }, mk("span", { textContent: o.label }), choice(o, [["", "Generated (endless)"], ...MAPLIST.map(m => [m.id, m.name])]));
             if (o.kind === "expand") { const L = ((G.automation && G.automation.expansion) || {}).levels || [], cur = String(vals[o.id] ?? G.automation.expansion.default ?? 1); return L.length ? mk("div", { className: "ng-row" }, mk("span", { textContent: o.label }), mk("select", { onchange: e => { vals[o.id] = +e.target.value; } }, ...L.map((l, i) => mk("option", { value: String(i), textContent: l.name, selected: String(i) === cur })))) : mk("span"); }
+            if (o.kind === "aispread") { const L = aiSpreads(), cur = String(vals[o.id] ?? aiSpreadDefault()); return L.length ? mk("div", { className: "ng-row" }, mk("span", { textContent: o.label }), mk("select", { onchange: e => { vals[o.id] = +e.target.value; } }, ...L.map((l, i) => mk("option", { value: String(i), textContent: l.name, selected: String(i) === cur })))) : mk("span"); }
             if (o.kind === "ailevel") { const L = aiLevels(), cur = String(vals[o.id] ?? aiDefault()); return L.length ? mk("div", { className: "ng-row" }, mk("span", { textContent: o.label }), mk("select", { onchange: e => { vals[o.id] = +e.target.value; } }, ...L.map((l, i) => mk("option", { value: String(i), textContent: l.name, selected: String(i) === cur })))) : mk("span"); }
             if (o.kind === "mapstart") return mk("div", { className: "ng-row" }, mk("span", { textContent: o.label }), choice(o, [["", "Random (from the seed)"], ...((mapInfo() || { starts: [] }).starts.map(n => [n, n]))]));
             const input = o.kind === "auto" || o.type === "bool"
@@ -464,7 +507,7 @@ function buildNeighbours() { // the structure of the panel; rebuilt only when ne
     const box = $("nb-body"); if (!box) return;
     const add = $("nb-add"); if (!add.onclick) add.onclick = () => { if (!addRival(S)) log(S, "There's no room to settle another neighbour."); renderAll(); };
     const rs = S.rivals, mkt = canTrade(S), rl = G.resources.filter(r => tradable(r.id) && S.unlocked["res:" + r.id]).map(r => r.id);
-    const sig = rs.map(r => r.name).join() + "|" + mkt + "|" + rl.join() + "|" + aiLevelOf(S);
+    const sig = rs.map(r => r.name).join() + "|" + mkt + "|" + rl.join() + "|" + aiLevelOf(S) + "|" + aiSpreadOf(S);
     add.style.display = rs.length >= AIC().max ? "none" : "";
     $("nb-count").textContent = rs.length;
     if (sig === NBUI.sig) return; NBUI.sig = sig; NBUI.offerSig = "";
@@ -473,7 +516,10 @@ function buildNeighbours() { // the structure of the panel; rebuilt only when ne
     const AL = aiLevels(), adesc = mk("p", { className: "hint", textContent: (AL[aiLevelOf(S)] || {}).desc || "" });
     const asel = mk("select", { onchange: e => { setAiLevel(S, +e.target.value); adesc.textContent = (AL[aiLevelOf(S)] || {}).desc || ""; saveLocal(); } }, ...AL.map((l, i) => mk("option", { value: String(i), textContent: l.name })));
     asel.value = String(aiLevelOf(S));
-    const kids = (AL.length ? [mk("div", { className: "ng-row" }, mk("span", { textContent: "AI skill" }), asel), adesc] : []).concat(rs.map(r => mk("div", { className: "row-item" },
+    const SP = aiSpreads(), sdesc = mk("p", { className: "hint", textContent: (SP[aiSpreadOf(S)] || {}).desc || "" });
+    const ssel = mk("select", { onchange: e => { setAiSpread(S, +e.target.value); sdesc.textContent = (SP[aiSpreadOf(S)] || {}).desc || ""; saveLocal(); } }, ...SP.map((l, i) => mk("option", { value: String(i), textContent: l.name })));
+    ssel.value = String(aiSpreadOf(S));
+    const kids = (AL.length ? [mk("div", { className: "ng-row" }, mk("span", { textContent: "AI skill" }), asel), adesc] : []).concat(SP.length ? [mk("div", { className: "ng-row" }, mk("span", { textContent: "New neighbours settle" }), ssel), sdesc] : []).concat(rs.map(r => mk("div", { className: "row-item" },
         mk("div", { className: "row-info" }, mk("strong", { textContent: `${r.icon} ${r.name}` }), mk("span", { id: "nb-info-" + r.id })),
         mk("div", { className: "button-row", style: "align-items:center;" }, mk("span", { className: "badge", id: "nb-deals-" + r.id, title: "trades made" }), mk("button", { textContent: "📍", title: "Show on the map", onclick: () => { cam = { x: r.st.center.x + 0.5, y: r.st.center.y + 0.5 }; drawMap(); } })))));
     if (!rs.length) kids.push(mk("span", { className: "hint", textContent: "No neighbours yet. Add an AI settlement on this map; it plays by the same rules, competes for land and, once it has a Market, trades." }));
