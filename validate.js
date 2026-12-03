@@ -133,6 +133,23 @@
                 else if (!(e.type === "capacity" && e.resource === "*") && !hasRes(e.resource)) err(w, `${e.type} references unknown resource "${e.resource}"`);
             });
         };
+        if (G.pools !== undefined) { // pools: kinds of unit whose number is capped by building capacity (colony boats so far)
+            if (!Array.isArray(G.pools)) err("pools", "must be an array");
+            else {
+                const seen = new Set();
+                G.pools.forEach((p, i) => {
+                    const w = `pool "${p.id || i}"`;
+                    if (!p.id || seen.has(p.id)) err(w, "missing or duplicate id"); else seen.add(p.id);
+                    if (!p.name) warn(w, "missing name");
+                    const sp = p.supply || {};
+                    if (!sp.cost || typeof sp.cost !== "object" || Object.keys(sp.cost).some(k => !hasRes(k) || !isNum(sp.cost[k], 1e-12))) err(w, "supply.cost must map known resources to positive amounts");
+                    if (!isNum(sp.seconds, 1)) err(w, "supply.seconds must be a number of seconds >= 1");
+                    if (p.id === "boats") { const t = p.trip || {}; if (!isNum(t.speed, 0.01)) err(w, "trip.speed (water tiles per second) must be a positive number"); if (!isNum(t.costPerTile, 0)) err(w, "trip.costPerTile must be a number >= 0"); }
+                    if (!buildings.some(b => (b.effects || []).some(e => e.type === "berths" && e.pool === p.id))) warn(w, "no building gives berths for this pool, so it can never have any units");
+                });
+                if (buildings.some(b => (b.effects || []).some(e => e.type === "port")) && !seen.has("boats")) err("pools", "ports need a pool with the id \"boats\"");
+            }
+        }
         const groups = Array.isArray(G.policyGroups) ? G.policyGroups : [], groupIds = new Set(groups.map(g => g.id)), policies = Array.isArray(G.policies) ? G.policies : [], polIds = new Set();
         if (G.policies !== undefined && !Array.isArray(G.policies)) err("policies", "must be an array");
         groups.forEach(g => { if (!g.id || !g.name) err("policyGroups", "each group needs an id and a name"); });
@@ -188,13 +205,14 @@
             if (!Array.isArray(b.effects)) return err(w, "effects must be an array (use [] for none)");
             b.effects.forEach(e => {
                 if (!isNum(e.value, 1e-12)) err(w, "effect value must be a positive number");
-                if (e.type === "housing" || e.type === "depot") return;
+                if (e.type === "housing" || e.type === "depot" || e.type === "port") return; // port: the reach, in water tiles, of a colony port
+                if (e.type === "berths") { if (!(Array.isArray(G.pools) && G.pools.some(q => q.id === e.pool))) err(w, `berths effect references unknown pool "${e.pool}"`); return; }
                 if (e.type === "gauge") { if (!gaugeIds.has(e.resource)) err(w, `gauge effect references unknown gauge "${e.resource}"`); return; }
                 if (e.type === "capacity" || e.type === "outputMult" || e.type === "preserve") {
                     if (e.type === "capacity" && e.resource === "*") { (capGivers["*"] = capGivers["*"] || []).push(b.id); return; }
                     if (!hasRes(e.resource)) err(w, `${e.type} effect references unknown resource "${e.resource}"`);
                     else if (e.type === "capacity") (capGivers[e.resource] = capGivers[e.resource] || []).push(b.id);
-                } else err(w, `unknown effect type "${e.type}" (housing, capacity, outputMult, preserve, depot, gauge)`);
+                } else err(w, `unknown effect type "${e.type}" (housing, capacity, outputMult, preserve, depot, gauge, port, berths)`);
             });
         });
 

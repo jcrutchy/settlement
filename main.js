@@ -10,6 +10,7 @@ function bindEvents() {
     $("push-gist-btn").onclick = () => push(false);
     $("pull-gist-btn").onclick = pull;
     $("claim-tile-btn").onclick = claimTile;
+    $("sea-btn").onclick = seaTile;
     $("move-btn").onclick = startMove; bindMap();
     $("demolish-btn").onclick = () => armed($("demolish-btn"), "Tap again: demolish", () => demolish(S, selTile), selTile);
     $("local-save-btn").onclick = () => { saveLocal(); log(S, "Game saved locally."); };

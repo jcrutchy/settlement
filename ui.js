@@ -46,6 +46,12 @@ function claimTile() {
     if (claimAt(S, x, y)) { selTile = null; renderAll(); }
 }
 
+function seaTile() { // send a colony boat to the selected shore tile
+    if (!selTile) return;
+    const [x, y] = selTile.split(",").map(Number);
+    if (expedition(S, x, y)) { selTile = null; renderAll(); }
+}
+
 function renderLogs() { $("log-panel").innerHTML = S.logs.map(l => `<div class="log-entry">${esc(l)}</div>`).join(""); }
 
 // Markup is only replaced when it actually changed: a rebuilt list would throw away the very button the player is about to press (a click needs the
@@ -62,7 +68,7 @@ function renderAll() {
     setHTML("manual-actions", rs.filter(r => r.manual).map(r => `<button onclick="UIACT.gather('${r.id}')">+ Gather ${r.name}</button>`).join(""));
     setHTML("tiers-list", (G.pop.tiers || []).filter(t => S.unlocked["tier:" + t.id]).map(t => `<div class="row-item"><div class="row-info"><strong>${esc(((t.icon || "") + " " + t.name).trim())}</strong><span id="tier-info-${t.id}"></span></div><span class="badge" id="tier-val-${t.id}">0%</span></div>`).join(""));
     setHTML("gauges-list", (G.gauges || []).map(g => `<div class="row-item"><div class="row-info"><strong>${esc(((g.icon || "") + " " + g.name).trim())}</strong><span id="gauge-info-${g.id}"></span></div><span class="badge" id="gauge-val-${g.id}">0%</span></div>`).join(""));
-    buildBar(); renderPolicies(); buildNeighbours();
+    buildBar(); renderPolicies(); buildNeighbours(); buildColony();
     setHTML("deposits-list", G.deposits.map(d => `<div class="row-item"><div class="row-info"><strong>${d.name}</strong><span id="dep-${d.id}"></span></div></div>`).join(""));
     setHTML("jobs-list", G.jobs.filter(j => S.unlocked["job:" + j.id]).map(j => `<div class="row-item"><div class="row-info"><strong>${j.name}</strong><span id="job-info-${j.id}"></span></div><div class="button-row" style="align-items:center;"><button onclick="UIACT.adjustJob('${j.id}',-1)">-</button><span class="badge" id="job-val-${j.id}">0</span><button id="job-add-${j.id}" onclick="UIACT.adjustJob('${j.id}',1)">+</button></div></div>`).join(""));
     setHTML("buildings-list", G.buildings.filter(b => S.unlocked["bld:" + b.id]).map(b => `<div class="row-item"><div class="row-info"><strong id="bld-name-${b.id}"></strong><span id="bld-desc-${b.id}"></span></div><button id="bld-btn-${b.id}" onclick="UIACT.build('${b.id}')">Build</button></div>`).join(""));
@@ -79,11 +85,14 @@ function renderMap() { // info line and buttons, then the canvas
     if (!mv && xy) {
         const tid = terrainAt(xy[0], xy[1]), ds = G.deposits.filter(q => dterr(q).includes(tid));
         const ll = tileLL(xy[0], xy[1]);
-        msg = `${tid} (${xy[0]}, ${xy[1]})${ll ? " · " + fmtLL(ll) : ""}${ds.map(d => ` · ${tileCap(d, xy[0], xy[1])} ${d.name.toLowerCase()}`).join("")} · ${t ? (t.b ? (t.b === "center" ? "town centre" : bOf(t.b).name) : "yours, empty") : foreignAt(S, xy[0], xy[1]) ? "held by " + foreignAt(S, xy[0], xy[1]).name : claimable(S, xy[0], xy[1]) ? "next to your land" : "out of reach"}`;
+        msg = `${tid} (${xy[0]}, ${xy[1]})${ll ? " · " + fmtLL(ll) : ""}${ds.map(d => ` · ${tileCap(d, xy[0], xy[1])} ${d.name.toLowerCase()}`).join("")} · ${t ? (t.b ? (t.b === "center" ? "town centre" : bOf(t.b).name) : "yours, empty") : foreignAt(S, xy[0], xy[1]) ? "held by " + foreignAt(S, xy[0], xy[1]).name : claimable(S, xy[0], xy[1]) ? "next to your land" : seaTarget(S, xy[0], xy[1]) ? "shore in reach of your ports" : "out of reach"}`;
     }
     $("tile-info").textContent = msg;
     cb.style.display = !mv && xy && !t && claimable(S, xy[0], xy[1]) ? "" : "none";
     cb.textContent = `Claim (${costStr(claimCost(S))})`;
+    const sb = $("sea-btn"), tg = !mv && xy && !t && !claimable(S, xy[0], xy[1]) ? seaTarget(S, xy[0], xy[1]) : null; // a shore tile in reach of a port: settle it by boat
+    sb.style.display = tg ? "" : "none";
+    if (tg) { sb.textContent = `Settle by sea (${costStr(tg.cost)}, ${dur(tg.secs)} out)`; sb.disabled = boatsFree(S) < 1 || !afford(S, tg.cost); }
     mb.style.display = db.style.display = canEdit ? "" : "none";
     if (canEdit) { mb.textContent = `Move (${costStr(moveCost(S, bOf(t.b)))})`; if (!(armedBtn === db && armedCtx === selTile)) { if (armedBtn === db) armedBtn = null; db.textContent = "Demolish"; } } // a pending confirm survives re-renders
     else if (armedBtn === db) { armedBtn = null; db.textContent = "Demolish"; }
@@ -191,6 +200,7 @@ function drawMap() {
     if (zoom < ZFAR) { drawFar(c, W, Hh); return; }
     rd.draw({ ctx: c, W, H: Hh, cam, zoom, time: performance.now() / 1000, world: WORLD, opts: optsOf(rd) });
     if (flowsOn()) drawFlows(c, W, Hh);
+    drawSea(c, W, Hh);
     syncAnim(); // starts or stops the per-frame repaint as the flow lines come into and out of view
 }
 
@@ -369,7 +379,7 @@ function renderDynamic() {
         const n = $("res-net-" + r.id);
         if (n) { const full = net > 0 && S.res[r.id] >= capOf(S, r.id) - 0.01; n.textContent = full ? "FULL, wasting" : "Net: " + (net > 0 ? "+" : "") + net.toFixed(1); n.className = "rate-badge " + (net > 0 ? "positive" : net < 0 ? "negative" : "neutral"); }
     });
-    renderBar(R); renderConds(); updatePolicies(); updateNeighbours();
+    renderBar(R); renderConds(); updatePolicies(); updateNeighbours(); updateColony();
     G.deposits.forEach(d => {
         const s = S.dep[d.id], hl = haul(S, d.id), rate = harvest[d.id] || 0;
         const y = d.regrow ? `yield ${s.cap > 0 ? Math.round(100 * s.amt / s.cap) : 0}% (regrows)` : rate > 0 ? `lasts ${dur(s.amt / rate)} at this rate` : s.amt > 0 ? "finite, untouched" : "exhausted";
@@ -503,6 +513,39 @@ Settlement.on("demolished", st => { if (st === S) placing = null; });
 
 // --- NEIGHBOURS PANEL (the logic is in world.js) ---
 const NBUI = { sig: "", pid: 1, give: "", get: "", qty: 10, offerSig: "" };
+// --- COLONIES ---
+// The panel shows once you have a port: the boats (free, at sea, in the yard, berths), a button to build one, and each expedition's progress. Shore tiles in reach
+// of your ports are ringed on the map; tap one and press Settle by sea.
+function buildColony() {
+    const box = $("col-body"), d = (G.pools || []).find(q => q.id === "boats"); if (!box || !d) return;
+    const mk = (tag, p = {}, ...kids) => { const e = document.createElement(tag); Object.assign(e, p); e.append(...kids); return e; };
+    const build = mk("button", { id: "col-build", onclick: () => { if (buildBoat(S)) updateColony(); } });
+    box.replaceChildren(mk("div", { className: "row-item" }, mk("div", { className: "row-info" }, mk("strong", { textContent: `${d.icon} ${d.name}` }), mk("span", { id: "col-boats", className: "hint" }))),
+        mk("div", { className: "button-row" }, build), mk("div", { id: "col-trips", className: "stack-list" }), mk("p", { id: "col-hint", className: "hint" }));
+    updateColony();
+}
+function updateColony() {
+    const panel = $("colony-panel"), d = (G.pools || []).find(q => q.id === "boats"); if (!panel || !d || !S) return;
+    const p = poolPeek(S, "boats"), cap = berths(S, "boats"), show = cap > 0 || p.n > 0 || p.q.length > 0 || p.trips.length > 0;
+    panel.classList.toggle("hidden", !show); if (!show) return;
+    const set = (id, t) => { const e = $(id); if (e) e.textContent = t; }, free = boatsFree(S);
+    set("col-count", `${free}/${p.n}`);
+    set("col-boats", `${free} free of ${p.n} · ${p.trips.length} at sea · ${p.q.length} in the yard · ${cap} berth${cap === 1 ? "" : "s"}`);
+    const b = $("col-build"); if (b) { b.textContent = `Build a boat (${costStr(d.supply.cost)}, ${dur(d.supply.seconds)})`; b.disabled = p.n + p.q.length >= cap || !afford(S, d.supply.cost); }
+    const tr = $("col-trips"); if (tr) tr.textContent = p.trips.map(t => t.landed ? `⛵ ${t.x},${t.y}: landed, home in ${dur(Math.max(0, t.back - S.time))}` : `⛵ ${t.x},${t.y}: lands in ${dur(Math.max(0, t.land - S.time))}`).concat(p.q.map(t => `🔨 a boat is ready in ${dur(Math.max(0, t - S.time))}`)).join("\n");
+    if (tr) tr.style.whiteSpace = "pre-line";
+    set("col-hint", `${seaReach(S).size} shore tiles are in reach of your ports (ringed on the map). Tap one and press Settle by sea; it costs the claim price plus a little per tile sailed.`);
+    const sb = $("sea-btn"); if (sb && sb.style.display !== "none" && selTile) { const [x, y] = selTile.split(",").map(Number), tg = seaTarget(S, x, y); if (tg) sb.disabled = free < 1 || !afford(S, tg.cost); }
+}
+function drawSea(c, W, H) { // rings on the shore tiles you could settle by sea
+    if (!S || zoom < ZFAR || !ports(S).length) return;
+    const m = seaReach(S); if (!m.size) return;
+    const z = zoom, PX = x => (x - cam.x) * z + W / 2, PY = y => (y - cam.y) * z + H / 2; let n = 0;
+    c.save(); c.strokeStyle = "rgba(125,211,252,0.95)"; c.lineWidth = Math.max(1, z * 0.07);
+    m.forEach(e => { const px = PX(e.x + 0.5), py = PY(e.y + 0.5); if (n > 2500 || px < -z || py < -z || px > W + z || py > H + z) return; n++; c.beginPath(); c.arc(px, py, Math.max(2, z * 0.22), 0, 6.2832); c.stroke(); });
+    c.restore();
+}
+
 function buildNeighbours() { // the structure of the panel; rebuilt only when neighbours, Market or the resource list change, so a dropdown is not reset under your finger
     const box = $("nb-body"); if (!box) return;
     const add = $("nb-add"); if (!add.onclick) add.onclick = () => { if (!addRival(S)) log(S, "There's no room to settle another neighbour."); renderAll(); };

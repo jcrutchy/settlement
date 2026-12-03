@@ -1,7 +1,7 @@
 // Runtime check of the game data: every job, building, tier and policy does what its data says once its prerequisites are in place.
 // (validate-data.js checks the data's shape and reachability; this plays it.)  node tests/content.js
 const path = require("path"), root = path.join(__dirname, "..");
-const make = require("./adapter")(["kernel.js", "rules.js", "map.js", "sim.js", "actions.js", "automation.js", "world.js"], { ui: false });
+const make = require("./adapter")(["kernel.js", "rules.js", "map.js", "sim.js", "actions.js", "automation.js", "world.js", "colony.js"], { ui: false });
 let fails = 0; const bad = m => { console.log("FAIL " + m); fails++; };
 (async () => {
     const A = await make(root); await A.newGame(5, "standard");
@@ -18,7 +18,8 @@ let fails = 0; const bad = m => { console.log("FAIL " + m); fails++; };
     console.log(`${jobs.length} jobs each staffed, producing and consuming`);
     // every building's effects reach the totals they claim
     for (const b of A.run("G.buildings")) for (const e of b.effects || []) {
-        const sig = e.type === "gauge" ? `eff(S, 'gauge', "${e.resource}")` : e.type === "housing" ? "eff(S, 'housing')" : e.type === "depot" ? "eff(S, 'depot')" : `eff(S, "${e.type}", "${e.resource}")`;
+        if (e.type === "port") continue; // the reach belongs to the port tile, not the building count (tests/colony.js checks it at every level)
+        const sig = e.type === "berths" ? `berths(S, "${e.pool}")` : e.type === "gauge" ? `eff(S, 'gauge', "${e.resource}")` : e.type === "housing" ? "eff(S, 'housing')" : e.type === "depot" ? "eff(S, 'depot')" : `eff(S, "${e.type}", "${e.resource}")`;
         const v = A.run(`(() => { const S = __S; const had = S.bld["${b.id}"]; S.bld["${b.id}"] = 0; const a = ${sig}; S.bld["${b.id}"] = had; return ${sig} - a; })()`);
         if (!(v > 0)) bad(`building ${b.id}: its ${e.type} ${e.resource || ""} effect has no effect`);
     }
