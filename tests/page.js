@@ -1,6 +1,6 @@
 // Page layer: everything wired together in a stub page, started through Settlement.start() like the loader does.
 const { loadNew } = require("./harness"); const fs = require("fs"), vm = require("vm");
-const ROOT = process.argv[2] || require("path").join(__dirname, ".."), FILES = ["kernel.js", "rules.js", "map.js", "sim.js", "actions.js", "automation.js", "world.js", "colony.js", "ui.js", "save.js", "main.js"];
+const ROOT = process.argv[2] || require("path").join(__dirname, ".."), FILES = ["kernel.js", "rules.js", "map.js", "sim.js", "actions.js", "automation.js", "world.js", "pools.js", "colony.js", "ui.js", "save.js", "main.js"];
 let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
 (async () => {
     const { ctx, clock, run } = await loadNew(ROOT, FILES, { ui: true });

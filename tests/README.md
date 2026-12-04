@@ -13,6 +13,7 @@ If you change rules or balance on purpose, the hashes will differ; run `node tes
 - `expansion.js`: the automation expansion level (the default level is the old behaviour; higher levels hold more land). Takes about 40 s.
 - `zoom.js`: the zoomed-out world view (zoom limit from the map width, coarse blocks, wrapped copies of your town).
 - `colonyui.js`: the colony UI (panel, Settle by sea button, shore rings).
+- `pools.js`: the shared pool API (settlers and boats answer poolInfo alike; reading settlers stores nothing).
 - `colony.js`: colony boats and sea expeditions (ports give berths and reach, boats are built and sail, an expedition settles a shore tile, refunds, saves).
 - `flows.js`: the resource flow lines (routes match the hauling model, show only when zoomed in, pulses move).
 - `aispread.js`: where new AI neighbours settle (Close to Remote, and Scattered across the continents on a real-world map).

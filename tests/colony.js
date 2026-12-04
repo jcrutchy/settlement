@@ -1,7 +1,7 @@
 // Colony boats and sea expeditions (colony.js): ports give berths and reach, boats are built up to the berths, an expedition settles a shore tile in reach,
 // and a game that never builds a port is untouched. Game time is driven by hand through the tick event, so nothing else in the economy moves.
 const path = require("path"), fs = require("fs"), zlib = require("zlib"), root = path.join(__dirname, "..");
-const make = require("./adapter")(["kernel.js", "rules.js", "map.js", "sim.js", "actions.js", "automation.js", "world.js", "colony.js"], { ui: false });
+const make = require("./adapter")(["kernel.js", "rules.js", "map.js", "sim.js", "actions.js", "automation.js", "world.js", "pools.js", "colony.js"], { ui: false });
 let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
 (async () => {
     const A = await make(root), id = "earth-mercator-10km", meta = JSON.parse(fs.readFileSync(path.join(root, "maps", id + ".json"), "utf8"));

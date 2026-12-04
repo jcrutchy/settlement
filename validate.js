@@ -141,11 +141,15 @@
                     const w = `pool "${p.id || i}"`;
                     if (!p.id || seen.has(p.id)) err(w, "missing or duplicate id"); else seen.add(p.id);
                     if (!p.name) warn(w, "missing name");
-                    const sp = p.supply || {};
-                    if (!sp.cost || typeof sp.cost !== "object" || Object.keys(sp.cost).some(k => !hasRes(k) || !isNum(sp.cost[k], 1e-12))) err(w, "supply.cost must map known resources to positive amounts");
-                    if (!isNum(sp.seconds, 1)) err(w, "supply.seconds must be a number of seconds >= 1");
+                    const sp = p.supply || {}, st = sp.type || "built";
+                    if (st !== "built" && st !== "growth") err(w, 'supply.type must be "built" (a cost and a time per unit) or "growth" (the settlers\' own rules)');
+                    if (st === "built") {
+                        if (!sp.cost || typeof sp.cost !== "object" || Object.keys(sp.cost).some(k => !hasRes(k) || !isNum(sp.cost[k], 1e-12))) err(w, "supply.cost must map known resources to positive amounts");
+                        if (!isNum(sp.seconds, 1)) err(w, "supply.seconds must be a number of seconds >= 1");
+                    }
+                    if (p.capacityEffect !== undefined && p.capacityEffect !== "housing") err(w, 'capacityEffect must be "housing" (the legacy effect the engine sums for this pool)');
                     if (p.id === "boats") { const t = p.trip || {}; if (!isNum(t.speed, 0.01)) err(w, "trip.speed (water tiles per second) must be a positive number"); if (!isNum(t.costPerTile, 0)) err(w, "trip.costPerTile must be a number >= 0"); }
-                    if (!buildings.some(b => (b.effects || []).some(e => e.type === "berths" && e.pool === p.id))) warn(w, "no building gives berths for this pool, so it can never have any units");
+                    if (!p.capacityEffect && !buildings.some(b => (b.effects || []).some(e => e.type === "berths" && e.pool === p.id))) warn(w, "no building gives berths for this pool, so it can never have any units");
                 });
                 if (buildings.some(b => (b.effects || []).some(e => e.type === "port")) && !seen.has("boats")) err("pools", "ports need a pool with the id \"boats\"");
             }

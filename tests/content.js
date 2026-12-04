@@ -1,7 +1,7 @@
 // Runtime check of the game data: every job, building, tier and policy does what its data says once its prerequisites are in place.
 // (validate-data.js checks the data's shape and reachability; this plays it.)  node tests/content.js
 const path = require("path"), root = path.join(__dirname, "..");
-const make = require("./adapter")(["kernel.js", "rules.js", "map.js", "sim.js", "actions.js", "automation.js", "world.js", "colony.js"], { ui: false });
+const make = require("./adapter")(["kernel.js", "rules.js", "map.js", "sim.js", "actions.js", "automation.js", "world.js", "pools.js", "colony.js"], { ui: false });
 let fails = 0; const bad = m => { console.log("FAIL " + m); fails++; };
 (async () => {
     const A = await make(root); await A.newGame(5, "standard");

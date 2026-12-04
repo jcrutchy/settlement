@@ -351,7 +351,8 @@ function buildBar() {
 
 function renderBar(R) {
     const set = (id, t) => { const e = $(id); if (e && e.textContent !== t) e.textContent = t; }, nf = v => (Math.abs(v) >= 100 ? fmt(Math.abs(v)) : Math.abs(v).toFixed(1));
-    set("rb-pop", `${S.pop}/${housing(S)}`);
+    const pp = poolInfo(S, "settlers"); // settlers are the first pool: count, capacity (housing), assigned and free
+    set("rb-pop", `${pp.n}/${pp.cap}`);
     (G.gauges || []).forEach(g => set("rb-g-" + g.id, Math.round(S.gauge[g.id] * 100) + "%"));
     G.resources.forEach(r => {
         const b = $("rb-v-" + r.id); if (!b) return;
@@ -361,7 +362,7 @@ function renderBar(R) {
         $("rb-n-" + r.id).className = net > 0.05 ? "pos" : net < -0.05 ? "neg" : "";
     });
     let d = "";
-    if (selBar === "pop") d = `Population ${S.pop} of ${housing(S)} housing · ${getIdle(S)} idle`;
+    if (selBar === "pop") d = `Population ${poolInfo(S, "settlers").n} of ${poolInfo(S, "settlers").cap} housing · ${poolInfo(S, "settlers").free} idle`;
     else if (selBar && selBar.startsWith("g:")) { const g = G.gauges.find(x => "g:" + x.id === selBar); d = `${g.name} ${Math.round(S.gauge[g.id] * 100)}% · below ${Math.round(g.low.at * 100)}%: ${fxBits(g.low)}${g.high ? " · above " + Math.round(g.high.at * 100) + "%: " + fxBits(g.high) : ""}`; }
     else if (selBar && selBar.startsWith("r:")) { const r = RES[selBar.slice(2)], x = R[r.id], net = x.p - x.c, cap = capOf(S, r.id); d = `${r.icon} ${r.name} ${fmt(S.res[r.id])} / ${fmt(cap)} · made ${x.p.toFixed(1)}/s · used ${x.c.toFixed(1)}/s · net ${net > 0 ? "+" : ""}${net.toFixed(1)}/s${net > 0 && S.res[r.id] < cap ? " · full in " + dur((cap - S.res[r.id]) / net) : net < 0 && S.res[r.id] > 0 ? " · empty in " + dur(S.res[r.id] / -net) : ""}`; }
     else { const act = [...Object.keys(S.pol).map(id => polOf(id).name), ...S.mods.map(m => `${m.name} (${dur(m.left)})`)]; d = act.length ? "Active: " + act.join(" · ") : "Tap a resource for details"; }
@@ -392,7 +393,7 @@ function renderDynamic() {
     set("land-counter", `${ownedCount(S)} tiles owned · ${free} free`);
     set("seed-hint", `${mapName() ? mapName() + ", seed " + S.seed : "World seed " + S.seed}. Claim tiles next to your land (pricier as you grow) and build on them. Structures are placed automatically; select one on the map to move or demolish it. Depots near deposits cut hauling loss.`);
     $("claim-tile-btn").disabled = selTile === null || !afford(S, claimCost(S));
-    set("pop-counter", `${S.pop} / ${housing(S)}`);
+    set("pop-counter", `${poolInfo(S, "settlers").n} / ${poolInfo(S, "settlers").cap}`);
     set("idle-pop", getIdle(S));
     set("needs-hint", `(each villager consumes ${ioStr(G.pop.needs)})`);
     const gsig = gaugeSignals(S, { R, mood });
@@ -526,11 +527,11 @@ function buildColony() {
 }
 function updateColony() {
     const panel = $("colony-panel"), d = (G.pools || []).find(q => q.id === "boats"); if (!panel || !d || !S) return;
-    const p = poolPeek(S, "boats"), cap = berths(S, "boats"), show = cap > 0 || p.n > 0 || p.q.length > 0 || p.trips.length > 0;
+    const p = poolPeek(S, "boats"), pi = poolInfo(S, "boats"), cap = pi.cap, show = cap > 0 || p.n > 0 || p.q.length > 0 || p.trips.length > 0;
     panel.classList.toggle("hidden", !show); if (!show) return;
-    const set = (id, t) => { const e = $(id); if (e) e.textContent = t; }, free = boatsFree(S);
-    set("col-count", `${free}/${p.n}`);
-    set("col-boats", `${free} free of ${p.n} · ${p.trips.length} at sea · ${p.q.length} in the yard · ${cap} berth${cap === 1 ? "" : "s"}`);
+    const set = (id, t) => { const e = $(id); if (e) e.textContent = t; }, free = pi.free;
+    set("col-count", `${free}/${pi.n}`);
+    set("col-boats", `${free} free of ${pi.n} · ${pi.busy} at sea · ${pi.queued} in the yard · ${cap} berth${cap === 1 ? "" : "s"}`);
     const b = $("col-build"); if (b) { b.textContent = `Build a boat (${costStr(d.supply.cost)}, ${dur(d.supply.seconds)})`; b.disabled = p.n + p.q.length >= cap || !afford(S, d.supply.cost); }
     const tr = $("col-trips"); if (tr) tr.textContent = p.trips.map(t => t.landed ? `⛵ ${t.x},${t.y}: landed, home in ${dur(Math.max(0, t.back - S.time))}` : `⛵ ${t.x},${t.y}: lands in ${dur(Math.max(0, t.land - S.time))}`).concat(p.q.map(t => `🔨 a boat is ready in ${dur(Math.max(0, t - S.time))}`)).join("\n");
     if (tr) tr.style.whiteSpace = "pre-line";

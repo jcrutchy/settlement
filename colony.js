@@ -1,6 +1,6 @@
 // Colony boats and sea expeditions. No DOM, storage or timers here, like the rest of the engine.
 //
-// A "pool" (G.pools) is a kind of unit whose number is capped by capacity that buildings provide: housing is the pool for settlers, and here ports are the
+// A "pool" (see pools.js) is a kind of unit whose number is capped by capacity that buildings provide: housing is the pool for settlers, and here ports are the
 // pool for colony boats. A building gives berths with an effect { type: "berths", pool: "boats", value: n }, and is a port, with a reach in water tiles, with
 // { type: "port", value: reach } (Landing Stage, Harbour and Deepwater Port are three levels). Boats are built one at a time, for a cost and a time, up to the
 // berths you have. A boat then carries colonists to a shore tile within reach of a port, is busy until it is back, and can sail again. Boats cannot sail rivers:
@@ -10,15 +10,7 @@
 //   n      boats built; q  launch times of the boats being built; trips  { x, y, cost, t0, land, back, landed } for each boat at sea.
 // Colony tiles are ordinary tiles of yours once landed (they need a depot of their own to haul well; see haul() in map.js).
 
-const poolDef = id => (G.pools || []).find(p => p.id === id);
-const poolPeek = (S, id) => (S.pools && S.pools[id]) || { n: 0, q: [], trips: [] }; // read-only: never creates state
-const poolState = (S, id) => ((S.pools = S.pools || {})[id] = S.pools[id] || { n: 0, q: [], trips: [] });
-
-function berths(S, pool) { // capacity for a pool: berths from every port you have built
-    let n = 0;
-    G.buildings.forEach(b => { const c = S.bld[b.id]; if (c) (b.effects || []).forEach(e => { if (e.type === "berths" && e.pool === pool) n += e.value * c; }); });
-    return n;
-}
+poolInfoOf.boats = (S, cap) => { const p = poolPeek(S, "boats"); return { n: p.n, cap, busy: p.trips.length, free: boatsFree(S), queued: p.q.length }; };
 
 function boatsFree(S) { const p = poolPeek(S, "boats"); return Math.max(0, Math.min(p.n, berths(S, "boats")) - p.trips.length); }
 

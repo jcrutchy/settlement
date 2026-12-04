@@ -4,7 +4,7 @@ const path = require("path"), fs = require("fs"), zlib = require("zlib"), root =
 const { loadNew } = require("./harness");
 let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
 (async () => {
-    const { ctx, run } = await loadNew(root, ["kernel.js", "rules.js", "map.js", "sim.js", "actions.js", "automation.js", "world.js", "colony.js", "ui.js", "save.js"], { ui: true });
+    const { ctx, run } = await loadNew(root, ["kernel.js", "rules.js", "map.js", "sim.js", "actions.js", "automation.js", "world.js", "pools.js", "colony.js", "ui.js", "save.js"], { ui: true });
     const W = 390, H = 520, id = "earth-mercator-10km", meta = JSON.parse(fs.readFileSync(path.join(root, "maps", id + ".json"), "utf8"));
     ctx.__meta = meta; ctx.__bytes = zlib.gunzipSync(fs.readFileSync(path.join(root, "maps", meta.file))); run("registerMap(__meta, __bytes)");
     let strokes = 0; const c = new Proxy({}, { get: (t, k) => k === "stroke" ? () => strokes++ : () => {}, set: () => true });
