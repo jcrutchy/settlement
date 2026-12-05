@@ -1,0 +1,50 @@
+[
+ {
+  "seed": 1,
+  "hours": 8,
+  "preset": "relaxed",
+  "auto": "all",
+  "pop": 2766,
+  "housing": 2766,
+  "idle": 2149,
+  "buildings": 393,
+  "claims": 387,
+  "techs": 73,
+  "policies": 6,
+  "availTech": 0,
+  "techPct": {
+   "p25": 1560,
+   "p50": 3660,
+   "p75": 7020,
+   "last": 10320
+  },
+  "stall": 960,
+  "stallAt": 24000,
+  "empty": [
+   "bronze 86%",
+   "sand 84%"
+  ],
+  "full": [
+   "food 89%",
+   "flax 66%",
+   "coal 66%",
+   "herbs 64%",
+   "marble 60%",
+   "limestone 54%",
+   "nails 52%",
+   "parchment 46%",
+   "paper 44%",
+   "honey 43%",
+   "tiles 42%",
+   "wax 40%",
+   "barrels 32%"
+  ],
+  "gauge": {
+   "happiness": 0.9053832593763296,
+   "health": 1,
+   "security": 0.35,
+   "culture": 0.1553832593763297
+  },
+  "violations": 0
+ }
+]

@@ -197,6 +197,7 @@ function step(S, dt) {
     (G.gauges || []).forEach(g => { const v = S.gauge[g.id], sp = (g.speed || 0.004) * dt; S.gauge[g.id] = clamp01(v + Math.max(-sp, Math.min(sp, gaugeTarget(S, g, sig) - v))); });
     S.time += dt;
     (G.policies || []).forEach(p => { const st = S.pol[p.id]; if (!st) return; const e = paidP[p.id] === undefined ? 1 : paidP[p.id]; st.str = Math.max(0, Math.min(1, e < 0.999 ? st.str - 0.02 * dt * (1 - e) : st.str + 0.05 * dt)); });
+    if (S.pol && Object.keys(S.pol).some(id => (polOf(id) || {}).effects && polOf(id).effects.some(e => e.type === "capacity"))) G.resources.forEach(r => { S.res[r.id] = Math.min(S.res[r.id], capOf(S, r.id)); }); // a fading capacity policy shrinks the cap after stock was clamped: clamp again so stock never sits over capacity
     if (S.mods.length) { S.mods.forEach(m => { m.left -= dt; }); S.mods.filter(m => m.left <= 0).forEach(m => { if (!RUN(S).quiet) log(S, `${m.icon} ${m.name} has passed.`); }); S.mods = S.mods.filter(m => m.left > 0); }
     if (!RUN(S).quiet && G.events && S.time >= S.nextEvent) { if (S.pop >= ((G.eventTiming || {}).minPop || 15)) rollEvent(S); const t = G.eventTiming || { min: 180, max: 480 }; S.nextEvent = S.time + t.min + rnd(S) * (t.max - t.min); }
     G.deposits.forEach(d => { // logistic regrowth; tiny floor so a depleted deposit can recover

@@ -1,0 +1,471 @@
+diff --git a/sim.js b/sim.js
+index c58686c..fb49140 100644
+--- a/sim.js
++++ b/sim.js
+@@ -197,6 +197,7 @@ function step(S, dt) {
+     (G.gauges || []).forEach(g => { const v = S.gauge[g.id], sp = (g.speed || 0.004) * dt; S.gauge[g.id] = clamp01(v + Math.max(-sp, Math.min(sp, gaugeTarget(S, g, sig) - v))); });
+     S.time += dt;
+     (G.policies || []).forEach(p => { const st = S.pol[p.id]; if (!st) return; const e = paidP[p.id] === undefined ? 1 : paidP[p.id]; st.str = Math.max(0, Math.min(1, e < 0.999 ? st.str - 0.02 * dt * (1 - e) : st.str + 0.05 * dt)); });
++    if (S.pol && Object.keys(S.pol).some(id => (polOf(id) || {}).effects && polOf(id).effects.some(e => e.type === "capacity"))) G.resources.forEach(r => { S.res[r.id] = Math.min(S.res[r.id], capOf(S, r.id)); }); // a fading capacity policy shrinks the cap after stock was clamped: clamp again so stock never sits over capacity
+     if (S.mods.length) { S.mods.forEach(m => { m.left -= dt; }); S.mods.filter(m => m.left <= 0).forEach(m => { if (!RUN(S).quiet) log(S, `${m.icon} ${m.name} has passed.`); }); S.mods = S.mods.filter(m => m.left > 0); }
+     if (!RUN(S).quiet && G.events && S.time >= S.nextEvent) { if (S.pop >= ((G.eventTiming || {}).minPop || 15)) rollEvent(S); const t = G.eventTiming || { min: 180, max: 480 }; S.nextEvent = S.time + t.min + rnd(S) * (t.max - t.min); }
+     G.deposits.forEach(d => { // logistic regrowth; tiny floor so a depleted deposit can recover
+diff --git a/tests/balance.js b/tests/balance.js
+new file mode 100644
+index 0000000..d6fad78
+--- /dev/null
++++ b/tests/balance.js
+@@ -0,0 +1,32 @@
++// node tests/balance.js run <preset> <seed> [hours]   one soak run, saved to tests/balance/<preset>-<seed>.json (about 70 s for 8 h)
++// node tests/balance.js report [--save]               one-page summary of every saved run, compared with tests/balance/baseline.json; --save makes the current runs the new baseline
++// Use the relaxed preset: standard and hard start with nobody and need a player, so a headless soak cannot play them. (Neighbours do not change the player's soak result, so they are not soaked here.)
++// Soaks always run with every automation on ("what a fully lazy player gets"). Run the same seeds and presets before and after a content or rules change.
++const fs = require("fs"), path = require("path"), cp = require("child_process");
++const dir = path.join(__dirname, "balance"), base = path.join(dir, "baseline.json");
++const hm = s => `${Math.floor(s / 3600)}h${String(Math.round(s % 3600 / 60)).padStart(2, "0")}`;
++const [cmd, a1, a2, a3] = process.argv.slice(2);
++fs.mkdirSync(dir, { recursive: true });
++
++if (cmd === "run") {
++    const preset = a1 || "relaxed", seed = a2 || "1", hours = a3 || "8", out = path.join(dir, `${preset}-${seed}.json`);
++    const r = cp.spawnSync(process.execPath, [path.join(__dirname, "soak.js"), "--hours", hours, "--seeds", seed, "--preset", preset, "--auto", "all", "--json", out], { stdio: "inherit" });
++    process.exit(r.status || 0);
++} else if (cmd === "report") {
++    const runs = fs.readdirSync(dir).filter(f => f.endsWith(".json") && f !== "baseline.json").sort().flatMap(f => JSON.parse(fs.readFileSync(path.join(dir, f))).map(x => ({ key: f.replace(".json", ""), ...x })));
++    if (!runs.length) { console.log("no runs saved: node tests/balance.js run <preset> <seed>"); process.exit(1); }
++    const old = fs.existsSync(base) ? Object.fromEntries(JSON.parse(fs.readFileSync(base)).map(x => [x.key, x])) : {};
++    const pc = (n, d) => Math.round(100 * n / Math.max(1, d)), dlt = (n, o, f) => o === undefined ? "" : (n === o ? "" : ` (was ${f ? f(o) : o})`);
++    const lines = ["# Balance report", "", `${runs[0].hours} h simulated, all automation on. Baseline: ${Object.keys(old).length ? "tests/balance/baseline.json" : "none yet"}.`, "",
++        "| run | pop | idle | bldgs | techs | techs done (50% / last) | longest stall | policies | happy | health | secure | culture |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"];
++    for (const x of runs) { const o = old[x.key], g = x.gauge;
++        lines.push(`| ${x.key} | ${Math.round(x.pop)}${dlt(Math.round(x.pop), o && Math.round(o.pop))} | ${pc(x.idle, x.pop)}%${dlt(pc(x.idle, x.pop), o && pc(o.idle, o.pop), v => v + "%")} | ${x.buildings} | ${x.techs}/${x.techs + x.availTech}${dlt(x.techs, o && o.techs)} | ${hm(x.techPct.p50)} / ${hm(x.techPct.last)}${o ? ` (was ${hm(o.techPct.last)})` : ""} | ${hm(x.stall)} at ${hm(x.stallAt)} | ${x.policies}${dlt(x.policies, o && o.policies)} | ${g.happiness.toFixed(2)} | ${g.health.toFixed(2)} | ${g.security.toFixed(2)} | ${g.culture.toFixed(2)} |`); }
++    const tally = k => { const m = {}; runs.forEach(x => x[k].forEach(s => { const [n, p] = s.split(" "); (m[n] = m[n] || []).push(+p.replace("%", "")); })); return Object.entries(m).map(([n, v]) => [n, v.length, Math.round(v.reduce((a, b) => a + b, 0) / v.length)]).sort((a, b) => b[1] - a[1] || b[2] - a[2]); };
++    lines.push("", `**Often empty** (more than 25% of the time; runs affected of ${runs.length}, average % of time): ` + (tally("empty").map(([n, c, p]) => `${n} ${c}/${runs.length} ${p}%`).join(", ") || "none"));
++    lines.push("", `**Often at capacity**: ` + (tally("full").map(([n, c, p]) => `${n} ${c}/${runs.length} ${p}%`).join(", ") || "none"));
++    const flags = [];
++    runs.forEach(x => { if (x.violations) flags.push(`${x.key}: ${x.violations} invariant violation(s)`); if (x.availTech === 0 && x.techPct.last < x.hours * 3600 * 0.5) flags.push(`${x.key}: tech tree exhausted at ${hm(x.techPct.last)}, ${hm(x.hours * 3600 - x.techPct.last)} with nothing to research`); if (x.idle / Math.max(1, x.pop) > 0.4) flags.push(`${x.key}: ${pc(x.idle, x.pop)}% of settlers idle at the end`); if (x.policies === 0) flags.push(`${x.key}: no policies adopted`); });
++    lines.push("", "**Flags**", ...(flags.length ? flags.map(f => "- " + f) : ["- none"]));
++    const text = lines.join("\n"); console.log(text); fs.writeFileSync(path.join(dir, "REPORT.md"), text + "\n");
++    if (process.argv.includes("--save")) { fs.writeFileSync(base, JSON.stringify(runs, null, 1)); console.log("\nbaseline saved"); }
++} else { console.log("usage: node tests/balance.js run <preset> <seed> [hours] | report [--save]"); process.exit(1); }
+diff --git a/tests/balance/REPORT.md b/tests/balance/REPORT.md
+new file mode 100644
+index 0000000..9c609bb
+--- /dev/null
++++ b/tests/balance/REPORT.md
+@@ -0,0 +1,20 @@
++# Balance report
++
++8 h simulated, all automation on. Baseline: none yet.
++
++| run | pop | idle | bldgs | techs | techs done (50% / last) | longest stall | policies | happy | health | secure | culture |
++| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
++| relaxed-1 | 2766 | 78% | 393 | 73/73 | 1h01 / 2h52 | 0h16 at 6h40 | 6 | 0.91 | 1.00 | 0.35 | 0.16 |
++| relaxed-2 | 2596 | 79% | 392 | 73/73 | 1h13 / 4h26 | 0h14 at 2h42 | 6 | 0.85 | 1.00 | 0.35 | 0.16 |
++| relaxed-3 | 2139 | 71% | 302 | 73/73 | 1h02 / 2h50 | 0h08 at 5h11 | 3 | 0.95 | 0.88 | 0.35 | 0.16 |
++
++**Often empty** (more than 25% of the time; runs affected of 3, average % of time): sand 3/3 82%, bronze 3/3 80%, knowledge 1/3 36%
++
++**Often at capacity**: food 3/3 93%, coal 3/3 69%, herbs 3/3 69%, marble 3/3 64%, flax 3/3 56%, limestone 3/3 54%, paper 3/3 49%, honey 3/3 48%, tiles 3/3 48%, wax 3/3 46%, parchment 3/3 38%, barrels 3/3 33%, nails 2/3 55%, stone 2/3 45%, cutstone 2/3 40%, iron 1/3 34%, rope 1/3 34%, tools 1/3 28%, furniture 1/3 26%
++
++**Flags**
++- relaxed-1: tech tree exhausted at 2h52, 5h08 with nothing to research
++- relaxed-1: 78% of settlers idle at the end
++- relaxed-2: 79% of settlers idle at the end
++- relaxed-3: tech tree exhausted at 2h50, 5h10 with nothing to research
++- relaxed-3: 71% of settlers idle at the end
+diff --git a/tests/balance/baseline.json b/tests/balance/baseline.json
+new file mode 100644
+index 0000000..07fb4d2
+--- /dev/null
++++ b/tests/balance/baseline.json
+@@ -0,0 +1,157 @@
++[
++ {
++  "key": "relaxed-1",
++  "seed": 1,
++  "hours": 8,
++  "preset": "relaxed",
++  "auto": "all",
++  "pop": 2766,
++  "housing": 2766,
++  "idle": 2149,
++  "buildings": 393,
++  "claims": 387,
++  "techs": 73,
++  "policies": 6,
++  "availTech": 0,
++  "techPct": {
++   "p25": 1560,
++   "p50": 3660,
++   "p75": 7020,
++   "last": 10320
++  },
++  "stall": 960,
++  "stallAt": 24000,
++  "empty": [
++   "bronze 86%",
++   "sand 84%"
++  ],
++  "full": [
++   "food 89%",
++   "flax 66%",
++   "coal 66%",
++   "herbs 64%",
++   "marble 60%",
++   "limestone 54%",
++   "nails 52%",
++   "parchment 46%",
++   "paper 44%",
++   "honey 43%",
++   "tiles 42%",
++   "wax 40%",
++   "barrels 32%"
++  ],
++  "gauge": {
++   "happiness": 0.9053832593763296,
++   "health": 1,
++   "security": 0.35,
++   "culture": 0.1553832593763297
++  },
++  "violations": 0
++ },
++ {
++  "key": "relaxed-2",
++  "seed": 2,
++  "hours": 8,
++  "preset": "relaxed",
++  "auto": "all",
++  "pop": 2596,
++  "housing": 2598,
++  "idle": 2040,
++  "buildings": 392,
++  "claims": 388,
++  "techs": 73,
++  "policies": 6,
++  "availTech": 0,
++  "techPct": {
++   "p25": 2340,
++   "p50": 4380,
++   "p75": 7680,
++   "last": 15960
++  },
++  "stall": 840,
++  "stallAt": 9720,
++  "empty": [
++   "bronze 83%",
++   "sand 83%",
++   "knowledge 36%"
++  ],
++  "full": [
++   "food 95%",
++   "coal 69%",
++   "herbs 67%",
++   "marble 62%",
++   "stone 57%",
++   "nails 57%",
++   "limestone 56%",
++   "flax 53%",
++   "tiles 45%",
++   "honey 44%",
++   "paper 44%",
++   "wax 41%",
++   "parchment 35%",
++   "cutstone 33%",
++   "tools 28%",
++   "barrels 25%"
++  ],
++  "gauge": {
++   "happiness": 0.8455796974774819,
++   "health": 1,
++   "security": 0.35,
++   "culture": 0.15557969747748185
++  },
++  "violations": 0
++ },
++ {
++  "key": "relaxed-3",
++  "seed": 3,
++  "hours": 8,
++  "preset": "relaxed",
++  "auto": "all",
++  "pop": 2139,
++  "housing": 2139,
++  "idle": 1516,
++  "buildings": 302,
++  "claims": 298,
++  "techs": 73,
++  "policies": 3,
++  "availTech": 0,
++  "techPct": {
++   "p25": 1560,
++   "p50": 3720,
++   "p75": 6960,
++   "last": 10200
++  },
++  "stall": 480,
++  "stallAt": 18660,
++  "empty": [
++   "sand 80%",
++   "bronze 72%"
++  ],
++  "full": [
++   "food 94%",
++   "herbs 75%",
++   "coal 71%",
++   "marble 70%",
++   "paper 59%",
++   "honey 58%",
++   "tiles 56%",
++   "wax 56%",
++   "limestone 53%",
++   "flax 48%",
++   "cutstone 46%",
++   "barrels 41%",
++   "iron 34%",
++   "rope 34%",
++   "stone 33%",
++   "parchment 32%",
++   "furniture 26%"
++  ],
++  "gauge": {
++   "happiness": 0.9457278906219306,
++   "health": 0.8799999999999999,
++   "security": 0.35,
++   "culture": 0.15572789062193063
++  },
++  "violations": 0
++ }
++]
+\ No newline at end of file
+diff --git a/tests/balance/relaxed-1.json b/tests/balance/relaxed-1.json
+new file mode 100644
+index 0000000..c9812aa
+--- /dev/null
++++ b/tests/balance/relaxed-1.json
+@@ -0,0 +1,50 @@
++[
++ {
++  "seed": 1,
++  "hours": 8,
++  "preset": "relaxed",
++  "auto": "all",
++  "pop": 2766,
++  "housing": 2766,
++  "idle": 2149,
++  "buildings": 393,
++  "claims": 387,
++  "techs": 73,
++  "policies": 6,
++  "availTech": 0,
++  "techPct": {
++   "p25": 1560,
++   "p50": 3660,
++   "p75": 7020,
++   "last": 10320
++  },
++  "stall": 960,
++  "stallAt": 24000,
++  "empty": [
++   "bronze 86%",
++   "sand 84%"
++  ],
++  "full": [
++   "food 89%",
++   "flax 66%",
++   "coal 66%",
++   "herbs 64%",
++   "marble 60%",
++   "limestone 54%",
++   "nails 52%",
++   "parchment 46%",
++   "paper 44%",
++   "honey 43%",
++   "tiles 42%",
++   "wax 40%",
++   "barrels 32%"
++  ],
++  "gauge": {
++   "happiness": 0.9053832593763296,
++   "health": 1,
++   "security": 0.35,
++   "culture": 0.1553832593763297
++  },
++  "violations": 0
++ }
++]
+\ No newline at end of file
+diff --git a/tests/balance/relaxed-2.json b/tests/balance/relaxed-2.json
+new file mode 100644
+index 0000000..0cd6844
+--- /dev/null
++++ b/tests/balance/relaxed-2.json
+@@ -0,0 +1,54 @@
++[
++ {
++  "seed": 2,
++  "hours": 8,
++  "preset": "relaxed",
++  "auto": "all",
++  "pop": 2596,
++  "housing": 2598,
++  "idle": 2040,
++  "buildings": 392,
++  "claims": 388,
++  "techs": 73,
++  "policies": 6,
++  "availTech": 0,
++  "techPct": {
++   "p25": 2340,
++   "p50": 4380,
++   "p75": 7680,
++   "last": 15960
++  },
++  "stall": 840,
++  "stallAt": 9720,
++  "empty": [
++   "bronze 83%",
++   "sand 83%",
++   "knowledge 36%"
++  ],
++  "full": [
++   "food 95%",
++   "coal 69%",
++   "herbs 67%",
++   "marble 62%",
++   "stone 57%",
++   "nails 57%",
++   "limestone 56%",
++   "flax 53%",
++   "tiles 45%",
++   "honey 44%",
++   "paper 44%",
++   "wax 41%",
++   "parchment 35%",
++   "cutstone 33%",
++   "tools 28%",
++   "barrels 25%"
++  ],
++  "gauge": {
++   "happiness": 0.8455796974774819,
++   "health": 1,
++   "security": 0.35,
++   "culture": 0.15557969747748185
++  },
++  "violations": 0
++ }
++]
+\ No newline at end of file
+diff --git a/tests/balance/relaxed-3.json b/tests/balance/relaxed-3.json
+new file mode 100644
+index 0000000..3328b4d
+--- /dev/null
++++ b/tests/balance/relaxed-3.json
+@@ -0,0 +1,54 @@
++[
++ {
++  "seed": 3,
++  "hours": 8,
++  "preset": "relaxed",
++  "auto": "all",
++  "pop": 2139,
++  "housing": 2139,
++  "idle": 1516,
++  "buildings": 302,
++  "claims": 298,
++  "techs": 73,
++  "policies": 3,
++  "availTech": 0,
++  "techPct": {
++   "p25": 1560,
++   "p50": 3720,
++   "p75": 6960,
++   "last": 10200
++  },
++  "stall": 480,
++  "stallAt": 18660,
++  "empty": [
++   "sand 80%",
++   "bronze 72%"
++  ],
++  "full": [
++   "food 94%",
++   "herbs 75%",
++   "coal 71%",
++   "marble 70%",
++   "paper 59%",
++   "honey 58%",
++   "tiles 56%",
++   "wax 56%",
++   "limestone 53%",
++   "flax 48%",
++   "cutstone 46%",
++   "barrels 41%",
++   "iron 34%",
++   "rope 34%",
++   "stone 33%",
++   "parchment 32%",
++   "furniture 26%"
++  ],
++  "gauge": {
++   "happiness": 0.9457278906219306,
++   "health": 0.8799999999999999,
++   "security": 0.35,
++   "culture": 0.15572789062193063
++  },
++  "violations": 0
++ }
++]
+\ No newline at end of file
+diff --git a/tests/soak.js b/tests/soak.js
+index b9dbf63..b3d54bf 100644
+--- a/tests/soak.js
++++ b/tests/soak.js
+@@ -1,4 +1,4 @@
+-// node tests/soak.js [--hours 12] [--seeds 1,2,3] [--preset relaxed] [--neighbours 0] [--stall 1800] [--csv out.csv]
++// node tests/soak.js [--hours 12] [--seeds 1,2,3] [--preset relaxed] [--neighbours 0] [--auto preset|all] [--stall 1800] [--csv out.csv] [--json out.json]
+ // Long headless runs with automation on, to answer "does the game stall or break?" rather than "did anything change?".
+ // Reports per seed: when each tech and milestone arrived, the longest stretch with no progress, resources pinned at 0 or at
+ // capacity, techs never reached, idle settlers, and invariant violations (NaN, negative, over capacity, negative population).
+@@ -7,7 +7,7 @@
+ const path = require("path"), fs = require("fs");
+ const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ? process.argv[i + 1] : d; };
+ const HOURS = +arg("hours", 12), SEEDS = arg("seeds", "1,2,3").split(",").map(Number), PRESET = arg("preset", "relaxed"),
+-    RIVALS = +arg("neighbours", 0), STALL = +arg("stall", 1800), CSV = arg("csv", ""), FAILSTALL = process.argv.includes("--fail-stall"), SAMPLE = 60;
++    RIVALS = +arg("neighbours", 0), AUTO = arg("auto", "preset"), STALL = +arg("stall", 1800), CSV = arg("csv", ""), JSONOUT = arg("json", ""), FAILSTALL = process.argv.includes("--fail-stall"), SAMPLE = 60;
+ const root = path.join(__dirname, ".."), ENGINE = ["kernel.js", "rules.js", "map.js", "sim.js", "actions.js"], WORLD = [...ENGINE, "automation.js", "world.js"];
+ 
+ const SNAP = `(() => {
+@@ -30,6 +30,7 @@ const SNAP = `(() => {
+ async function soak(seed) {
+     const A = await require("./adapter")(WORLD, { ui: false })(root);
+     await A.newGame(seed, PRESET);
++    if (AUTO === "all") A.run(`for (const k in __S.auto) __S.auto[k] = true`); // the presets leave policy, welfare and sea automation off; "all" soaks what a fully lazy player gets
+     if (RIVALS) for (let i = 0; i < RIVALS; i++) A.act("addRival");
+     const snap = () => JSON.parse(A.run(SNAP)), total = HOURS * 3600;
+     const techAt = {}, bad = new Set(), zeroT = {}, fullT = {}, series = [];
+@@ -55,8 +56,8 @@ async function soak(seed) {
+ 
+ (async () => {
+     const hm = s => `${Math.floor(s / 3600)}h${String(Math.round(s % 3600 / 60)).padStart(2, "0")}`;
+-    let fail = 0; const csvRows = ["seed,t,pop,housing,idle,claims,buildings,techs,policies,food"];
+-    console.log(`soak: ${HOURS}h simulated, preset ${PRESET}, seeds ${SEEDS.join(",")}, ${RIVALS} neighbour(s)\n`);
++    let fail = 0; const summaries = [], csvRows = ["seed,t,pop,housing,idle,claims,buildings,techs,policies,food"];
++    console.log(`soak: ${HOURS}h simulated, preset ${PRESET}, automation ${AUTO}, seeds ${SEEDS.join(",")}, ${RIVALS} neighbour(s)\n`);
+     for (const seed of SEEDS) {
+         const r = await soak(seed), f = r.final, nt = Object.keys(r.techAt).length;
+         const times = Object.values(r.techAt).sort((a, b) => a - b), q = p => times.length ? hm(times[Math.min(times.length - 1, Math.floor(times.length * p))]) : "-";
+@@ -70,9 +71,13 @@ async function soak(seed) {
+         if (r.full.length) console.log("  often at capacity (>25%): " + r.full.join(", "));
+         console.log("  gauges: " + Object.entries(f.gauge).map(([k, v]) => `${k} ${v.toFixed(2)}`).join("  "));
+         if (r.bad.length) console.log("  INVARIANT VIOLATIONS:\n    " + r.bad.slice(0, 10).join("\n    ") + (r.bad.length > 10 ? `\n    ...and ${r.bad.length - 10} more` : ""));
++        summaries.push({ seed, hours: HOURS, preset: PRESET, auto: AUTO, pop: f.pop, housing: f.house, idle: f.idle, buildings: f.bld, claims: f.claims, techs: nt, policies: f.pols.length, availTech: f.availTech,
++            techPct: { p25: times[Math.floor(times.length * 0.25)] || 0, p50: times[Math.floor(times.length * 0.5)] || 0, p75: times[Math.floor(times.length * 0.75)] || 0, last: times[times.length - 1] || 0 },
++            stall: r.worst, stallAt: r.worstAt, empty: r.zero, full: r.full, gauge: f.gauge, violations: r.bad.length });
+         if (r.bad.length || (FAILSTALL && r.worst > STALL)) fail++;
+         r.series.forEach(l => csvRows.push(seed + "," + l)); console.log();
+     }
++    if (JSONOUT) fs.writeFileSync(JSONOUT, JSON.stringify(summaries, null, 1));
+     if (CSV) { fs.writeFileSync(CSV, csvRows.join("\n")); console.log("wrote " + CSV); }
+     console.log(fail ? `${fail} seed(s) failed` : "all seeds ok"); process.exit(fail ? 1 : 0);
+ })().catch(e => { console.error(e.stack || e); process.exit(2); });

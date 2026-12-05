@@ -1,4 +1,4 @@
-// node tests/soak.js [--hours 12] [--seeds 1,2,3] [--preset relaxed] [--neighbours 0] [--stall 1800] [--csv out.csv]
+// node tests/soak.js [--hours 12] [--seeds 1,2,3] [--preset relaxed] [--neighbours 0] [--auto preset|all] [--stall 1800] [--csv out.csv] [--json out.json]
 // Long headless runs with automation on, to answer "does the game stall or break?" rather than "did anything change?".
 // Reports per seed: when each tech and milestone arrived, the longest stretch with no progress, resources pinned at 0 or at
 // capacity, techs never reached, idle settlers, and invariant violations (NaN, negative, over capacity, negative population).
@@ -7,7 +7,7 @@
 const path = require("path"), fs = require("fs");
 const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ? process.argv[i + 1] : d; };
 const HOURS = +arg("hours", 12), SEEDS = arg("seeds", "1,2,3").split(",").map(Number), PRESET = arg("preset", "relaxed"),
-    RIVALS = +arg("neighbours", 0), STALL = +arg("stall", 1800), CSV = arg("csv", ""), FAILSTALL = process.argv.includes("--fail-stall"), SAMPLE = 60;
+    RIVALS = +arg("neighbours", 0), AUTO = arg("auto", "preset"), STALL = +arg("stall", 1800), CSV = arg("csv", ""), JSONOUT = arg("json", ""), FAILSTALL = process.argv.includes("--fail-stall"), SAMPLE = 60;
 const root = path.join(__dirname, ".."), ENGINE = ["kernel.js", "rules.js", "map.js", "sim.js", "actions.js"], WORLD = [...ENGINE, "automation.js", "world.js"];
 
 const SNAP = `(() => {
@@ -30,6 +30,7 @@ const SNAP = `(() => {
 async function soak(seed) {
     const A = await require("./adapter")(WORLD, { ui: false })(root);
     await A.newGame(seed, PRESET);
+    if (AUTO === "all") A.run(`for (const k in __S.auto) __S.auto[k] = true`); // the presets leave policy, welfare and sea automation off; "all" soaks what a fully lazy player gets
     if (RIVALS) for (let i = 0; i < RIVALS; i++) A.act("addRival");
     const snap = () => JSON.parse(A.run(SNAP)), total = HOURS * 3600;
     const techAt = {}, bad = new Set(), zeroT = {}, fullT = {}, series = [];
@@ -55,8 +56,8 @@ async function soak(seed) {
 
 (async () => {
     const hm = s => `${Math.floor(s / 3600)}h${String(Math.round(s % 3600 / 60)).padStart(2, "0")}`;
-    let fail = 0; const csvRows = ["seed,t,pop,housing,idle,claims,buildings,techs,policies,food"];
-    console.log(`soak: ${HOURS}h simulated, preset ${PRESET}, seeds ${SEEDS.join(",")}, ${RIVALS} neighbour(s)\n`);
+    let fail = 0; const summaries = [], csvRows = ["seed,t,pop,housing,idle,claims,buildings,techs,policies,food"];
+    console.log(`soak: ${HOURS}h simulated, preset ${PRESET}, automation ${AUTO}, seeds ${SEEDS.join(",")}, ${RIVALS} neighbour(s)\n`);
     for (const seed of SEEDS) {
         const r = await soak(seed), f = r.final, nt = Object.keys(r.techAt).length;
         const times = Object.values(r.techAt).sort((a, b) => a - b), q = p => times.length ? hm(times[Math.min(times.length - 1, Math.floor(times.length * p))]) : "-";
@@ -70,9 +71,13 @@ async function soak(seed) {
         if (r.full.length) console.log("  often at capacity (>25%): " + r.full.join(", "));
         console.log("  gauges: " + Object.entries(f.gauge).map(([k, v]) => `${k} ${v.toFixed(2)}`).join("  "));
         if (r.bad.length) console.log("  INVARIANT VIOLATIONS:\n    " + r.bad.slice(0, 10).join("\n    ") + (r.bad.length > 10 ? `\n    ...and ${r.bad.length - 10} more` : ""));
+        summaries.push({ seed, hours: HOURS, preset: PRESET, auto: AUTO, pop: f.pop, housing: f.house, idle: f.idle, buildings: f.bld, claims: f.claims, techs: nt, policies: f.pols.length, availTech: f.availTech,
+            techPct: { p25: times[Math.floor(times.length * 0.25)] || 0, p50: times[Math.floor(times.length * 0.5)] || 0, p75: times[Math.floor(times.length * 0.75)] || 0, last: times[times.length - 1] || 0 },
+            stall: r.worst, stallAt: r.worstAt, empty: r.zero, full: r.full, gauge: f.gauge, violations: r.bad.length });
         if (r.bad.length || (FAILSTALL && r.worst > STALL)) fail++;
         r.series.forEach(l => csvRows.push(seed + "," + l)); console.log();
     }
+    if (JSONOUT) fs.writeFileSync(JSONOUT, JSON.stringify(summaries, null, 1));
     if (CSV) { fs.writeFileSync(CSV, csvRows.join("\n")); console.log("wrote " + CSV); }
     console.log(fail ? `${fail} seed(s) failed` : "all seeds ok"); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e.stack || e); process.exit(2); });
