@@ -130,7 +130,10 @@ const allowed = (b, x, y) => { // terrain and "next to water"-style placement ru
     return !b.near || nb4.some(([dx, dy]) => b.near.includes(terrainAt(x + dx, y + dy)));
 };
 
-const canPlace = (S, b) => owned(S).some(t => !t.b && allowed(b, t.x, t.y));
+// A shore tile that Colonise by sea claimed for a port is kept free (t.hold) until there is a port, so the building automation does not fill it first.
+const heldFrom = (S, t, b) => !!t.hold && !!(S.auto && S.auto.sea) && typeof berths === "function" && !berths(S, "boats") && !(b.effects || []).some(e => e.type === "port");
+
+const canPlace = (S, b) => owned(S).some(t => !t.b && allowed(b, t.x, t.y) && !heldFrom(S, t, b));
 
 const claimable = (S, x, y) => !S.own[K(x, y)] && !WS.owner.has(K(x, y)) && nb4.some(([dx, dy]) => S.own[K(x + dx, y + dy)]);
 
@@ -148,7 +151,7 @@ function haul(S, id) { // delivery efficiency: mean distance from owned deposit 
 }
 
 function bestTile(S, bid) { // depots go where hauling improves most; everything else hugs the town centre
-    const b = bOf(bid), cand = owned(S).filter(t => !t.b && allowed(b, t.x, t.y));
+    const b = bOf(bid), cand = owned(S).filter(t => !t.b && allowed(b, t.x, t.y) && !heldFrom(S, t, b));
     if (!cand.length) return null;
     const depot = b.effects.some(e => e.type === "depot");
     if (!depot) return cand.reduce((best, t) => (dist(t, S.center) < dist(best, S.center) ? t : best), cand[0]);

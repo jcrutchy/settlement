@@ -259,7 +259,7 @@
             if (!buildings.some(b => (b.effects || []).some(e => e.type === "depot"))) warn("map", "no building has a depot effect, so hauling distance can never be reduced");
         }
         if (G.automation !== undefined) {
-            const A = G.automation, cats = ["food", "storage", "research", "production", "housing", "welfare", "policy", "land"];
+            const A = G.automation, cats = ["food", "storage", "research", "production", "housing", "welfare", "policy", "land", "sea"];
             if (!Array.isArray(A.order) || A.order.some(c => !cats.includes(c))) err("automation", `order must list categories from: ${cats.join(", ")}`);
             ["claimMaxMult", "storageWantMult"].forEach(k => { if (!isNum(A[k], 1)) err("automation", `${k} must be a number >= 1`); });
             if (A.expansion !== undefined) {
@@ -286,7 +286,7 @@
             if (!ids.buildings.has("market")) warn("trade", "no building with id \"market\": AI neighbours build one as soon as it is unlocked, and you need one to trade");
         }
         if (G.ai !== undefined) {
-            const A = G.ai, cats = ["food", "storage", "research", "production", "housing", "welfare", "policy", "land"];
+            const A = G.ai, cats = ["food", "storage", "research", "production", "housing", "welfare", "policy", "land", "sea"];
             ["spacing", "max", "minFrontier", "awayStepSec", "awayMaxSec", "tradeEverySec", "offerEverySec", "offerTtl"].forEach(k => { if (A[k] !== undefined && !isNum(A[k], 1)) err("ai", `${k} must be a number >= 1`); });
             if (A.names !== undefined && (!Array.isArray(A.names) || !A.names.length || A.names.some(n => typeof n !== "string"))) err("ai", "names must be a non-empty list of strings");
             const ngIds = new Set(((G.newGame || {}).options || []).map(o => o.id));
@@ -299,7 +299,7 @@
                 }
             }
             if (A.levels !== undefined) {
-                const autoKeys = ["idle", "feed", "storage", "research", "production", "housing", "welfare", "policy", "claim"], XL = ((G.automation || {}).expansion || {}).levels || [];
+                const autoKeys = ["idle", "feed", "storage", "research", "production", "housing", "welfare", "policy", "claim", "sea"], XL = ((G.automation || {}).expansion || {}).levels || [];
                 if (!Array.isArray(A.levels) || !A.levels.length) err("ai", "levels must be a non-empty list");
                 else {
                     if (!Number.isInteger(A.defaultLevel) || A.defaultLevel < 0 || A.defaultLevel >= A.levels.length) err("ai", "defaultLevel must be the index of one of the levels");

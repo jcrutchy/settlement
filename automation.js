@@ -223,10 +223,11 @@ function autoClaim(S, force, reserve) { // when building space runs out, or a wa
         const missing = (e.cap === 0 || (!d.regrow && e.amt < 1)) && S.res[d.resource] < 1.5 * (wnt[d.resource] || 0) && G.jobs.some(j => j.deposit === d.id);
         if (thin || missing) dterr(d).forEach(t => goal.add(t));
     });
+    const shore = seaShore(S); // Colonise by sea wants a port but none of your land touches the sea: claim toward the shore
     const ai = S.pid > 0; // a neighbour also keeps its frontier open: a settlement that lets itself be boxed in has nowhere left to grow
     const open = ai ? frontier(S).length : Infinity, cramped = open < ((G.ai && G.ai.minFrontier) || 12);
     const X = expandOf(S); // the expansion level sets how many spare building tiles to keep in hand, and how much cash to hold beyond the price
-    if (!force && !goal.size && !cramped && owned(S).filter(t => !t.b && !TD[terrainAt(t.x, t.y)].water).length >= (X.spare ?? 2)) return false;
+    if (!force && !goal.size && !cramped && !shore && owned(S).filter(t => !t.b && !TD[terrainAt(t.x, t.y)].water).length >= (X.spare ?? 2)) return false;
     const c = claimCost(S); if (!afford1(S, c, force ? 1 : (X.margin ?? 1.5)) || !keeps(S, c, reserve)) return false;
     const toward = (x, y) => { // how close is the nearest tile of a wanted terrain (0 = this one)
         if (!goal.size) return 99;
@@ -239,10 +240,13 @@ function autoClaim(S, force, reserve) { // when building space runs out, or a wa
         const tid = terrainAt(x, y), td = TD[tid], d0 = toward(x, y);
         let room = 0, contested = 0; // AI only: unclaimed land beyond this tile, and whether someone else already holds a neighbour of it
         if (ai) { for (let ey = -1; ey <= 1; ey++) for (let ex = -1; ex <= 1; ex++) if (ex || ey) { const k2 = K(x + ex, y + ey); if (!WS.owner.has(k2) && !TD[terrainAt(x + ex, y + ey)].water) room++; } nb4.forEach(([ex, ey]) => { const o = WS.owner.get(K(x + ex, y + ey)); if (o && o.pid !== S.pid) contested = 1; }); }
-        const sc = (td.water ? -3 : 1) - dist({ x, y }, S.center) * (ai ? 0.1 : 0.3) + room * 0.25 + contested * 1.5 * ((S.aiP && S.aiP.contest) ?? 1) + (G.deposits.some(d => dterr(d).includes(tid) && S.dep[d.id].cap === 0) ? 1.5 : 0) + (d0 === 0 ? 4 : Math.max(0, 3 - 0.4 * d0));
+        const sc = (td.water ? -3 : 1) - dist({ x, y }, S.center) * (ai ? 0.1 : 0.3) + room * 0.25 + contested * 1.5 * ((S.aiP && S.aiP.contest) ?? 1) + (G.deposits.some(d => dterr(d).includes(tid) && S.dep[d.id].cap === 0) ? 1.5 : 0) + (d0 === 0 ? 4 : Math.max(0, 3 - 0.4 * d0)) + (shore ? Math.max(0, 6 - 0.4 * dist({ x, y }, shore)) : 0);
         if (sc > top) { top = sc; best = [x, y]; }
     }));
-    return best ? autoDo(S, () => claimAt(S, best[0], best[1])) : false;
+    if (!best) return false;
+    const done = autoDo(S, () => claimAt(S, best[0], best[1]));
+    if (done && shore && nb4.some(([dx, dy]) => TD[terrainAt(best[0] + dx, best[1] + dy)].naval)) S.own[K(best[0], best[1])].hold = true; // a shore tile claimed for a port: keep it free
+    return done;
 }
 
 function autoResearch(S, R, reserve) { // research the affordable technology that unlocks the most, cheapest first
@@ -305,7 +309,57 @@ function welfarePlan(S) { // the building that best lifts the gauge whose target
     return best;
 }
 
-const AUTO_KEYS = { food: "feed", storage: "storage", research: "research", production: "production", housing: "housing", welfare: "welfare", policy: "policy", land: "claim" };
+function seaPlan(S) { // the shore worth settling by sea: it gives a deposit you have none of (or a thin share of), or you are running out of land on foot; within the price the expansion level allows
+    const X = expandOf(S), cap = sum(G.land.cost) * ((G.automation && G.automation.claimMaxMult) || 12) * (X.price ?? 1) * 1.5, mine = {};
+    owned(S).forEach(t => { const tid = terrainAt(t.x, t.y); G.deposits.forEach(d => { if (dterr(d).includes(tid)) mine[d.id] = (mine[d.id] || 0) + 1; }); });
+    const cramped = frontier(S).length < 6, eager = (X.spare ?? 2) >= 4; let best = null, top = 0; // eager (Expansive and up): any shore with deposits is worth a boat; otherwise only for a deposit you lack, or when cramped
+    seaReach(S).forEach(e => {
+        const tid = terrainAt(e.x, e.y); let sc = 0;
+        G.deposits.forEach(d => { if (dterr(d).includes(tid)) sc += mine[d.id] ? 1 / (1 + mine[d.id]) : 4; });
+        if (!sc || (sc < 4 && !cramped && !eager)) return;
+        sc -= 0.03 * e.dist;
+        if (sc > top) { const tg = seaTarget(S, e.x, e.y); if (tg && sum(tg.cost) <= cap) { top = sc; best = tg; } }
+    });
+    return best;
+}
+
+const portBuildings = S => G.buildings.filter(b => S.unlocked["bld:" + b.id] && b.effects.some(e => e.type === "port"));
+const portTime = S => !berths(S, "boats") && ((expandOf(S).spare ?? 2) >= 4 || frontier(S).length < 6); // no port yet, and it is time for one: land runs short on foot, or at once from the Expansive level up
+
+function portPlan(S) { // the cheapest port you could build now on a shore tile of your own, when it is time for one
+    if (!portTime(S)) return null;
+    let best = null, bc = Infinity;
+    portBuildings(S).forEach(b => { if (!canPlace(S, b)) return; const c = sum(b.cost); if (c < bc) { bc = c; best = b; } });
+    return best;
+}
+
+function shoreTarget(S) { // the nearest free shore tile to your centre (a ring search, kept until it is taken)
+    const R = RUN(S), free = (x, y) => !S.own[K(x, y)] && !WS.owner.has(K(x, y)) && !TD[terrainAt(x, y)].water && TD[terrainAt(x, y)].buildable !== false && nb4.some(([dx, dy]) => TD[terrainAt(x + dx, y + dy)].naval);
+    if (R.shoreT && free(R.shoreT.x, R.shoreT.y)) return R.shoreT;
+    const c = S.center; R.shoreT = null;
+    for (let r = 1; r <= 40 && !R.shoreT; r++) for (let dx = -r; dx <= r && !R.shoreT; dx++) for (let dy = -r; dy <= r; dy++) { if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; if (free(c.x + dx, c.y + dy)) { R.shoreT = { x: c.x + dx, y: c.y + dy }; break; } }
+    return R.shoreT;
+}
+
+function seaShore(S) { // with Colonise by sea on and a port wanted but no shore of your own to put it on, the shore tile to head for: autoClaim leans its claims that way
+    if (!(S.auto || {}).sea || typeof berths !== "function" || !portTime(S) || !portBuildings(S).length || portBuildings(S).some(b => canPlace(S, b))) return null;
+    return shoreTarget(S);
+}
+
+function autoSea(S, R, rs) { // colonise by sea: build the first port when it is time, then, with somewhere worth settling, build a boat (one at a time) and send it, paying out of what higher priorities are not saving for
+    if (typeof seaReach !== "function") return false;
+    if (!berths(S, "boats")) { const pb = portPlan(S); return pb ? buyBuilding(S, pb, rs, R) : false; } // no shore of your own yet: autoClaim heads for it (seaShore)
+    const tg = seaPlan(S); if (!tg) return false;
+    const X = expandOf(S), d = poolDef("boats"), pi = poolInfo(S, "boats"), m = X.margin ?? 1.5;
+    if (pi.free > 0) { // a boat is waiting: sail if the price is covered, otherwise save up for it (within reach), so land on foot does not spend it first
+        if (afford1(S, tg.cost, m) && keeps(S, tg.cost, rs)) return expedition(S, tg.x, tg.y);
+        if (Object.keys(tg.cost).every(k => S.res[k] >= tg.cost[k] * 0.3 || netOf(R, k) > 0.01)) addReserve(S, rs, tg.cost, R);
+        return false;
+    }
+    return pi.queued === 0 && pi.n < pi.cap && afford1(S, d.supply.cost, m) && keeps(S, d.supply.cost, rs) ? buildBoat(S) : false;
+}
+
+const AUTO_KEYS = { food: "feed", storage: "storage", research: "research", production: "production", housing: "housing", welfare: "welfare", policy: "policy", land: "claim", sea: "sea" };
 
 const AUTO_STEPS = {
     food: (S, R, rs) => { if (autoFeed(S, R)) return true; const f = foodPlan(S, R); return f ? buyBuilding(S, f.b, rs, R) : false; },
@@ -315,7 +369,8 @@ const AUTO_STEPS = {
     housing: (S, R, rs) => autoHousing(S, rs),
     welfare: (S, R, rs) => { const b = welfarePlan(S); return b ? buyBuilding(S, b, rs, R) : false; },
     policy: (S, R, rs) => autoPolicy(S, R, rs),
-    land: (S, R, rs) => autoClaim(S, false, rs)
+    land: (S, R, rs) => autoClaim(S, false, rs),
+    sea: (S, R, rs) => autoSea(S, R, rs)
 };
 
 function autoOrder(S) { // the player's order first, then any categories they have not placed
