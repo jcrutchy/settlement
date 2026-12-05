@@ -27,13 +27,13 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); 
 
     // --- registry and layout ---
     const ids = JSON.parse(run("JSON.stringify(PANELS.map(p => p.id))"));
-    ok(["stock", "pop", "land", "deposits", "log", "goals", "research", "policy", "build", "neighbours", "colony", "automation"].every(i => ids.includes(i)), "every built-in panel is registered (" + ids.join(", ") + ")");
+    ok(["resbar", "stock", "pop", "land", "deposits", "log", "goals", "research", "policy", "build", "neighbours", "colony", "automation"].every(i => ids.includes(i)), "every built-in panel is registered (" + ids.join(", ") + ")");
     const d = JSON.parse(run("JSON.stringify(layoutCols())"));
-    ok(d.a.join() === "stock,pop" && d.b.join() === "land,deposits" && d.c.join() === "log,goals,research,neighbours,colony,policy,build" && d.h.join() === "automation" && !d.x.length, "default layout puts panels where the definitions say");
-    ok(run("PANELS.filter(p => p.mounted).length") === 11 && run("panelOf('automation').mounted") === false, "only panels on screen are mounted (automation waits in the limbo)");
+    ok(d.a.join() === "resbar,stock,pop" && d.b.join() === "land,deposits" && d.c.join() === "log,goals,research,neighbours,colony,policy,build" && d.h.join() === "automation" && !d.x.length, "default layout puts panels where the definitions say");
+    ok(run("PANELS.filter(p => p.mounted).length") === 12 && run("panelOf('automation').mounted") === false, "only panels on screen are mounted (automation waits in the limbo)");
     run(`SETTINGS.layout.cols = { a: ["research", "ghost", "stock"], c: ["stock"], h: [] }`);
     const e = JSON.parse(run("JSON.stringify(layoutCols())"));
-    ok(e.a.join() === "research,stock,pop" && !e.c.includes("stock") && e.b.includes("land"), "a saved layout wins; unknown ids and duplicates are dropped; panels it doesn't know go to their own column");
+    ok(e.a.join() === "research,stock,resbar,pop" && !e.c.includes("stock") && e.b.includes("land"), "a saved layout wins; unknown ids and duplicates are dropped; panels it doesn't know go to their own column");
     run(`delete SETTINGS.layout.cols; panelMove("research", "x"); panelShift("log", 1);`);
     const m = JSON.parse(run("JSON.stringify(layoutCols())"));
     ok(m.x.join() === "research" && !m.c.includes("research") && m.c.join().startsWith("goals,log"), "panelMove and panelShift rearrange, and the arrangement is saved");

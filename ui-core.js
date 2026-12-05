@@ -51,7 +51,8 @@ const saveSettings = () => { try { localStorage.setItem(SKEY, JSON.stringify({ r
 const applyLayout = () => { // resources: "bar" is the compact Civ-style top bar, "boxes" the stockpile cards, "auto" picks the bar on narrow screens
     const m = $("map"); if (m) m.style.height = SETTINGS.layout.mapHeightVh + "vh";
     const r = SETTINGS.layout.resources;
-    document.body.classList.toggle("resbar-mode", r === "bar" || (r === "auto" && window.innerWidth < 900));
+    document.body.classList.toggle("resbar-mode", !LINK.sat && (r === "bar" || (r === "auto" && window.innerWidth < 900))); // a second screen has no mode: its stockpile boxes stay, and the bar shows if placed there
+    document.body.classList.toggle("sticky-map", !!SETTINGS.layout.stickyMap);
 };
 
 async function loadSettings() {
@@ -148,14 +149,13 @@ function runPanel(p, fn, arg) { // one panel failing (a broken mod, say) must no
 
 function renderAll() { // the structure of everything on screen, then the numbers
     LINK.dirty = true;
-    buildBar();
     PANELS.forEach(p => { if (p.mounted && p.build) runPanel(p, p.build); });
     renderDynamic();
 }
 
 function renderDynamic() { // the numbers, refreshed every tick without touching the controls
     const r = flows(S, 1);
-    renderBar(r.R); renderAlert(r.R);
+    renderAlert(r.R);
     PANELS.forEach(p => { if (p.mounted && p.update) runPanel(p, p.update, r); });
 }
 

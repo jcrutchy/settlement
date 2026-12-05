@@ -88,7 +88,8 @@ function renderDisplayUI() {
     const resPick = mk("select", { onchange: e => { SETTINGS.layout.resources = e.target.value; applyLayout(); saveSettings(); } }, ...[["auto", "Auto (bar on narrow screens)"], ["bar", "Compact top bar"], ["boxes", "Boxes"]].map(([id, name]) => mk("option", { value: id, textContent: name })));
     resPick.value = SETTINGS.layout.resources;
     const flowCb = mk("label", { className: "hint", style: "display:block;margin:4px 0;" }, mk("input", { type: "checkbox", checked: SETTINGS.layout.flows !== false, onchange: e => { SETTINGS.layout.flows = e.target.checked; saveSettings(); drawMap(); } }), " Resource flow lines when zoomed in");
-    box.replaceChildren(row("Graphics", pick), ...opts, flowCb, row("Map height", height), row("Resources", resPick), ...layoutEditor());
+    const stickyCb = mk("label", { className: "hint", style: "display:block;margin:4px 0;" }, mk("input", { type: "checkbox", checked: !!SETTINGS.layout.stickyMap, onchange: e => { SETTINGS.layout.stickyMap = e.target.checked; applyLayout(); saveSettings(); } }), " Keep the map in view while scrolling (wide screens)");
+    box.replaceChildren(row("Graphics", pick), ...opts, flowCb, stickyCb, row("Map height", height), row("Resources", resPick), ...layoutEditor());
     renderAutoUI();
 }
 

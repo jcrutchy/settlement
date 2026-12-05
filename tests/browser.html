@@ -19,7 +19,7 @@ const cols = f => ev(f, `["a","b","c"].map(c => c + ": " + [...document.querySel
     try {
         const main = await frame("../index.html");
         ok(await until(() => ev(main, "typeof S === 'object' && !!S && !!document.querySelector('#resources-list .stat-card')")), "the game starts");
-        ok(cols(main) === "a: stock,pop | b: land,deposits | c: log,goals,research,neighbours,colony,policy,build", "the default layout: " + cols(main));
+        ok(cols(main) === "a: resbar,stock,pop | b: land,deposits | c: log,goals,research,neighbours,colony,policy,build", "the default layout: " + cols(main));
         const w0 = ev(main, "S.res.wood"); ev(main, `document.querySelector("button[data-act=gather]:last-of-type").click()`);
         ok(ev(main, "S.res.wood") > w0 || ev(main, "S.res.food") > 0, "a generated button runs its action when clicked");
         ev(main, `document.querySelector("[data-panel=stock] [data-pc=fold]").click()`);
