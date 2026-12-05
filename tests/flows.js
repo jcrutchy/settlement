@@ -1,10 +1,10 @@
 // Resource flow lines: zoomed in, every worked deposit tile gets a route to its nearest depot with pulses along it. Checks the routes against the hauling
 // model, when the lines show, and that the pulses move. Uses the page layer with a recording canvas.
 const path = require("path"), root = path.join(__dirname, "..");
-const { loadNew } = require("./harness");
+const { loadNew } = require("./harness"), { pageFiles } = require("./files");
 let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
 (async () => {
-    const { ctx, run } = await loadNew(root, ["kernel.js", "rules.js", "map.js", "sim.js", "actions.js", "automation.js", "world.js", "pools.js", "colony.js", "ui.js", "save.js"], { ui: true });
+    const { ctx, run } = await loadNew(root, pageFiles(root), { ui: true });
     const W = 390, H = 520, orig = ctx.document.getElementById; ctx.document.getElementById = id => id === "map" ? { clientWidth: W, clientHeight: H } : orig(id);
     ctx.performance = { now: () => Date.now() }; ctx.window.performance = ctx.performance; // the harness pins the clock at 0
     const rec = () => { const r = { strokes: 0, dashes: [], offsets: [] }; ctx.__c = new Proxy({}, { get: (t, k) => k === "stroke" ? () => r.strokes++ : k === "setLineDash" ? d => r.dashes.push(d) : () => {}, set: (t, k, v) => { if (k === "lineDashOffset") r.offsets.push(v); return true; } }); return r; };

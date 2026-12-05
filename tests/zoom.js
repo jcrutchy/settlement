@@ -1,10 +1,10 @@
 // World view: on a real-world map you can zoom out until the whole world is as wide as the screen, drawn as coarse blocks; on a wrapping map
 // what you hold is drawn in whichever copy of the world is on screen. Uses the page layer with a recording canvas.
 const path = require("path"), fs = require("fs"), zlib = require("zlib"), root = path.join(__dirname, "..");
-const { loadNew } = require("./harness");
+const { loadNew } = require("./harness"), { pageFiles } = require("./files");
 let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
 (async () => {
-    const { ctx, run } = await loadNew(root, ["kernel.js", "rules.js", "map.js", "sim.js", "actions.js", "automation.js", "world.js", "pools.js", "colony.js", "ui.js", "save.js"], { ui: true });
+    const { ctx, run } = await loadNew(root, pageFiles(root), { ui: true });
     const meta = JSON.parse(fs.readFileSync(path.join(root, "maps/earth-mercator-10km.json"), "utf8"));
     ctx.__meta = meta; ctx.__bytes = zlib.gunzipSync(fs.readFileSync(path.join(root, "maps", meta.file))); run("registerMap(__meta, __bytes)");
     const W = 390, H = 520, orig = ctx.document.getElementById; ctx.document.getElementById = id => id === "map" ? { clientWidth: W, clientHeight: H } : orig(id);

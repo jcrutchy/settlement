@@ -1,10 +1,10 @@
 // The colony UI: the Colonies panel shows once you have a port, the tile panel offers Settle by sea only for shore in reach (disabled until a boat is free
 // and the price is affordable), tapping it sends the boat, and shore in reach is ringed on the map. Page layer with plain stand-ins for the elements.
 const path = require("path"), fs = require("fs"), zlib = require("zlib"), root = path.join(__dirname, "..");
-const { loadNew } = require("./harness");
+const { loadNew } = require("./harness"), { pageFiles } = require("./files");
 let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
 (async () => {
-    const { ctx, run } = await loadNew(root, ["kernel.js", "rules.js", "map.js", "sim.js", "actions.js", "automation.js", "world.js", "pools.js", "colony.js", "ui.js", "save.js"], { ui: true });
+    const { ctx, run } = await loadNew(root, pageFiles(root), { ui: true });
     const W = 390, H = 520, id = "earth-mercator-10km", meta = JSON.parse(fs.readFileSync(path.join(root, "maps", id + ".json"), "utf8"));
     ctx.__meta = meta; ctx.__bytes = zlib.gunzipSync(fs.readFileSync(path.join(root, "maps", meta.file))); run("registerMap(__meta, __bytes)");
     let strokes = 0; const c = new Proxy({}, { get: (t, k) => k === "stroke" ? () => strokes++ : () => {}, set: () => true });

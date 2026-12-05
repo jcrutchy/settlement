@@ -30,6 +30,17 @@ function ensure(S) { // fills in anything new in gamedata.json, and repairs NaN 
     if (!S.pid) { S.rivals = S.rivals || []; S.offers = S.offers || []; }
 }
 
+function sanity(S) { // a cheap live check for numbers that have gone bad (NaN, infinite, negative): repairs them and says so, so one bug cannot poison a long-running save
+    let n = 0;
+    const fix = (o, k, to) => { const v = o[k]; if (!Number.isFinite(v) || v < 0) { o[k] = to; n++; } };
+    G.resources.forEach(r => fix(S.res, r.id, r.initial || 0));
+    G.jobs.forEach(j => fix(S.jobs, j.id, 0));
+    (G.gauges || []).forEach(g => { if (!Number.isFinite(S.gauge[g.id])) { S.gauge[g.id] = g.start ?? 0.6; n++; } });
+    fix(S, "pop", 0);
+    if (n) log(S, `Repaired ${n} invalid number${n === 1 ? "" : "s"} in the settlement. Please report this: something in the rules produced them.`);
+    return n;
+}
+
 function checkUnlocks(S, silent) {
     let changed = false;
     [["res", G.resources, "Discovered resource"], ["job", G.jobs, "New role available"], ["bld", G.buildings, "New structure unlocked"], ["tech", G.techs, "Technology available"], ["tier", G.pop.tiers || [], "New need"], ["pol", G.policies || [], "Policy available"]].forEach(([k, list, msg]) => {

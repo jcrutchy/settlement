@@ -181,17 +181,43 @@ footer { display: flex; justify-content: space-between; margin-top: 20px; }
 /* game layout: one column on phones; two columns on wide screens; three on very wide ones */
 .cols { display: flex; flex-direction: column; }
 .col { display: contents; }
-.p-log { order: 1; } .p-stock { order: 2; } .p-land { order: 3; } .p-pop { order: 4; } .p-goals { order: 5; } .p-research { order: 6; } .p-policy { order: 7; } .p-build { order: 8; }
+/* the default stacking on a phone; once the player arranges the panels themselves (.custom) the columns simply stack 1, 2, 3 */
+.cols:not(.custom) .p-log { order: 1; } .cols:not(.custom) .p-stock { order: 2; } .cols:not(.custom) .p-land, .cols:not(.custom) .p-deposits { order: 3; } .cols:not(.custom) .p-pop { order: 4; } .cols:not(.custom) .p-goals { order: 5; } .cols:not(.custom) .p-research { order: 6; } .cols:not(.custom) .p-policy { order: 7; } .cols:not(.custom) .p-build { order: 8; } .cols:not(.custom) .p-neighbours { order: 9; } .cols:not(.custom) .p-colony { order: 10; }
 @media (min-width: 1000px) {
     body:has(.cols) { max-width: none; padding: 16px 24px; }
     .cols { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-areas: "map a" "map c"; column-gap: 18px; align-items: start; }
     .col { display: flex; flex-direction: column; min-width: 0; }
     .col-a { grid-area: a; } .col-b { grid-area: map; align-self: stretch; } .col-c { grid-area: c; }
-    .col-b > .panel { position: sticky; top: 12px; }
+    .col-b > .p-land { position: sticky; top: 12px; }
+    .col:empty { display: none; }
+    .cols:has(.col-b:empty) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "a c"; }
 }
 @media (min-width: 1750px) {
     .cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr) minmax(0, 1fr); grid-template-areas: "a map c"; }
+    .cols:has(.col-a:empty) { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); grid-template-areas: "map c"; }
+    .cols:has(.col-c:empty) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); grid-template-areas: "a map"; }
+    .cols:has(.col-b:empty) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "a c"; }
 }
+.col-x, .limbo { display: none; }
+
+/* panel controls (fold, open in its own window) and folded panels */
+.section-header .hright { display: flex; align-items: center; gap: 6px; }
+.pctl { display: inline-flex; gap: 2px; opacity: 0.5; }
+.panel:hover .pctl, .pctl:focus-within { opacity: 1; }
+.btn-icon { background: transparent; border: 0; padding: 2px 6px; font-size: 0.9rem; line-height: 1; color: var(--muted); }
+.btn-icon:hover { color: var(--text); background: #232832; }
+.panel.folded .pbody { display: none; }
+.panel.folded .section-header { margin-bottom: 0; }
+
+/* second-screen window (?screen=2, ?panels=...): just the chosen panels, filling the window */
+body.satellite { max-width: none; padding: 12px; }
+body.satellite .title-bar > span:not(.sat-status), body.satellite footer { display: none; }
+body.satellite.resbar-mode #resbar { margin: -12px -12px 12px; padding: 6px 12px; } /* the resource bar stays useful on a second screen */
+body.satellite .sat-status { font-size: 0.8rem; margin-left: 12px; flex: 1; }
+body.satellite .cols { display: block; }
+body.satellite .col-a, body.satellite .col-b, body.satellite .col-c { display: none; }
+body.satellite .col-x { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; align-items: start; }
+body.satellite .col-x > .panel { margin-bottom: 0; }
 
 /* new game dialog */
 .ng-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 6px 0; font-size: 0.85rem; }
@@ -212,7 +238,7 @@ body.resbar-mode #resbar { display: block; position: sticky; top: 0; z-index: 30
 .ri small.pos { color: #34d399; } .ri small.neg { color: #f87171; }
 .ri b.full { color: var(--accent); } .ri b.low { color: #f87171; }
 .resbar-detail { font: 0.75rem/1.3 var(--font-mono); color: var(--muted); margin-top: 3px; height: 2.6em; overflow-y: auto; overflow-wrap: anywhere; } /* fixed two lines, so showing details never pushes the page down */
-body.resbar-mode #resources-list, body.resbar-mode .p-stock h2 { display: none; }
+body.resbar-mode #resources-list, body.resbar-mode .p-stock .section-header { display: none; }
 body.resbar-mode .p-stock:not(:has(#manual-actions button)) { display: none; }
 body.resbar-mode .p-stock #manual-actions { margin-top: 0 !important; }
 body.resbar-mode .panel { padding: 10px 12px; margin-bottom: 10px; }
@@ -229,3 +255,4 @@ body.resbar-mode .panel { padding: 10px 12px; margin-bottom: 10px; }
 .help-body ul { margin: 4px 0 4px 18px; padding: 0; }
 .help-links { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px 14px; }
 footer .foot-links { align-self: center; font-size: 0.8rem; }
+#display-body { max-width: 560px; }

@@ -7,6 +7,7 @@ function bindEvents() {
     $("toggle-display-btn").onclick = () => $("display-panel").classList.toggle("hidden");
     $("toggle-auto-btn").onclick = () => { $("auto-panel").classList.toggle("hidden"); renderAutoUI(); };
     $("gist-token").oninput = $("gist-id").oninput = saveCreds;
+    $("clear-creds-btn").onclick = () => armed($("clear-creds-btn"), "Tap again: forget token", clearCreds, "creds");
     $("push-gist-btn").onclick = () => push(false);
     $("pull-gist-btn").onclick = pull;
     $("claim-tile-btn").onclick = claimTile;
@@ -46,16 +47,25 @@ async function ensureMap(id) { // reads a real-world map's raster once and hands
     registerMap(meta, new Uint8Array(await new Response(rr.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()));
 }
 
+const pageParams = () => typeof location !== "undefined" && typeof URLSearchParams !== "undefined" ? new URLSearchParams(location.search) : new Map();
+
 async function init() {
+    const q = pageParams(); if (q.has("screen") || q.has("panels")) return startSatellite(); // a second-screen window: shows a copy of the game, never runs it
     loadData(await (await fetchFresh("gamedata.json")).text()); await loadMapList();
     document.title = G.meta.title; $("game-h1").textContent = G.meta.title;
     S = loadLocal();
     if (S && S.map) await ensureMap(S.map); // a failure here stops the start-up with a message and leaves the save untouched
     if (S) { loadState(S); recenter(); } else newRun(randSeed());
-    await loadSettings(); applyLayout(); window.addEventListener("resize", applyLayout); await useRenderer(); renderDisplayUI();
-    loadCredsUI(); syncUI(); bindEvents();
+    await loadSettings(); mountPanels(); applyLayout(); window.addEventListener("resize", applyLayout); await useRenderer(); renderDisplayUI();
+    loadCredsUI(); syncUI(); bindEvents(); bindDelegates(); startLinkMain();
     advance(S); checkUnlocks(S); renderAll();
-    setInterval(() => { const a = advance(S), b = runAuto(S); a || b ? renderAll() : renderDynamic(); sampleHist(); }, 1000);
+    let ticks = 0;
+    setInterval(() => {
+        const a = advance(S), b = runAuto(S);
+        if (++ticks % 60 === 0) sanity(S);
+        a || b ? renderAll() : renderDynamic();
+        sampleHist(); LINK.publish(); // second-screen windows, if any, get the new state
+    }, 1000);
     setInterval(saveLocal, G.meta.autoSaveMs);
 }
 Settlement.start = init;

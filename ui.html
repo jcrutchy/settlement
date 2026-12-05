@@ -2,7 +2,7 @@
 <div id="resbar" class="resbar"><div id="resbar-items" class="resbar-items"></div><div id="resbar-detail" class="resbar-detail"></div></div>
 <header>
     <div class="title-bar">
-        <h1 id="game-h1">SETTLEMENT</h1>
+        <h1 id="game-h1">SETTLEMENT</h1><span id="sat-status" class="muted sat-status"></span>
         <span style="white-space: nowrap;"><a href="stats.html" class="muted">stats</a> · <a href="tree.html" class="muted">tech tree</a></span>
         <span><button id="toggle-auto-btn" class="btn-subtle">Automation</button> <button id="toggle-display-btn" class="btn-subtle">Display</button> <button id="toggle-help-btn" class="btn-subtle">Help</button> <button id="toggle-sync-btn" class="btn-subtle">⚙ Cloud Sync</button></span>
     </div>
@@ -63,7 +63,7 @@
     </div>
     <div id="sync-panel" class="panel hidden">
         <h3>GitHub Secret Gist Sync</h3>
-        <p class="hint">Stored locally in your browser only. Never committed to Git.</p>
+        <p class="hint">Stored locally in your browser only, unencrypted: anyone using this browser profile could read it. Use a fine-grained token limited to Gists, and forget it on shared computers.</p>
         <div class="form-row">
             <input type="password" id="gist-token" placeholder="Fine-Grained PAT (Gist Read/Write)">
             <input type="text" id="gist-id" placeholder="Secret Gist ID">
@@ -71,6 +71,7 @@
         <div class="button-row">
             <button id="push-gist-btn" class="btn-primary">⬆ Push Save to Gist</button>
             <button id="pull-gist-btn">⬇ Pull Save from Gist</button>
+            <button id="clear-creds-btn" class="btn-danger">Forget token on this device</button>
         </div>
         <div id="sync-status" class="status-text"></div>
     </div>
@@ -79,82 +80,13 @@
 <div id="alert" class="alert" style="display:none;"></div>
 
 <main class="cols">
-    <div class="col col-a">
-        <section class="panel p-stock">
-                <h2>Stockpiles</h2>
-                <div id="resources-list" class="grid-list"></div>
-                <div id="manual-actions" class="button-row" style="margin-top: 12px;"></div>
-            </section>
-
-        <section class="panel p-pop" id="pop-section">
-                <div class="section-header">
-                    <h2>Population</h2>
-                    <span id="pop-counter" class="badge">0 / 0</span>
-                </div>
-                <p class="hint">Idle villagers: <strong id="idle-pop">0</strong> <span id="needs-hint"></span></p>
-                <div id="conds-list" class="stack-list"></div>
-                <div id="gauges-list" class="stack-list"></div>
-                <div id="tiers-list" class="stack-list"></div>
-                <div id="jobs-list" class="stack-list"></div>
-            </section>
-    </div>
-    <div class="col col-b">
-        <section class="panel p-land">
-                <div class="section-header">
-                    <h2>Land</h2>
-                    <span id="land-counter" class="badge">0 / 0 plots</span>
-                </div>
-                <p class="hint" id="seed-hint"></p>
-                <div class="mapwrap">
-                    <canvas id="map"></canvas>
-                    <div class="mapbtns"><button id="zoom-in">+</button><button id="zoom-out">&minus;</button><button id="recenter" title="Back to town">&#8982;</button></div>
-                </div>
-                <div class="button-row" style="margin: 10px 0; align-items: center;">
-                    <button id="claim-tile-btn" style="display:none;">Claim tile</button>
-                    <button id="sea-btn" style="display:none;">Settle by sea</button>
-                    <button id="move-btn" style="display:none;">Move</button>
-                    <button id="demolish-btn" class="btn-danger" style="display:none;">Demolish</button>
-                    <span id="tile-info" class="hint" style="margin: 0;"></span>
-                </div>
-                <div id="deposits-list" class="stack-list"></div>
-            </section>
-    </div>
-    <div class="col col-c">
-        <section id="log-panel" class="panel log-box p-log"></section>
-
-        <section class="panel p-goals">
-                <h2>Next unlocks</h2>
-                <div id="goals" class="stack-list"></div>
-            </section>
-
-        <section class="panel p-research">
-                <div class="section-header"><h2>Research</h2><span id="tech-count" class="badge">0 known</span></div>
-                <div id="tech-list" class="stack-list"></div>
-            </section>
-
-        <section class="panel p-neighbours" id="neighbours-panel">
-                <div class="section-header"><h2>Neighbours</h2><span id="nb-count" class="badge">0</span></div>
-                <div id="nb-body" class="stack-list"></div>
-                <div class="button-row" style="margin-top: 8px;"><button id="nb-add">+ Add AI neighbour</button></div>
-            </section>
-
-        <section class="panel p-colony hidden" id="colony-panel">
-                <div class="section-header"><h2>Colonies</h2><span id="col-count" class="badge">0</span></div>
-                <div id="col-body" class="stack-list"></div>
-            </section>
-
-        <section class="panel p-policy hidden" id="policy-panel">
-                <h2>Policies</h2>
-                <p class="hint">One per group. Adopting costs knowledge; running costs knowledge per settler, so a policy gets dearer as you grow. Unpaid, it fades.</p>
-                <div id="policy-list"></div>
-            </section>
-
-        <section class="panel p-build">
-                <h2>Structures</h2>
-                <div id="buildings-list" class="stack-list"></div>
-            </section>
-    </div>
+    <!-- the panels (ui-panels.js, ui-map.js, ui-world.js, any mod) are placed here by mountPanels() according to the layout -->
+    <div id="col-a" class="col col-a"></div>
+    <div id="col-b" class="col col-b"></div>
+    <div id="col-c" class="col col-c"></div>
+    <div id="col-x" class="col col-x"></div>
 </main>
+<div id="limbo" class="limbo"></div><!-- panels that are not on screen wait here, so their ids still resolve -->
 
 <footer>
     <button id="local-save-btn" class="btn-subtle">Save Local</button>

@@ -6,6 +6,9 @@
 - `golden.json`: the hashes. They were first recorded from the single-file version of the game before it was split into modules (so a pass then meant the split changed nothing), and are re-recorded with `node tests/record.js` whenever the data or rules change on purpose; the last re-record was for the content expansion.
 - `harness.js`, `adapter.js`: load module files into a Node `vm` with a fake clock; with no page stubs for the engine layers.
 - `page.js`, `loader.js`, `mod.js`: the page layer, the real `index.html` loader, and the example mod.
+- `ui.js`: the panel registry and layout, the `act()` whitelist, second-screen copies (the copy renders the same numbers, actions are forwarded, nothing is saved), the live sanity check, and a check that no two files declare the same global name.
+- `files.js`: reads the script list from `modules.json`, so tests follow when a file is added or split.
+- `browser.html`: the same ideas in a real browser (open it from a local web server; it saves your game and settings first and restores them after): real columns, clicks, layout persistence, and a second-screen window controlling the main one. The title says ALL PASSED or N FAILED.
 
 If you change rules or balance on purpose, the hashes will differ; run `node tests/record.js` to take new ones. Delete this folder any time; nothing else uses it.
 

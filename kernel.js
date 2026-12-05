@@ -15,6 +15,7 @@
 //   "demolished"(S, tile)           a building was removed
 //   "newgame"   (S, options, val)   a fresh run was set up (val(option) gives the chosen value)
 //   "load"      (S)                 a saved settlement was loaded and brought up to date
+// Settlement.panel({...}) (added by ui-core.js) registers a panel for the page; see the header of ui-core.js.
 // Mods add scripts after the core ones in modules.json ("mods"); a mod typically calls Settlement.mod({...}) and Settlement.on(...).
 const Settlement = (() => {
     const hooks = {};

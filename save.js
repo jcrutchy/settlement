@@ -5,7 +5,13 @@ const KEY = "settlement_save_v2", CREDS = "settlement_gist_creds", FILE = "settl
 
 const creds = () => JSON.parse(localStorage.getItem(CREDS) || "{}");
 
-function saveLocal() { localStorage.setItem(KEY, JSON.stringify(S)); }
+let saveFailed = false;
+
+function saveLocal() { // a second-screen window only shows a copy of the game: it must never overwrite the real save
+    if (LINK.sat) return;
+    try { localStorage.setItem(KEY, JSON.stringify(S)); saveFailed = false; }
+    catch (e) { if (!saveFailed) { saveFailed = true; log(S, "Could not save in this browser (" + e.message + "). Push to the cloud or free some browser storage."); } }
+}
 
 function loadLocal() {
     try { const p = JSON.parse(localStorage.getItem(KEY)); if (p && p.version === 4) return p; } catch (e) { console.error(e); }
@@ -26,6 +32,10 @@ function saveCreds() {
     syncUI();
 }
 
+function clearCreds() { // so the token need not stay on a shared or borrowed computer
+    localStorage.removeItem(CREDS); loadCredsUI(); syncUI(); setStatus("Token and gist ID forgotten on this device.");
+}
+
 const gistHeaders = c => ({ Authorization: `Bearer ${c.token}`, Accept: "application/vnd.github+json" });
 
 async function gistGet(c) {
@@ -38,6 +48,7 @@ async function gistGet(c) {
 // Conflict rule: rev counts player actions. cloudRev = the rev we last pulled/pushed.
 // If the cloud's rev is higher than that, another device made progress we haven't seen.
 async function push(auto) {
+    if (LINK.sat) return;
     const c = creds(); if (!c.token || !c.gistId) return;
     if (auto && S.rev <= S.cloudRev) return; // nothing new to send
     try {

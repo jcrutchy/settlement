@@ -2,6 +2,10 @@
 
 Ideas that are good but not scheduled. Add them here instead of building them mid-session.
 
+- **Panels and second screens, next steps:** the map on a second screen (needs the map raster and a pan/zoom of its own in that window); a panel auto-hiding in the main window while it is popped out; layout presets in `settings.json` ("map only", "dashboard"); drag-and-drop ordering on desktop; Automation as a pinned strip; a shared worker that runs the game so a hidden main window is not throttled.
+- **Balance report:** `tests/soak.js` already logs tech arrival and starvation; add a one-page summary across seeds and presets (time to each tier, resources empty for long stretches) and keep a baseline to compare after content changes.
+- **Considered and declined:** ES modules (the global classic-script scope is what lets mods and the loader stay trivial; `tests/ui.js` guards against name clashes instead), and a `package.json` with ESLint or TypeScript (against the no-dependency rule; `node --check` and the tests cover syntax).
+
 - **Better water:** rivers that flow downhill and reach the sea, bridges, boats and ports.
 - **Generated content:** have an LLM propose new resources, jobs and buildings (optionally seeded from reference text such as Wikipedia articles) as `gamedata.json` patches. Every proposal would go through `validate.js` and the builder for review before it is accepted.
 - **Smarter hauling:** nearest-depot-per-tile routing, then roads, then carriers as real workers.

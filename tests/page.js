@@ -1,6 +1,6 @@
 // Page layer: everything wired together in a stub page, started through Settlement.start() like the loader does.
 const { loadNew } = require("./harness"); const fs = require("fs"), vm = require("vm");
-const ROOT = process.argv[2] || require("path").join(__dirname, ".."), FILES = ["kernel.js", "rules.js", "map.js", "sim.js", "actions.js", "automation.js", "world.js", "pools.js", "colony.js", "ui.js", "save.js", "main.js"];
+const ROOT = process.argv[2] || require("path").join(__dirname, ".."), FILES = require("./files").allFiles(ROOT);
 let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
 (async () => {
     const { ctx, clock, run } = await loadNew(ROOT, FILES, { ui: true });
@@ -48,7 +48,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); 
     // inline handler strings only use things that exist
     const html = run(`document.getElementById("resources-list").innerHTML + ""`); ok(typeof UIACT === "object" || html !== undefined, "UIACT present for inline handlers");
     ok(run(`setHTML("jobs-list", HTML_CACHE.get("jobs-list")) === false && setHTML("buildings-list", HTML_CACHE.get("buildings-list")) === false`), "unchanged lists are not rebuilt (buttons keep their identity)");
-    run(`renderAll()`); { const css = fs.readFileSync(ROOT + "/style.css", "utf8"), js = fs.readFileSync(ROOT + "/ui.js", "utf8");
+    run(`renderAll()`); { const css = fs.readFileSync(ROOT + "/style.css", "utf8"), js = FILES.filter(f => /^ui-/.test(f)).map(f => fs.readFileSync(ROOT + "/" + f, "utf8")).join("\n");
       ok(!/(^|\n)\.resbar\s*\{[^}]*display:\s*none/.test(css) && /classList\.toggle\("resbar-mode"/.test(js), "top bar mode class cannot hide the page (body.resbar-mode vs #resbar)"); }
     console.log(fails ? fails + " FAILED" : "all passed"); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error("ERROR", e.stack || e); process.exit(2); });

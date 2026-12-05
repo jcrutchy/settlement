@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<!-- In-browser checks for what the Node stubs cannot see: real panels in real columns, clicks, the layout, and second-screen windows talking to the main one.
+     Serve the repo (for example `python3 -m http.server` in this folder's parent) and open tests/browser.html. The page title says ALL PASSED or N FAILED.
+     It uses your browser's storage for this site, so it saves your game and settings first, runs on a clean slate, and puts them back at the end. -->
+<html><head><meta charset="utf-8"><title>running…</title>
+<style>body{font:14px ui-monospace,monospace;background:#0f1115;color:#e2e8f0;padding:16px}.f{color:#f87171}.p{color:#34d399}iframe{width:1100px;height:700px;border:1px solid #333;margin:6px 6px 0 0}</style></head>
+<body><pre id="out"></pre><div id="frames"></div>
+<script>
+const out = document.getElementById("out"); let fails = 0;
+const ok = (c, m) => { out.innerHTML += `<span class="${c ? "p" : "f"}">${c ? "PASS" : "FAIL"}</span> ${m}\n`; if (!c) fails++; };
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { try { if (fn()) return true; } catch (e) { /* not yet */ } await wait(100); } return false; };
+const frame = url => new Promise(res => { const f = document.createElement("iframe"); f.src = url; document.getElementById("frames").append(f); f.onload = () => res(f); });
+const ev = (f, code) => f.contentWindow.eval(code);
+const cols = f => ev(f, `["a","b","c"].map(c => c + ": " + [...document.querySelectorAll("#col-" + c + " > section")].map(s => s.dataset.panel).join(",")).join(" | ")`);
+(async () => {
+    const keys = Object.keys(localStorage).filter(k => k.startsWith("settlement_")), backup = Object.fromEntries(keys.map(k => [k, localStorage.getItem(k)]));
+    keys.forEach(k => localStorage.removeItem(k));
+    try {
+        const main = await frame("../index.html");
+        ok(await until(() => ev(main, "typeof S === 'object' && !!S && !!document.querySelector('#resources-list .stat-card')")), "the game starts");
+        ok(cols(main) === "a: stock,pop | b: land,deposits | c: log,goals,research,neighbours,colony,policy,build", "the default layout: " + cols(main));
+        const w0 = ev(main, "S.res.wood"); ev(main, `document.querySelector("button[data-act=gather]:last-of-type").click()`);
+        ok(ev(main, "S.res.wood") > w0 || ev(main, "S.res.food") > 0, "a generated button runs its action when clicked");
+        ev(main, `document.querySelector("[data-panel=stock] [data-pc=fold]").click()`);
+        ok(ev(main, `document.querySelector("[data-panel=stock]").classList.contains("folded")`), "the fold button folds a panel");
+        ev(main, `panelMove("research", "x"); panelMove("goals", "h"); panelShift("log", 1)`);
+        const arranged = cols(main); ok(!/research|goals/.test(arranged), "moving panels takes them off the main columns: " + arranged);
+        main.contentWindow.location.reload(); await until(() => false, 600); await until(() => ev(main, "!!S && !!document.querySelector('#resources-list .stat-card')"));
+        ok(cols(main) === arranged, "the arrangement survives a reload");
+        // a second screen
+        const sat = await frame("../index.html?screen=2");
+        ok(await until(() => ev(sat, "document.querySelector('#col-x [data-panel=research]') && document.querySelector('#tech-count').textContent.length > 0")), "a second screen shows the panel placed on it, with live numbers");
+        const f0 = ev(main, "S.res.food"), sat2 = await frame("../index.html?panels=stock");
+        ok(await until(() => ev(sat2, "!!document.querySelector('[data-panel=stock] button[data-act=gather]')")), "?panels=stock shows just that panel");
+        ev(sat2, `document.querySelector("[data-panel=stock] button[data-act=gather]").click()`); await wait(900);
+        ok(ev(main, "S.res.food") > f0 && ev(sat2, "S.res.food") > f0, "a button pressed on the second screen changes the real game, and the copy follows");
+        ok(ev(sat2, "LINK.sat") === true, "the second screen is marked as a copy (it never advances or saves the game)");
+        ev(main, `panelMove("research", "h"); panelMove("goals", "x")`);
+        ok(await until(() => ev(sat, "!!document.querySelector('#col-x [data-panel=goals]') && !document.querySelector('#col-x [data-panel=research]')")), "a layout change in the main window reaches the second screen");
+    } catch (e) { ok(false, "ERROR " + e); }
+    Object.keys(localStorage).filter(k => k.startsWith("settlement_")).forEach(k => localStorage.removeItem(k));
+    Object.entries(backup).forEach(([k, v]) => localStorage.setItem(k, v));
+    document.title = fails ? fails + " FAILED" : "ALL PASSED"; out.innerHTML += fails ? `\n${fails} FAILED` : "\nall passed";
+})();
+</script></body></html>

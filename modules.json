@@ -1,4 +1,4 @@
 {
-    "core": ["kernel.js", "rules.js", "map.js", "sim.js", "actions.js", "automation.js", "world.js", "pools.js", "colony.js", "ui.js", "save.js", "main.js"],
+    "core": ["kernel.js", "rules.js", "map.js", "sim.js", "actions.js", "automation.js", "world.js", "pools.js", "colony.js", "history.js", "ui-core.js", "ui-map.js", "ui-panels.js", "ui-world.js", "ui-setup.js", "link.js", "save.js", "main.js"],
     "mods": []
 }

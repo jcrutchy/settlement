@@ -41,7 +41,9 @@ The token and gist ID are stored only in that browser's local storage. Each save
 | `kernel.js`, `rules.js`, `map.js`, `sim.js`, `actions.js` | The engine: rules and costs, the map and tile ownership, state and simulation, player actions. No page code at all |
 | `automation.js`, `world.js` | The automation planners, and AI neighbours with trade |
 | `pools.js`, `colony.js` | Pools (kinds of unit capped by building capacity: settlers, boats), and colony boats with ports, berths and sea expeditions |
-| `ui.js`, `save.js`, `main.js` | Everything that touches the page, saving and gist sync, startup |
+| `ui-core.js`, `ui-map.js`, `ui-panels.js`, `ui-world.js`, `ui-setup.js` | The page: helpers, settings and the panel registry with its layout and `act()` (core); the map, renderers and flow lines (map); the game panels and top bar (panels); neighbours and colonies (world); new game, automation and display screens (setup) |
+| `history.js`, `link.js` | Stats history sampling; second-screen windows (see *Panels and second screens*) |
+| `save.js`, `main.js` | Saving and gist sync; startup |
 | `mods/` | Optional extra scripts (one example) |
 | `maps/`, `tools/mkearth.py` | The real-Earth maps (raster and meta files, sinusoidal and Mercator) and the tool that builds them |
 | `tests/` | Optional layered tests (Node, no dependencies): `node tests/run.js` |
@@ -83,6 +85,14 @@ Jobs flagged `"surplusOnly": true` (the Market's traders) only use stock above w
 
 Saves carry the neighbours' states, so they sync through the gist with everything else. Old saves load with no neighbours.
 
+## Panels and second screens
+
+Everything in the three columns is a **panel**, and where each one sits is up to you: **Display > Panels** lists them with a column choice and up/down buttons (plus **Reset layout**). A panel can go to *Column 1, 2 or 3*, be *Hidden*, or be placed on the **Second screen**; the fold button (▾) in a panel's heading collapses it, and ⧉ opens it in a window of its own. The arrangement is saved per browser. On a phone the columns stack 1, 2, 3 once you have arranged them yourself (until then the original order applies). The **Automation** panel starts hidden; place it anywhere to keep the priorities in view.
+
+A **second-screen window** (Display > **Open second screen**, or `index.html?screen=2`, or `?panels=research,log` for an ad hoc set) shows chosen panels live and works the same way: buttons there act on the real game. It never advances, saves or syncs anything itself: the main window owns the game and sends a copy of the state (it is small) once a second and straight after each action, over a `BroadcastChannel`, so both windows must be in the same browser. Keep the main window visible (on the other monitor is fine): browsers slow a hidden or minimised page right down, and the second screen would then update slowly (the game itself catches up correctly). The map cannot be shown on a second screen yet. If the game is opened twice in one browser, the later window warns you, because both would save to the same place.
+
+**A mod can add a panel**: `Settlement.panel({ id, title, col, html, build(), update(r) })` (see the header of `ui-core.js`); it gets the same layout, fold and second-screen support. A panel that throws is skipped and logged, the others carry on.
+
 ## Display and graphics
 
 The **Display** button in the game header picks the graphics (renderer) and map height, and the choice is saved per browser. `settings.json` holds the defaults and the list of available renderers.
@@ -119,10 +129,12 @@ php -S localhost:8000
 
 The scripts are plain classic scripts loaded in the order of `modules.json`; they share one global scope, so there is no import machinery and no build step.
 
-- **The engine takes the settlement as its first argument.** `step(S, dt)`, `build(S, id)`, `capOf(S, k)`, `runAuto(S)`: every function that reads or changes a settlement is passed one, named `S`, so any number of settlements can exist at once (yours, AI neighbours, a test fixture). The page layer (`ui.js`, `save.js`, `main.js`) keeps the player's settlement in a global `S` and passes it in.
+- **The engine takes the settlement as its first argument.** `step(S, dt)`, `build(S, id)`, `capOf(S, k)`, `runAuto(S)`: every function that reads or changes a settlement is passed one, named `S`, so any number of settlements can exist at once (yours, AI neighbours, a test fixture). The page layer (the `ui-*.js` files, `save.js`, `main.js`) keeps the player's settlement in a global `S` and passes it in.
 - **The engine never touches the page.** `kernel.js`, `rules.js`, `map.js`, `sim.js`, `actions.js` (and `automation.js`, `world.js`) use no DOM, storage, timers or UI state, so they run in any JavaScript host. Anything that has to reach the screen goes through events: `Settlement.emit("changed", S)` after a structural change, `"dirty"` after a numbers-only change, `"log"`, `"built"`, and so on. The full list is at the top of `kernel.js`. The UI subscribes; a neighbour's settlement emits the same events and the UI simply ignores everyone but the player.
 - **Per-settlement scratch** that is never saved (the hauling cache, whether this step should log, the starvation floor during catch-up) lives in `RUN(S)`, a `WeakMap` entry, not in the state or in globals.
 - **Time is passed in.** `advance(S, now)` takes the clock as an argument (default `Date.now()`), which is what makes a run reproducible.
+
+**Changing the game from a panel**: every button in a panel names an action (`data-act`), and `act(name, ...args)` in `ui-core.js` runs it (in a second-screen window it is sent to the main window instead). Only the names in `ACTIONS` are accepted. That one door is what makes second screens possible, so new panel buttons should go through it too.
 
 **A mod** is one script listed under `"mods"` in `modules.json` (see `mods/milestones.js`). It loads after the core modules, can call any engine function, and subscribes with `Settlement.on(event, fn)` (for example `"tick"` to add a mechanic, `"newgame"` to set up extra state, `"built"` to react to a building). It can also keep its own fields on the state, which are saved and synced with the rest. A mod that fails to load is skipped; a listener that throws is logged and skipped. New content (resources, buildings, techs, events) doesn't need a mod at all: it is just `gamedata.json`.
 
