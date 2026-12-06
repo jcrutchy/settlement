@@ -156,6 +156,14 @@ function wants(S) { // the biggest single purchase of each resource that is curr
     const req = c => { if (!c) return; (c.all || c.any || []).forEach(req); if (c.resource !== undefined) m[c.resource] = Math.max(m[c.resource] || 0, c.gte); };
     G.buildings.forEach(b => { if (!S.unlocked["bld:" + b.id]) req(b.requires); }); // e.g. stone for a storehouse that is still locked
     G.techs.forEach(q => { if (!S.unlocked["tech:" + q.id] && !S.tech[q.id]) req(q.requires); }); // e.g. hides for a technology that is still locked: without this, nothing ever builds the trapper's hut
+    (G.pop.tiers || []).forEach(t => { // a need that is open is something settlers will eat: ask for a few minutes of it, so idle hands go and make what the settlement lives on
+        if (!S.unlocked["tier:" + t.id]) { req(t.requires); return; } // a need still locked: ask for what unlocks it, so nothing waits for a bakery or a chandler no plan will ever build
+        for (const k in t.needs || {}) m[k] = Math.max(m[k] || 0, Math.min(S.pop * t.needs[k] * 300, capOf(S, k) * 0.5, 600));
+    });
+    for (let pass = 0; pass < 3; pass++) G.jobs.forEach(j => { // and whatever the jobs that make a wanted good feed on
+        if (!j.inputs || !S.unlocked["job:" + j.id] || !Object.keys(j.outputs).some(k => m[k] > 0)) return;
+        for (const k in j.inputs) m[k] = Math.max(m[k] || 0, Math.min(j.inputs[k] * 300, capOf(S, k) * 0.5));
+    });
     return m;
 }
 
@@ -287,6 +295,15 @@ function producePlan(S, R) { // build what a wanted resource, or a locked techno
     // technologies still locked behind a building count (e.g. a second farm)
     const terms = c => !c ? [] : c.all || c.any ? (c.all || c.any).flatMap(terms) : c.building !== undefined && S.bld[c.building] < c.gte ? [c.building] : [];
     for (const q of G.techs) { if (S.unlocked["tech:" + q.id]) continue; for (const bid of terms(q.requires)) if (S.unlocked["bld:" + bid] && canPlace(S, bOf(bid))) { const v = viable(bOf(bid), 0); if (v) return { b: v }; } }
+    if (getIdle(S) > Math.max(5, S.pop * 0.05) && !((S.auto || {}).claim && claimOk(S) && (expandOf(S).spare ?? 2) >= 4)) for (const k of keys) { // (an Expansive or Land-hungry settlement spends on land first) hands with nothing to do and a wanted good still short: the job that makes it is out of slots, so build another of its building
+        if (!R[k] || S.res[k] >= w[k] * 1.5 || netOf(R, k) > 0.05) continue;
+        for (const j of G.jobs) {
+            if (!j.outputs[k] || !j.slots || !S.unlocked["job:" + j.id] || S.jobs[j.id] < slotCap(S, j)) continue;
+            if (Object.keys(j.inputs || {}).some(ki => S.res[ki] < 5)) continue; // starved of an input: more slots would not help
+            const b = bOf(j.slots.building); if (!S.unlocked["bld:" + b.id] || !canPlace(S, b)) continue;
+            const v = viable(b, 0); if (v) return { b: v };
+        }
+    }
     return null;
 }
 

@@ -114,6 +114,7 @@ function surplusFloor(S) { // what a surplus-only job (a trader) leaves alone: w
     const f = tierFloor(S), land = claimCost(S);
     for (const k in land) f[k] = Math.max(f[k] || 0, Math.min(land[k] * 1.25, capOf(S, k) * 0.9));
     for (const k in G.pop.needs) f[k] = Math.max(f[k] || 0, S.pop * G.pop.needs[k] * 300);
+    G.jobs.forEach(j => { if (j.surplusOnly || !j.inputs || !S.unlocked["job:" + j.id]) return; for (const k in j.inputs) f[k] = Math.max(f[k] || 0, Math.min(j.inputs[k] * 600, capOf(S, k) * 0.3)); }); // what the production chains that are open still feed on: a trader must not drain the charcoal a smith or glassblower is waiting for
     return f;
 }
 const jobStock = (S, j, k, flo) => j.surplusOnly ? Math.max(0, S.res[k] - (flo[k] || 0)) : S.res[k]; // how much of input k job j may use (flo: surplusFloor)

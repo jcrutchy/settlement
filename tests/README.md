@@ -25,3 +25,7 @@ If you change rules or balance on purpose, the hashes will differ; run `node tes
 - `content.js`: plays every job, building effect, tier and policy in `gamedata.json`.
 - `validate-data.js`: runs the data validator (shape and reachability) from the command line.
 - `soak.js`: long headless runs with automation on (`node tests/soak.js --hours 12 --seeds 1,2,3`; options `--preset`, `--neighbours`, `--stall`, `--csv`). Not part of `run.js` because it takes minutes. Reports when techs arrive, the longest stretch with no progress, resources often empty or at capacity, and invariant violations (NaN, negative, over capacity); exits 1 on a violation or a long stall.
+
+## Balance report
+
+`node tests/balance.js run relaxed <seed> [hours]` soaks one seed with every automation switched on (about 2 minutes for 8 hours) and saves a summary in `tests/balance/`. `node tests/balance.js report` turns the saved runs into a one-page table with deltas against `tests/balance/baseline.json` and flags problems: an exhausted tech tree, mostly idle settlers, no policies, invariant violations. `report --save` makes the current runs the new baseline. Run seeds 1 to 3 before and after any content or rules change, and re-save the baseline once a change is accepted. `soak.js --auto all` and `--json file` are the options behind it.
