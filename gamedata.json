@@ -17,14 +17,14 @@
     {"id": "copperseam", "name": "Copper seam", "resource": "copper", "terrain": ["orebed"], "perTile": 90, "variance": 0.3, "regrow": 0},
     {"id": "tinseam", "name": "Tin seam", "resource": "tin", "terrain": ["orebed"], "perTile": 70, "variance": 0.4, "regrow": 0},
     {"id": "limestone_bed", "name": "Limestone bed", "resource": "limestone", "terrain": ["hills"], "perTile": 140, "variance": 0.5, "regrow": 0},
-    {"id": "rocksalt", "name": "Rock salt", "resource": "salt", "terrain": ["hills"], "perTile": 90, "variance": 0.5, "regrow": 0},
+    {"id": "rocksalt", "name": "Rock salt", "resource": "salt", "terrain": ["hills"], "perTile": 400, "variance": 0.5, "regrow": 0},
     {"id": "furbearers", "name": "Fur-bearing game", "resource": "hides", "terrain": ["forest"], "perTile": 30, "variance": 0.4, "regrow": 0.015},
     {"id": "bees", "name": "Wild bees", "resource": "honey", "terrain": ["forest"], "perTile": 30, "variance": 0.4, "regrow": 0.02},
     {"id": "wax_combs", "name": "Wax combs", "resource": "wax", "terrain": ["forest"], "perTile": 20, "variance": 0.4, "regrow": 0.02},
-    {"id": "sandpit", "name": "Sandbanks", "resource": "sand", "terrain": ["claybank", "desert", "river"], "perTile": 90, "variance": 0.3, "regrow": 0},
+    {"id": "sandpit", "name": "Sandbanks", "resource": "sand", "terrain": ["claybank", "desert", "river"], "perTile": 600, "variance": 0.3, "regrow": 0},
     {"id": "leadseam", "name": "Lead seam", "resource": "lead", "terrain": ["orebed"], "perTile": 80, "variance": 0.3, "regrow": 0},
-    {"id": "silverseam", "name": "Silver seam", "resource": "silver", "terrain": ["orebed"], "perTile": 45, "variance": 0.4, "regrow": 0},
-    {"id": "goldseam", "name": "Gold seam", "resource": "gold", "terrain": ["orebed"], "perTile": 20, "variance": 0.5, "regrow": 0},
+    {"id": "silverseam", "name": "Silver seam", "resource": "silver", "terrain": ["orebed"], "perTile": 200, "variance": 0.4, "regrow": 0},
+    {"id": "goldseam", "name": "Gold seam", "resource": "gold", "terrain": ["orebed"], "perTile": 150, "variance": 0.5, "regrow": 0},
     {"id": "marble_vein", "name": "Marble vein", "resource": "marble", "terrain": ["hills"], "perTile": 100, "variance": 0.5, "regrow": 0}
   ],
   "resources": [
