@@ -134,37 +134,38 @@ function helpModel(key, S) { // everything a page shows, as plain data
 
 const helpHist = [];
 
-function helpLink(k, text) { return `<button type="button" class="help-link" data-help="${esc(k)}">${esc(text === undefined ? helpIcon(k) + helpName(k) : text)}</button>`; }
+function helpLink(k, text) { return `<button type="button" class="pedia-link" data-help="${esc(k)}">${esc(text === undefined ? helpIcon(k) + helpName(k) : text)}</button>`; }
 
 function helpNeedsHTML(list) {
-    return "<ul class=\"help-tree\">" + list.map(t => t.kids
-        ? `<li class="help-op">${t.op === "all" ? "all of" : "one of"}${helpNeedsHTML(t.kids)}</li>`
-        : `<li><span class="help-met ${t.met === undefined ? "" : t.met ? "yes" : "no"}">${t.met === undefined ? "•" : t.met ? "✓" : "✗"}</span> ${helpLink(t.key, t.text)}${t.needs && t.needs.length ? helpNeedsHTML(t.needs) : ""}</li>`).join("") + "</ul>";
+    return "<ul class=\"pedia-tree\">" + list.map(t => t.kids
+        ? `<li class="pedia-op">${t.op === "all" ? "all of" : "one of"}${helpNeedsHTML(t.kids)}</li>`
+        : `<li><span class="pedia-met ${t.met === undefined ? "" : t.met ? "yes" : "no"}">${t.met === undefined ? "•" : t.met ? "✓" : "✗"}</span> ${helpLink(t.key, t.text)}${t.needs && t.needs.length ? helpNeedsHTML(t.needs) : ""}</li>`).join("") + "</ul>";
 }
 
 function helpHTML(m) {
-    const facts = m.facts.map(f => `<div class="help-fact"><span>${esc(f.label)}</span><div>${f.parts.map(p => p.key ? helpLink(p.key) : esc(p.text)).join("")}</div></div>`).join("");
+    const facts = m.facts.map(f => `<div class="pedia-fact"><span>${esc(f.label)}</span><div>${f.parts.map(p => p.key ? helpLink(p.key) : esc(p.text)).join("")}</div></div>`).join("");
     const needs = m.needs.length ? `<h4>Needs</h4>${helpNeedsHTML(m.needs)}` : m.kind === "res" || m.kind === "dep" ? "" : `<h4>Needs</h4><p class="hint">Nothing. Available from the start.</p>`;
-    const leads = m.leads.map(g => `<h4>${esc(g.label)}</h4><div class="help-links">${g.keys.map(k => helpLink(k)).join("")}</div>`).join("");
-    const see = m.see.length ? `<h4>See also</h4><div class="help-links">${m.see.map(k => helpLink(k)).join("")}</div>` : "";
-    return `<div class="help-head"><button type="button" class="help-nav" data-help-nav="back" ${helpHist.length > 1 ? "" : "disabled"} aria-label="Back">‹</button>`
-        + `<div class="help-title"><small>${esc(m.label)}</small><strong>${esc((m.icon ? m.icon + " " : "") + m.name)}</strong></div>`
-        + `<button type="button" class="help-nav" data-help-nav="close" aria-label="Close">✕</button></div>`
-        + `<div class="help-body">${m.status ? `<p class="help-status">${esc(m.status)}</p>` : ""}${m.text ? `<p>${esc(m.text)}</p>` : ""}${facts}${needs}${leads}${see}</div>`;
+    const leads = m.leads.map(g => `<h4>${esc(g.label)}</h4><div class="pedia-links">${g.keys.map(k => helpLink(k)).join("")}</div>`).join("");
+    const see = m.see.length ? `<h4>See also</h4><div class="pedia-links">${m.see.map(k => helpLink(k)).join("")}</div>` : "";
+    return `<div class="pedia-head"><button type="button" class="pedia-nav" data-help-nav="back" ${helpHist.length > 1 ? "" : "disabled"} aria-label="Back">‹</button>`
+        + `<div class="pedia-title"><small>${esc(m.label)}</small><strong>${esc((m.icon ? m.icon + " " : "") + m.name)}</strong></div>`
+        + `<button type="button" class="pedia-nav" data-help-nav="close" aria-label="Close">✕</button></div>`
+        + `<div class="pedia-body">${m.status ? `<p class="pedia-status">${esc(m.status)}</p>` : ""}${m.text ? `<p>${esc(m.text)}</p>` : ""}${facts}${needs}${leads}${see}</div>`;
 }
 
 function helpDraw() {
-    let o = document.getElementById("help-overlay");
-    if (!o) { o = document.createElement("div"); o.id = "help-overlay"; o.className = "help-overlay"; o.setAttribute("role", "dialog"); o.setAttribute("aria-modal", "true"); document.body.append(o); }
+    let o = document.getElementById("pedia-overlay");
+    if (!o) { o = document.createElement("div"); o.id = "pedia-overlay"; o.className = "pedia-overlay"; o.setAttribute("role", "dialog"); o.setAttribute("aria-modal", "true"); document.body.append(o); }
     const m = helpModel(helpHist[helpHist.length - 1], typeof S !== "undefined" ? S : null);
     if (!m) return helpClose();
-    o.innerHTML = `<div class="help-box">${helpHTML(m)}</div>`; o.classList.add("open");
-    const b = o.querySelector(".help-body"); if (b) b.scrollTop = 0;
+    o.innerHTML = `<div class="pedia-box">${helpHTML(m)}</div>`; o.classList.add("open");
+    document.documentElement.classList.add("help-open");
+    const b = o.querySelector(".pedia-body"); if (b) b.scrollTop = 0;
 }
 
 function helpOpen(key) { if (!helpFind(key)) return; if (helpHist[helpHist.length - 1] !== key) helpHist.push(key); helpDraw(); }
 function helpBack() { if (helpHist.length > 1) { helpHist.pop(); helpDraw(); } }
-function helpClose() { helpHist.length = 0; const o = document.getElementById("help-overlay"); if (o) { o.classList.remove("open"); o.innerHTML = ""; } }
+function helpClose() { helpHist.length = 0; document.documentElement.classList.remove("help-open"); const o = document.getElementById("pedia-overlay"); if (o) { o.classList.remove("open"); o.innerHTML = ""; } }
 
 const helpBtn = key => `<button type="button" class="help-btn" data-help="${esc(key)}" title="Help" aria-label="Help">?</button>`; // the small question mark in the top right of an item box
 
@@ -172,7 +173,7 @@ function bindHelp() { // one listener for every "?" and every link in a page, ho
     document.addEventListener("click", e => {
         const t = e.target && e.target.closest ? e.target.closest("[data-help],[data-help-nav]") : null;
         if (t) { if (t.dataset.helpNav === "back") helpBack(); else if (t.dataset.helpNav === "close") helpClose(); else if (t.dataset.help) helpOpen(t.dataset.help); return; }
-        if (e.target && e.target.id === "help-overlay") helpClose(); // a click on the dim background
+        if (e.target && e.target.id === "pedia-overlay") helpClose(); // a click on the dim background
     });
     document.addEventListener("keydown", e => { if (e.key === "Escape" && helpHist.length) helpClose(); });
 }

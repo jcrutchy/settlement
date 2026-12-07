@@ -38,7 +38,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); 
     const html = A.run(`helpHTML(helpModel("bld:farm", __S)) + helpHTML(helpModel("job:farmer", __S))`);
     ok(!html.includes("<img") && !html.includes("<b>hi") && html.includes("&lt;img"), "names and descriptions are escaped in the page");
     const wood = A.run(`helpHTML(helpModel("res:wood", __S))`);
-    ok(/>[^<]*Woodcutter[^<]*</.test(wood) && !/class="help-link"[^>]*>\d+</.test(wood), "links in the lists show names, not list positions");
+    ok(/>[^<]*Woodcutter[^<]*</.test(wood) && !/class="pedia-link"[^>]*>\d+</.test(wood), "links in the lists show names, not list positions");
     ok(A.run(`helpHTML(helpModel("bld:hut", __S))`).includes("+2 housing"), "a building's effects read in words");
     ok(J(`helpModel("nope:x", null)`) === null && J(`helpModel("bld:nope", null)`) === null, "an unknown key gives no page");
     // list filters: the matching rule, on stand-in rows
