@@ -256,3 +256,30 @@ body.resbar-mode .panel { padding: 10px 12px; margin-bottom: 10px; }
 .help-links { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px 14px; }
 footer .foot-links { align-self: center; font-size: 0.8rem; }
 #display-body { max-width: 560px; }
+
+/* context help: a "?" at the top right of an item box, and the popup page it opens */
+.row-item.has-help { position: relative; padding-right: 30px; }
+.help-btn { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; min-width: 0 !important; padding: 0 !important; border-radius: 50%; font-size: 0.7rem; line-height: 18px; text-align: center; background: transparent; color: var(--muted); border: 1px solid var(--border); cursor: pointer; }
+.help-btn:hover, .help-btn:focus-visible { color: var(--accent-hover); border-color: var(--accent); }
+.help-overlay { display: none; position: fixed; inset: 0; z-index: 100; background: rgba(0, 0, 0, 0.6); align-items: center; justify-content: center; padding: 12px; }
+.help-overlay.open { display: flex; }
+.help-box { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; width: min(560px, 100%); max-height: 88vh; display: flex; flex-direction: column; overflow: hidden; }
+.help-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+.help-title { flex: 1 1 auto; min-width: 0; } .help-title small { display: block; color: var(--muted); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; } .help-title strong { font-size: 1.05rem; }
+.help-nav { min-width: 32px; height: 32px; padding: 0; border-radius: 4px; background: var(--bg); color: var(--text); border: 1px solid var(--border); cursor: pointer; } .help-nav:disabled { opacity: 0.35; cursor: default; }
+.help-body { padding: 10px 14px 14px; overflow-y: auto; font-size: 0.85rem; line-height: 1.45; }
+.help-body h4 { margin: 14px 0 4px; font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.help-body p { margin: 6px 0; } .help-status { color: var(--accent-hover); font-family: var(--font-mono); font-size: 0.8rem; }
+.help-fact { display: flex; gap: 10px; margin: 3px 0; font-family: var(--font-mono); font-size: 0.8rem; } .help-fact > span { flex: 0 0 9.5em; color: var(--muted); } .help-fact > div { min-width: 0; overflow-wrap: anywhere; }
+.help-link { display: inline; background: none; border: 0; padding: 0; margin: 0 6px 2px 0; color: var(--accent-hover); font: inherit; text-decoration: underline dotted; cursor: pointer; }
+.help-link:hover { text-decoration: underline; } .help-links { display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.help-tree { list-style: none; margin: 2px 0 2px 0; padding-left: 14px; border-left: 1px solid var(--border); } .help-body > .help-tree { border-left: 0; padding-left: 0; }
+.help-tree li { margin: 3px 0; } .help-op { color: var(--muted); font-size: 0.75rem; }
+.help-met { display: inline-block; width: 1.2em; } .help-met.yes { color: #34d399; } .help-met.no { color: #f87171; }
+
+.row-item[hidden], .list-filter[hidden] { display: none; }
+.stat-card { position: relative; }
+.resbar-row { position: relative; padding-right: 26px; } .resbar-row .help-btn { top: 2px; right: 2px; } .resbar-row .help-btn[hidden] { display: none; }
+.list-filter { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 0.8rem; }
+.list-filter input[type=search] { flex: 1 1 auto; min-width: 0; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; font: 0.85rem var(--font-mono); }
+.list-filter label { white-space: nowrap; color: var(--muted); } .filter-count { white-space: nowrap; min-width: 4.5ch; text-align: right; }

@@ -157,6 +157,7 @@ function renderDynamic() { // the numbers, refreshed every tick without touching
     const r = flows(S, 1);
     renderAlert(r.R);
     PANELS.forEach(p => { if (p.mounted && p.update) runPanel(p, p.update, r); });
+    listFilterApply(); // keep any typed filter applied to the refreshed lists
 }
 
 // --- ACTIONS ---
@@ -206,4 +207,6 @@ function bindDelegates() { // buttons carry data-act (a game action) or data-pc 
         const sec = t.closest("[data-panel]"), id = sec && sec.dataset.panel;
         if (t.dataset.pc === "fold") panelFold(id); else if (t.dataset.pc === "pop") popOut([id]);
     });
+    bindHelp(); // the "?" buttons and the help pages (help.js)
+    bindListFilters(); // the filter boxes above the long lists (listfilter.js)
 }

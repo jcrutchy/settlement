@@ -22,6 +22,16 @@
             });
         });
         const RES = {}; resources.forEach(r => RES[r.id] = r);
+
+        // context help (help.js): every item may carry "help" (longer text) and "see" (related keys such as "tech:masonry")
+        {
+            const HK = { res: resources, job: jobs, bld: buildings, tech: techs, pol: Array.isArray(G.policies) ? G.policies : [], tier: Array.isArray(G.pop && G.pop.tiers) ? G.pop.tiers : [], dep: deposits };
+            const exists = key => { const [k, id] = String(key).split(/:(.*)/s); return !!HK[k] && HK[k].some(x => x.id === id); };
+            Object.keys(HK).forEach(k => HK[k].forEach(x => {
+                if (x.help !== undefined && typeof x.help !== "string") err(`${k} "${x.id}"`, "help must be a string");
+                if (x.see !== undefined) { if (!Array.isArray(x.see)) err(`${k} "${x.id}"`, "see must be a list of keys like \"tech:masonry\""); else x.see.forEach(s => { if (!exists(s)) err(`${k} "${x.id}"`, `see: no item "${s}" (use res:, job:, bld:, tech:, pol:, tier: or dep:)`); }); }
+            }));
+        }
         const hasRes = id => ids.resources.has(id);
 
         // conditions (requires): shape + references

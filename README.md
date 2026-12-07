@@ -51,6 +51,8 @@ The token and gist ID are stored only in that browser's local storage. Each save
 | `validate.js`, `validate.html` | Data checker (see below) |
 | `builder.html`, `builder.js` | Form-based editor for `gamedata.json` with live validation; exports the file for you to commit |
 | `tree.html`, `tree.js` | Read-only tech tree: what unlocks, costs and feeds what |
+| `help.js` | In-game help pages (the `?` on each item): built from `gamedata.json` |
+| `listfilter.js` | Filter boxes above the job, tech and building lists |
 | `stats.html`, `stats.js` | Live charts of stockpiles, rates, population and deposits (see below) |
 
 ## New game options and automation
@@ -104,6 +106,14 @@ Rendering is pluggable. A renderer is a small script, `render-<id>.js`, that reg
 The game records a history of stockpile levels, production and consumption rates, population and deposits, and `stats.html` charts it. Open `stats.html` in a second window or on a second monitor **in the same browser** and it updates live as you play. Ranges run from 10 minutes up to 14 days. Hover or touch a chart to read exact values.
 
 The history is stored per device (it isn't synced through the gist), starts again with each New Run, and also resets if you add or remove resources or deposits in `gamedata.json`. Keep the game tab in a visible window for the smoothest data, because browsers slow down background tabs.
+
+## Help pages
+
+Buildings, jobs, techs and policies have a small `?` at the top right of their box. It opens a page built from `gamedata.json`: description, what the item needs (the whole prerequisite chain, with a tick against what you already have), cost, upkeep, what it produces, and what it leads to (techs, buildings and jobs it unlocks, where a resource is found, what uses it). Every name on a page is a link, so you can walk the tree, and the back button returns. Escape or a click outside closes it.
+
+The `?` also appears on goals, needs tiers, stockpile cards and, in the resource bar, beside the details of the selected resource. The long lists (jobs, techs, buildings) have a filter box: type to narrow by name or description, or tick "Available now" to keep only what you can act on. The box stays hidden until a list has 8 or more rows.
+
+There is nothing to maintain: a new item in `gamedata.json` gets a page. Two optional fields on any item improve it: `"help"` (longer text, shown instead of `desc`) and `"see"` (a list of related keys such as `["tech:masonry", "bld:farm"]`, shown as "See also"). Keys are `res:`, `job:`, `bld:`, `tech:`, `pol:`, `tier:` or `dep:` followed by the id; the data checker rejects a `see` that points at nothing.
 
 ## Checking the game data
 

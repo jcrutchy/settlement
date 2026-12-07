@@ -5,41 +5,37 @@
   "hours": 8,
   "preset": "relaxed",
   "auto": "all",
-  "pop": 2280,
-  "housing": 2280,
-  "idle": 1504,
-  "buildings": 790,
-  "claims": 852,
+  "pop": 2522,
+  "housing": 2522,
+  "idle": 1646,
+  "buildings": 842,
+  "claims": 860,
   "techs": 98,
-  "policies": 5,
+  "policies": 3,
   "availTech": 0,
   "techPct": {
    "p25": 2340,
-   "p50": 6180,
-   "p75": 9480,
-   "last": 17340
+   "p50": 6060,
+   "p75": 9120,
+   "last": 15240
   },
-  "stall": 360,
-  "stallAt": 26160,
+  "stall": 480,
+  "stallAt": 28320,
   "empty": [
-   "sand 79%",
-   "jewellery 57%",
-   "gold 56%",
-   "leather 33%",
-   "clothes 30%",
-   "salt 30%"
+   "sand 43%",
+   "salt 28%"
   ],
   "full": [
    "food 81%",
-   "marble 39%",
-   "stone 38%",
-   "wood 25%"
+   "stone 31%",
+   "wood 26%",
+   "nails 26%"
   ],
   "gauge": {
-   "happiness": 0.9018181818181817,
-   "health": 0.9099999999999999,
-   "security": 1,
-   "culture": 0.821818181818182
+   "happiness": 0.7218181818181818,
+   "health": 0.8799999999999999,
+   "security": 0.9800000000000001,
+   "culture": 0.6818181818181818
   },
   "violations": 0
  },
@@ -49,43 +45,38 @@
   "hours": 8,
   "preset": "relaxed",
   "auto": "all",
-  "pop": 3358,
-  "housing": 3358,
-  "idle": 2097,
-  "buildings": 935,
-  "claims": 953,
+  "pop": 2886,
+  "housing": 2886,
+  "idle": 1544,
+  "buildings": 912,
+  "claims": 922,
   "techs": 98,
   "policies": 6,
   "availTech": 0,
   "techPct": {
    "p25": 2880,
    "p50": 6360,
-   "p75": 9240,
-   "last": 14340
+   "p75": 9120,
+   "last": 13800
   },
   "stall": 360,
   "stallAt": 660,
   "empty": [
-   "sand 80%",
-   "gold 63%",
-   "jewellery 61%",
-   "knowledge 44%",
-   "leather 32%",
-   "clothes 28%",
-   "salt 28%"
+   "sand 64%",
+   "gold 36%",
+   "jewellery 33%"
   ],
   "full": [
-   "food 83%",
-   "marble 46%",
-   "limestone 40%",
-   "stone 30%",
-   "nails 25%"
+   "food 85%",
+   "nails 39%",
+   "paper 30%",
+   "tiles 30%"
   ],
   "gauge": {
-   "happiness": 0.7623944005698504,
-   "health": 0.84,
-   "security": 1,
-   "culture": 0.6923944005698505
+   "happiness": 0.814082153247686,
+   "health": 0.87,
+   "security": 0.92,
+   "culture": 0.694082153247686
   },
   "violations": 0
  },
@@ -95,37 +86,38 @@
   "hours": 8,
   "preset": "relaxed",
   "auto": "all",
-  "pop": 2560,
-  "housing": 2560,
-  "idle": 988,
-  "buildings": 694,
-  "claims": 761,
+  "pop": 2820,
+  "housing": 2820,
+  "idle": 1598,
+  "buildings": 803,
+  "claims": 842,
   "techs": 98,
-  "policies": 4,
+  "policies": 6,
   "availTech": 0,
   "techPct": {
    "p25": 2340,
    "p50": 5820,
-   "p75": 11220,
-   "last": 25440
+   "p75": 9180,
+   "last": 14640
   },
   "stall": 360,
-  "stallAt": 28440,
+  "stallAt": 21180,
   "empty": [
-   "sand 80%",
-   "gold 49%",
-   "jewellery 48%",
-   "salt 32%",
-   "leather 31%"
+   "salt 35%",
+   "leather 32%",
+   "sand 27%",
+   "clothes 26%"
   ],
   "full": [
-   "food 80%"
+   "food 79%",
+   "tiles 29%",
+   "paper 28%"
   ],
   "gauge": {
-   "happiness": 0.9303921572742748,
-   "health": 0.8698207694431148,
+   "happiness": 0.8318181818181818,
+   "health": 0.87,
    "security": 1,
-   "culture": 0.781818181818182
+   "culture": 0.6818181818181818
   },
   "violations": 0
  }

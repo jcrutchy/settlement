@@ -26,9 +26,9 @@ function renderAlert(R) { // warn before the village starves
 function renderGoals() { // the locked things closest to unlocking
     const need = [];
     [["res", G.resources, "resource"], ["job", G.jobs, "role"], ["bld", G.buildings, "structure"], ["tech", G.techs, "technology"]].forEach(([k, list, label]) =>
-        list.forEach(x => { if (!S.unlocked[k + ":" + x.id]) need.push({ x, label, p: prog(S, x.requires) }); }));
+        list.forEach(x => { if (!S.unlocked[k + ":" + x.id]) need.push({ x, label, key: k + ":" + x.id, p: prog(S, x.requires) }); }));
     need.sort((a, b) => b.p - a.p);
-    setHTML("goals", need.length ? need.slice(0, 4).map(n => `<div class="row-item"><div class="row-info"><strong>${esc(((n.x.icon || "") + " " + n.x.name).trim())}</strong><span>${n.label} · needs ${esc(needText(S, n.x.requires))}</span></div><span class="badge">${Math.round(n.p * 100)}%</span></div>`).join("") : `<span class="hint">Everything is unlocked.</span>`);
+    setHTML("goals", need.length ? need.slice(0, 4).map(n => `<div class="row-item has-help">${helpBtn(n.key)}<div class="row-info"><strong>${esc(((n.x.icon || "") + " " + n.x.name).trim())}</strong><span>${n.label} · needs ${esc(needText(S, n.x.requires))}</span></div><span class="badge">${Math.round(n.p * 100)}%</span></div>`).join("") : `<span class="hint">Everything is unlocked.</span>`);
 }
 
 const fxBits = o => { const pc = v => (v > 0 ? "+" : "") + Math.round(v * 100) + "%"; return [o.growth ? `${pc(o.growth)} arrivals` : "", o.output ? `${pc(o.output)} output` : ""].filter(Boolean).join(", "); };
@@ -38,12 +38,6 @@ const tierFx = t => { // short text for the Population panel: what a tier pays o
     return [bit(t.effects || {}) && `supplied: ${bit(t.effects)}`, bit(t.lack || {}) && `short: ${bit(t.lack)}`].filter(Boolean).join(" · ") || "no effect";
 };
 
-function effText(list) { // short readable form of an effect list
-    const pc = v => (v > 0 ? "+" : "") + Math.round(v * 100) + "%", nm = k => (RES[k] ? RES[k].name.toLowerCase() : k);
-    return list.map(e => e.type === "output" ? `${pc(e.value)} output` : e.type === "growth" ? `${pc(e.value)} arrivals` : e.type === "outputMult" ? `${pc(e.value)} ${nm(e.resource)}`
-        : e.type === "gauge" ? `${pc(e.value)} ${((G.gauges || []).find(g => g.id === e.resource) || { name: e.resource }).name.toLowerCase()}` : e.type === "capacity" ? `+${e.value} ${e.resource === "*" ? "storage" : nm(e.resource) + " storage"}`
-        : e.type === "preserve" ? `slower ${nm(e.resource)} spoilage` : e.type).join(", ");
-}
 
 const upkeepStr = o => Object.entries(o || {}).map(([k, v]) => `${+(S.pop * v * 60).toFixed(1)}/min ${RES[k].name.toLowerCase()}`).join(" + ");
 
@@ -52,7 +46,7 @@ function renderPolicies() {
     $("policy-panel").classList.toggle("hidden", !list.length);
     setHTML("policy-list", (G.policyGroups || []).map(g => {
         const ps = list.filter(p => p.group === g.id); if (!ps.length) return "";
-        return `<h3 class="muted" style="margin:10px 0 4px;">${esc(g.name)}</h3>` + ps.map(p => `<div class="row-item"><div class="row-info"><strong>${esc(p.icon + " " + p.name)}</strong><span id="pol-desc-${p.id}"></span></div><button id="pol-btn-${p.id}" ${actAttr("togglePolicy", p.id)}>Adopt</button></div>`).join("");
+        return `<h3 class="muted" style="margin:10px 0 4px;">${esc(g.name)}</h3>` + ps.map(p => `<div class="row-item has-help">${helpBtn("pol:" + p.id)}<div class="row-info"><strong>${esc(p.icon + " " + p.name)}</strong><span id="pol-desc-${p.id}"></span></div><button id="pol-btn-${p.id}" ${actAttr("togglePolicy", p.id)}>Adopt</button></div>`).join("");
     }).join(""));
 }
 
@@ -100,6 +94,7 @@ function renderBar(R) {
     else if (selBar && selBar.startsWith("r:")) { const r = RES[selBar.slice(2)], x = R[r.id], net = x.p - x.c, cap = capOf(S, r.id); d = `${r.icon} ${r.name} ${fmt(S.res[r.id])} / ${fmt(cap)} · made ${x.p.toFixed(1)}/s · used ${x.c.toFixed(1)}/s · net ${net > 0 ? "+" : ""}${net.toFixed(1)}/s${net > 0 && S.res[r.id] < cap ? " · full in " + dur((cap - S.res[r.id]) / net) : net < 0 && S.res[r.id] > 0 ? " · empty in " + dur(S.res[r.id] / -net) : ""}`; }
     else { const act = [...Object.keys(S.pol).map(id => polOf(id).name), ...S.mods.map(m => `${m.name} (${dur(m.left)})`)]; d = act.length ? "Active: " + act.join(" · ") : "Tap a resource for details"; }
     set("resbar-detail", d);
+    const hb = $("resbar-help"); if (hb) { const k = selBar && selBar.startsWith("r:") ? "res:" + selBar.slice(2) : ""; hb.hidden = !k; hb.dataset.help = k; } // a "?" for the selected resource
     const bi = $("resbar-items"); if (bi && bi.children && bi.children.length) for (const e of Array.from(bi.children)) e.classList.toggle("sel", e.dataset.k === selBar);
 }
 
@@ -109,7 +104,7 @@ const unlockedRes = () => G.resources.filter(r => S.unlocked["res:" + r.id]);
 
 Settlement.panel({
     id: "resbar", title: "Resource bar", order: 0, col: "a", headless: true, cls: "resbar", domId: "resbar", // shown when Display > Resources is the bar (automatic on narrow screens), or on a second screen
-    html: `<div id="resbar-items" class="resbar-items"></div><div id="resbar-detail" class="resbar-detail"></div>`,
+    html: `<div id="resbar-items" class="resbar-items"></div><div class="resbar-row"><div id="resbar-detail" class="resbar-detail"></div><button type="button" id="resbar-help" class="help-btn" data-help="" title="Help" aria-label="Help" hidden>?</button></div>`,
     build: buildBar, update: ({ R }) => renderBar(R)
 });
 
@@ -120,7 +115,7 @@ Settlement.panel({
     html: `<div id="resources-list" class="grid-list"></div><div id="manual-actions" class="button-row" style="margin-top: 12px;"></div>`,
     build() {
         const rs = unlockedRes(), badge = "font-size:0.65rem;padding:1px 4px;";
-        setHTML("resources-list", rs.map(r => `<div class="stat-card"><div class="stat-card-content"><span>${r.icon} ${esc(r.name)}</span><strong id="res-val-${r.id}">0</strong><div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;"><span class="rate-badge positive" style="${badge}" id="res-prod-${r.id}"></span><span class="rate-badge negative" style="${badge}" id="res-cons-${r.id}"></span><span class="rate-badge neutral" style="${badge}" id="res-net-${r.id}"></span></div></div></div>`).join(""));
+        setHTML("resources-list", rs.map(r => `<div class="stat-card">${helpBtn("res:" + r.id)}<div class="stat-card-content"><span>${r.icon} ${esc(r.name)}</span><strong id="res-val-${r.id}">0</strong><div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;"><span class="rate-badge positive" style="${badge}" id="res-prod-${r.id}"></span><span class="rate-badge negative" style="${badge}" id="res-cons-${r.id}"></span><span class="rate-badge neutral" style="${badge}" id="res-net-${r.id}"></span></div></div></div>`).join(""));
         setHTML("manual-actions", rs.filter(r => r.manual).map(r => `<button ${actAttr("gather", r.id)}>+ Gather ${esc(r.name)}</button>`).join(""));
     },
     update({ R }) {
@@ -142,12 +137,12 @@ Settlement.panel({
 <div id="conds-list" class="stack-list"></div>
 <div id="gauges-list" class="stack-list"></div>
 <div id="tiers-list" class="stack-list"></div>
-<div id="jobs-list" class="stack-list"></div>`,
+${filterBar("jobs-list", false)}<div id="jobs-list" class="stack-list"></div>`,
     build() {
-        const row = (x, kind) => `<div class="row-item"><div class="row-info"><strong>${esc(((x.icon || "") + " " + x.name).trim())}</strong><span id="${kind}-info-${x.id}"></span></div><span class="badge" id="${kind}-val-${x.id}">0%</span></div>`;
+        const row = (x, kind) => `<div class="row-item${kind === "tier" ? " has-help" : ""}">${kind === "tier" ? helpBtn("tier:" + x.id) : ""}<div class="row-info"><strong>${esc(((x.icon || "") + " " + x.name).trim())}</strong><span id="${kind}-info-${x.id}"></span></div><span class="badge" id="${kind}-val-${x.id}">0%</span></div>`;
         setHTML("tiers-list", (G.pop.tiers || []).filter(t => S.unlocked["tier:" + t.id]).map(t => row(t, "tier")).join(""));
         setHTML("gauges-list", (G.gauges || []).map(g => row(g, "gauge")).join(""));
-        setHTML("jobs-list", G.jobs.filter(j => S.unlocked["job:" + j.id]).map(j => `<div class="row-item"><div class="row-info"><strong>${esc(j.name)}</strong><span id="job-info-${j.id}"></span></div><div class="button-row" style="align-items:center;"><button ${actAttr("adjustJob", j.id, -1)}>-</button><span class="badge" id="job-val-${j.id}">0</span><button id="job-add-${j.id}" ${actAttr("adjustJob", j.id, 1)}>+</button></div></div>`).join(""));
+        setHTML("jobs-list", G.jobs.filter(j => S.unlocked["job:" + j.id]).map(j => `<div class="row-item has-help">${helpBtn("job:" + j.id)}<div class="row-info"><strong>${esc(j.name)}</strong><span id="job-info-${j.id}"></span></div><div class="button-row" style="align-items:center;"><button ${actAttr("adjustJob", j.id, -1)}>-</button><span class="badge" id="job-val-${j.id}">0</span><button id="job-add-${j.id}" ${actAttr("adjustJob", j.id, 1)}>+</button></div></div>`).join(""));
     },
     update({ R, T, mood }) {
         const set = (id, t) => { const e = $(id); if (e) e.textContent = t; }, pool = poolInfo(S, "settlers");
@@ -177,10 +172,10 @@ Settlement.panel({
 
 Settlement.panel({
     id: "research", order: 30, title: "Research", col: "c", badge: "tech-count",
-    html: `<div id="tech-list" class="stack-list"></div>`,
+    html: `${filterBar("tech-list", true)}<div id="tech-list" class="stack-list"></div>`,
     build() {
         const techs = G.techs.filter(q => S.unlocked["tech:" + q.id] && !S.tech[q.id]);
-        setHTML("tech-list", techs.length ? techs.map(q => `<div class="row-item"><div class="row-info"><strong>${esc(q.name)}</strong><span>${esc(q.desc || "")} Cost: ${esc(costStr(q.cost))}</span></div><button id="tech-btn-${q.id}" ${actAttr("research", q.id)}>Research</button></div>`).join("") : `<span class="hint">Nothing to research right now. More appears as you build.</span>`);
+        setHTML("tech-list", techs.length ? techs.map(q => `<div class="row-item has-help">${helpBtn("tech:" + q.id)}<div class="row-info"><strong>${esc(q.name)}</strong><span>${esc(q.desc || "")} Cost: ${esc(costStr(q.cost))}</span></div><button id="tech-btn-${q.id}" ${actAttr("research", q.id)}>Research</button></div>`).join("") : `<span class="hint">Nothing to research right now. More appears as you build.</span>`);
     },
     update() {
         const e = $("tech-count"); if (e) e.textContent = `${Object.keys(S.tech).length} / ${G.techs.length} known`;
@@ -196,9 +191,9 @@ Settlement.panel({
 
 Settlement.panel({
     id: "build", order: 70, title: "Structures", col: "c",
-    html: `<div id="buildings-list" class="stack-list"></div>`,
+    html: `${filterBar("buildings-list", true)}<div id="buildings-list" class="stack-list"></div>`,
     build() {
-        setHTML("buildings-list", G.buildings.filter(b => S.unlocked["bld:" + b.id]).map(b => `<div class="row-item"><div class="row-info"><strong id="bld-name-${b.id}"></strong><span id="bld-desc-${b.id}"></span></div><button id="bld-btn-${b.id}" ${actAttr("build", b.id)}>Build</button></div>`).join(""));
+        setHTML("buildings-list", G.buildings.filter(b => S.unlocked["bld:" + b.id]).map(b => `<div class="row-item has-help">${helpBtn("bld:" + b.id)}<div class="row-info"><strong id="bld-name-${b.id}"></strong><span id="bld-desc-${b.id}"></span></div><button id="bld-btn-${b.id}" ${actAttr("build", b.id)}>Build</button></div>`).join(""));
     },
     update() {
         const set = (id, t) => { const e = $(id); if (e) e.textContent = t; };
