@@ -55,6 +55,7 @@
     </div>
     <div id="newgame-panel" class="panel hidden">
         <h3>New game</h3>
+        <p id="ng-note" class="hint" style="display:none; color: var(--danger);"></p>
         <p class="hint">Starting a new game replaces your current run.</p>
         <div id="newgame-body"></div>
         <div class="ng-row"><span>Seed (optional)</span><input id="seed-in" type="text" placeholder="random"></div>
@@ -89,6 +90,9 @@
 
 <footer>
     <button id="local-save-btn" class="btn-subtle">Save Local</button>
+        <button id="export-btn" class="btn-subtle" title="Download the game as a .json file">Export…</button>
+        <button id="import-btn" class="btn-subtle" title="Load a game from a .json file">Import…</button>
+        <input id="import-file" type="file" accept=".json,application/json" style="display:none">
         <button id="hard-reset-btn" class="btn-danger">New Game…</button>
     <span class="foot-links"><a href="https://github.com/jcrutchy/settlement" target="_blank" rel="noopener noreferrer" class="muted">GitHub</a></span>
 </footer>

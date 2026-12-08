@@ -1,4 +1,8 @@
 "use strict";
+
+// The save format. Bump this whenever a change to the state would make older saves load wrongly (a different shape for something that already exists):
+// the page then says the save is incompatible and starts a new game instead (save.js). Saves are not migrated, so adding a field needs no bump (ensure() fills it in).
+const SAVE_VERSION = 4;
 // Settlement state and the simulation: gauges, effects, flows, one step, events, catching up with real time.
 
 function newState(seed, prev, at, mapId, startName, wrap) { // at: a start tile chosen by the caller (AI neighbours); the player's start comes from findStart(). mapId: a real-world map, null for the generated one, undefined to keep the current map. wrap: repeat that map east-west
@@ -6,7 +10,7 @@ function newState(seed, prev, at, mapId, startName, wrap) { // at: a start tile 
     const o = WMAP ? mapOrigin(seed, startName) : { x: 0, y: 0 }, c = at || findStart(o.x, o.y), own = {}, R = G.map.startRadius;
     for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) own[K(c.x + dx, c.y + dy)] = { x: c.x + dx, y: c.y + dy, b: null };
     own[K(c.x, c.y)].b = "center";
-    const s = { version: 4, seed, rev: prev ? prev.rev + 1 : 0, cloudRev: prev ? prev.cloudRev : 0, lastTick: Date.now(),
+    const s = { version: SAVE_VERSION, seed, rev: prev ? prev.rev + 1 : 0, cloudRev: prev ? prev.cloudRev : 0, lastTick: Date.now(),
         res: {}, unlocked: {}, tech: {}, pop: 0, growth: 0, starve: 0, jobs: {}, bld: {}, claims: 0, cond: {}, gauge: {}, pol: {}, mods: [], evCool: {}, time: 0, center: c, own, dep: {},
         logs: [`You arrive at a quiet clearing (seed ${seed}). Gather wood to build shelter.`] };
     if (WMAPID) s.map = WMAPID; // only real-world maps are recorded, so saves from the generated map keep their old shape

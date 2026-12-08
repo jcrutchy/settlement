@@ -15,7 +15,7 @@ const AI_DEFAULT = { spacing: 26, max: 8, awayStepSec: 15, awayMaxSec: 1200, nam
     personalities: [{ id: "steady", name: "Steady", icon: "🏘️", order: [], focus: {} }] };
 const TRADE_DEFAULT = { spread: 0.15, scarce: 1.6, glut: 0.5, keep: 0.25, reserveSec: 600 };
 const AIC = () => ({ ...AI_DEFAULT, ...(G.ai || {}) }), TRD = () => ({ ...TRADE_DEFAULT, ...(G.trade || {}) });
-const AUTO_ALL = ["idle", "feed", "storage", "research", "production", "housing", "welfare", "policy", "claim"];
+const AUTO_ALL = ["idle", "feed", "storage", "research", "production", "housing", "welfare", "policy", "claim", "sea", "military"];
 
 Settlement.on("tick", (S, dt, away) => { if (!away) { stepRivals(S, dt, false); marketTick(S, false); } }); // neighbours play in step with you...
 Settlement.on("away", (S, total) => catchUpRivals(S, total)); // ...or catch up in coarse steps, for a limited time (see ai.awayMaxSec)

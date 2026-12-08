@@ -3,27 +3,41 @@
 
 const NBUI = { sig: "", pid: 1, give: "", get: "", qty: 10, offerSig: "" };
 // --- COLONIES ---
-// The panel shows once you have a port: the boats (free, at sea, in the yard, berths), a button to build one, and each expedition's progress. Shore tiles in reach
-// of your ports are ringed on the map; tap one and press Settle by sea.
+// The panel shows once you have a port: every fleet pool (pools.js: colony boats, transport boats, ...) with its units (free, at sea, in the yard, berths) and a button
+// to build one, and the colony boats' expeditions. Shore tiles in reach of your ports are ringed on the map; tap one and press Settle by sea.
+const fleetDefs = () => (G.pools || []).filter(d => d.supply && d.supply.type === "built");
 function buildColony() {
-    const box = $("col-body"), d = (G.pools || []).find(q => q.id === "boats"); if (!box || !d) return;
-    const build = mk("button", { id: "col-build", onclick: () => act("buildBoat") });
-    box.replaceChildren(mk("div", { className: "row-item" }, mk("div", { className: "row-info" }, mk("strong", { textContent: `${d.icon} ${d.name}` }), mk("span", { id: "col-boats", className: "hint" }))),
-        mk("div", { className: "button-row" }, build), mk("div", { id: "col-trips", className: "stack-list" }), mk("p", { id: "col-hint", className: "hint" }));
+    const box = $("col-body"); if (!box || !fleetDefs().length) return;
+    const rows = []; fleetDefs().forEach(d => {
+        rows.push(mk("div", { className: "row-item" }, mk("div", { className: "row-info" }, mk("strong", { textContent: `${d.icon} ${d.name}` }), mk("span", { id: "col-" + d.id, className: "hint" }))),
+            mk("div", { className: "button-row" }, mk("button", { id: "col-build-" + d.id, onclick: () => act("buildUnit", d.id) })));
+        if (d.id === colonyPool()) rows.push(mk("div", { id: "col-trips", className: "stack-list" }));
+        else if (d.desc) rows.push(mk("p", { className: "hint", textContent: d.desc }));
+    });
+    box.replaceChildren(...rows, mk("p", { id: "col-power", className: "hint" }), mk("p", { id: "col-hint", className: "hint" }));
     updateColony();
 }
 function updateColony() {
-    const panel = $("colony-panel"), d = (G.pools || []).find(q => q.id === "boats"); if (!panel || !d || !S) return;
-    const p = poolPeek(S, "boats"), pi = poolInfo(S, "boats"), cap = pi.cap, show = cap > 0 || p.n > 0 || p.q.length > 0 || p.trips.length > 0;
+    const panel = $("colony-panel"), defs = fleetDefs(); if (!panel || !defs.length || !S) return;
+    const info = defs.map(d => ({ d, p: poolPeek(S, d.id), pi: poolInfo(S, d.id) })), cp = colonyPool();
+    const show = info.some(x => x.pi.cap > 0 || x.p.n > 0 || x.p.q.length > 0 || x.p.trips.length > 0);
     panel.classList.toggle("hidden", !show); if (!show) return;
-    const set = (id, t) => { const e = $(id); if (e) e.textContent = t; }, free = pi.free;
-    set("col-count", `${free}/${pi.n}`);
-    set("col-boats", `${free} free of ${pi.n} · ${pi.busy} at sea · ${pi.queued} in the yard · ${cap} berth${cap === 1 ? "" : "s"}`);
-    const b = $("col-build"); if (b) { b.textContent = `Build a boat (${costStr(d.supply.cost)}, ${dur(d.supply.seconds)})`; b.disabled = p.n + p.q.length >= cap || !afford(S, d.supply.cost); }
-    const tr = $("col-trips"); if (tr) tr.textContent = p.trips.map(t => t.landed ? `⛵ ${t.x},${t.y}: landed, home in ${dur(Math.max(0, t.back - S.time))}` : `⛵ ${t.x},${t.y}: lands in ${dur(Math.max(0, t.land - S.time))}`).concat(p.q.map(t => `🔨 a boat is ready in ${dur(Math.max(0, t - S.time))}`)).join("\n");
-    if (tr) tr.style.whiteSpace = "pre-line";
-    set("col-hint", `${seaReach(S).size} shore tiles are in reach of your ports (ringed on the map). Tap one and press Settle by sea; it costs the claim price plus a little per tile sailed.`);
-    const sb = $("sea-btn"); if (sb && sb.style.display !== "none" && selTile) { const [x, y] = selTile.split(",").map(Number), tg = seaTarget(S, x, y); if (tg) sb.disabled = free < 1 || !afford(S, tg.cost); }
+    const set = (id, t) => { const e = $(id); if (e) e.textContent = t; };
+    info.forEach(({ d, p, pi }) => {
+        const cap = pi.cap;
+        set("col-" + d.id, `${pi.free} free of ${pi.n} · ${pi.busy} ${d.role === "haul" ? "carrying" : "at sea"} · ${pi.queued} in the yard · ${cap} berth${cap === 1 ? "" : "s"}`);
+        const b = $("col-build-" + d.id); if (b) { b.textContent = `Build a ${unitName(d)} (${costStr(d.supply.cost)}, ${dur(d.supply.seconds)})`; b.disabled = p.n + p.q.length >= cap || !afford(S, d.supply.cost); }
+        if (d.id === cp) {
+            set("col-count", `${pi.free}/${pi.n}`);
+            const tr = $("col-trips"); if (tr) { tr.textContent = p.trips.map(t => t.landed ? `⛵ ${t.x},${t.y}: landed, home in ${dur(Math.max(0, t.back - S.time))}` : `⛵ ${t.x},${t.y}: lands in ${dur(Math.max(0, t.land - S.time))}`).concat(p.q.map(t => `🔨 a ${unitName(d)} is ready in ${dur(Math.max(0, t - S.time))}`)).join("\n"); tr.style.whiteSpace = "pre-line"; }
+        }
+    });
+    const lp = militaryPower(S, "land"), sp = militaryPower(S, "sea"), anyWar = info.some(x => x.d.role === "war" && (x.pi.cap > 0 || x.p.n > 0));
+    set("col-power", anyWar ? `⚔️ Strength: ${lp} on land, ${sp} at sea (berthed units only). Nothing fights yet.` : "");
+    const nt = towns(S).length - 1, lk = nt ? ` Goods from your ${nt} colony town${nt === 1 ? "" : "s"} reach home at ${Math.round(colonyLink(S) * 100)}%; transport boats raise that.` : "";
+    set("col-hint", `${seaReach(S).size} shore tiles are in reach of your ports (ringed on the map). Tap one and press Settle by sea; it costs the claim price plus a little per tile sailed.${nt || S.unlocked["bld:townhall"] ? " With Navigation, Found a town by sea adds a Town Hall to the price (12+ tiles from any town)." : ""}${lk}`);
+    const free = poolInfo(S, cp).free, sb = $("sea-btn"); if (sb && sb.style.display !== "none" && selTile) { const [x, y] = selTile.split(",").map(Number), tg = seaTarget(S, x, y); if (tg) sb.disabled = free < 1 || !afford(S, tg.cost); }
+    const tb = $("town-btn"); if (tb && tb.style.display !== "none" && selTile) { const [x, y] = selTile.split(",").map(Number), tt = seaTarget(S, x, y, true); if (tt) tb.disabled = free < 1 || !afford(S, tt.cost); }
 }
 function buildNeighbours() { // the structure of the panel; rebuilt only when neighbours, Market or the resource list change, so a dropdown is not reset under your finger
     const box = $("nb-body"); if (!box) return;

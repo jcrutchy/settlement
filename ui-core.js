@@ -173,6 +173,7 @@ const ACTIONS = {
     build: (S, id) => build(S, id),
     adjustJob: (S, id, d) => adjustJob(S, id, d),
     buildBoat: S => buildBoat(S),
+    buildUnit: (S, pool) => buildUnit(S, pool),
     humanTrade: (S, pid, give, get, qty) => humanTrade(S, pid, give, get, qty),
     acceptOffer: (S, id) => acceptOffer(S, id),
     declineOffer: (S, id) => declineOffer(S, id),

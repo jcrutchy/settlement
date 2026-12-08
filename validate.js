@@ -158,10 +158,12 @@
                         if (!isNum(sp.seconds, 1)) err(w, "supply.seconds must be a number of seconds >= 1");
                     }
                     if (p.capacityEffect !== undefined && p.capacityEffect !== "housing") err(w, 'capacityEffect must be "housing" (the legacy effect the engine sums for this pool)');
-                    if (p.id === "boats") { const t = p.trip || {}; if (!isNum(t.speed, 0.01)) err(w, "trip.speed (water tiles per second) must be a positive number"); if (!isNum(t.costPerTile, 0)) err(w, "trip.costPerTile must be a number >= 0"); }
+                    if (p.role === "war" && (!["land", "sea"].includes(p.domain) || !isNum(p.power, 0))) err(w, 'a "war" pool needs a domain ("land" or "sea") and a power (strength per unit)');
+                    if (p.role !== undefined && !["colonise", "haul", "war"].includes(p.role)) err(w, 'role must be "colonise" (sends colonists), "haul" (carries goods) or "war"');
+                    if (p.role === "colonise" || (p.id === "boats" && p.role === undefined)) { const t = p.trip || {}; if (!isNum(t.speed, 0.01)) err(w, "trip.speed (water tiles per second) must be a positive number"); if (!isNum(t.costPerTile, 0)) err(w, "trip.costPerTile must be a number >= 0"); }
                     if (!p.capacityEffect && !buildings.some(b => (b.effects || []).some(e => e.type === "berths" && e.pool === p.id))) warn(w, "no building gives berths for this pool, so it can never have any units");
                 });
-                if (buildings.some(b => (b.effects || []).some(e => e.type === "port")) && !seen.has("boats")) err("pools", "ports need a pool with the id \"boats\"");
+                if (buildings.some(b => (b.effects || []).some(e => e.type === "port")) && !G.pools.some(p => p.role === "colonise" || p.id === "boats")) err("pools", "ports need a pool with the role \"colonise\" (colony boats)");
             }
         }
         const groups = Array.isArray(G.policyGroups) ? G.policyGroups : [], groupIds = new Set(groups.map(g => g.id)), policies = Array.isArray(G.policies) ? G.policies : [], polIds = new Set();
@@ -250,6 +252,11 @@
         const L = G.land;
         if (!L) err("land", "missing land block"); else {
             checkMap(L.cost, "land", "cost"); checkGrowth(L.growth, "land");
+            if (L.link !== undefined) { const K2 = L.link; if (!K2 || typeof K2 !== "object" || !isNum(K2.base, 0) || K2.base > 1 || !isNum(K2.perBoat, 0) || (K2.maxBoats !== undefined && !isNum(K2.maxBoats, 0))) err("land", "link needs base (0 to 1), perBoat and maxBoats numbers: how well goods from colony towns reach home"); }
+            if (L.water !== undefined) { // how many water tiles in a row can be claimed on foot (base, raised by techs)
+                const W = L.water; if (!W || typeof W !== "object" || !isNum(W.base, 0)) err("land", "water.base must be a number >= 0 (water tiles in a row you can claim on foot)");
+                else Object.keys(W.tech || {}).forEach(q => { if (!G.techs.some(t => t.id === q)) err("land", `water.tech references unknown tech "${q}"`); else if (!isNum(W.tech[q], 0)) err("land", `water.tech.${q} must be a number >= 0`); });
+            }
         }
         const M = G.map;
         if (!M) err("map", "missing map block"); else {
@@ -269,7 +276,7 @@
             if (!buildings.some(b => (b.effects || []).some(e => e.type === "depot"))) warn("map", "no building has a depot effect, so hauling distance can never be reduced");
         }
         if (G.automation !== undefined) {
-            const A = G.automation, cats = ["food", "storage", "research", "production", "housing", "welfare", "policy", "land", "sea"];
+            const A = G.automation, cats = ["food", "storage", "research", "production", "housing", "welfare", "policy", "land", "sea", "military"];
             if (!Array.isArray(A.order) || A.order.some(c => !cats.includes(c))) err("automation", `order must list categories from: ${cats.join(", ")}`);
             ["claimMaxMult", "storageWantMult"].forEach(k => { if (!isNum(A[k], 1)) err("automation", `${k} must be a number >= 1`); });
             if (A.expansion !== undefined) {
@@ -296,7 +303,7 @@
             if (!ids.buildings.has("market")) warn("trade", "no building with id \"market\": AI neighbours build one as soon as it is unlocked, and you need one to trade");
         }
         if (G.ai !== undefined) {
-            const A = G.ai, cats = ["food", "storage", "research", "production", "housing", "welfare", "policy", "land", "sea"];
+            const A = G.ai, cats = ["food", "storage", "research", "production", "housing", "welfare", "policy", "land", "sea", "military"];
             ["spacing", "max", "minFrontier", "awayStepSec", "awayMaxSec", "tradeEverySec", "offerEverySec", "offerTtl"].forEach(k => { if (A[k] !== undefined && !isNum(A[k], 1)) err("ai", `${k} must be a number >= 1`); });
             if (A.names !== undefined && (!Array.isArray(A.names) || !A.names.length || A.names.some(n => typeof n !== "string"))) err("ai", "names must be a non-empty list of strings");
             const ngIds = new Set(((G.newGame || {}).options || []).map(o => o.id));
@@ -309,7 +316,7 @@
                 }
             }
             if (A.levels !== undefined) {
-                const autoKeys = ["idle", "feed", "storage", "research", "production", "housing", "welfare", "policy", "claim", "sea"], XL = ((G.automation || {}).expansion || {}).levels || [];
+                const autoKeys = ["idle", "feed", "storage", "research", "production", "housing", "welfare", "policy", "claim", "sea", "military"], XL = ((G.automation || {}).expansion || {}).levels || [];
                 if (!Array.isArray(A.levels) || !A.levels.length) err("ai", "levels must be a non-empty list");
                 else {
                     if (!Number.isInteger(A.defaultLevel) || A.defaultLevel < 0 || A.defaultLevel >= A.levels.length) err("ai", "defaultLevel must be the index of one of the levels");

@@ -131,30 +131,57 @@ const allowed = (b, x, y) => { // terrain and "next to water"-style placement ru
 };
 
 // A shore tile that Colonise by sea claimed for a port is kept free (t.hold) until there is a port, so the building automation does not fill it first.
-const heldFrom = (S, t, b) => !!t.hold && !!(S.auto && S.auto.sea) && typeof berths === "function" && !berths(S, "boats") && !(b.effects || []).some(e => e.type === "port");
+const heldFrom = (S, t, b) => !!t.hold && !!(S.auto && S.auto.sea) && typeof berths === "function" && !berths(S, colonyPool()) && !(b.effects || []).some(e => e.type === "port");
 
-const canPlace = (S, b) => owned(S).some(t => !t.b && allowed(b, t.x, t.y) && !heldFrom(S, t, b));
+// Towns: the town centre and every building with "town": true in the data (the Town Hall). A town is a hauling depot and a hub the settlement grows around; a building with
+// "spacing": n can only go at least n tiles from every town, so a second town means a new region (an overseas colony), not a bigger home.
+const towns = S => S.bld && S.bld.townhall ? [S.center, ...owned(S).filter(t => t.b && t.b !== "center" && bOf(t.b).town)] : [S.center];
+const townDist = (tw, p) => tw.reduce((m, q) => Math.min(m, dist(p, q)), Infinity);
+const spaceOk = (b, tw, t) => !b.spacing || townDist(tw, t) >= b.spacing;
 
-const claimable = (S, x, y) => !S.own[K(x, y)] && !WS.owner.has(K(x, y)) && nb4.some(([dx, dy]) => S.own[K(x + dx, y + dy)]);
+const canPlace = (S, b) => { const tw = b.spacing ? towns(S) : null; return owned(S).some(t => !t.b && allowed(b, t.x, t.y) && !heldFrom(S, t, b) && (!tw || spaceOk(b, tw, t))); };
+
+// On foot you can claim a chain of water tiles only up to a limit (land.water in the data: a base number, raised by techs), so a settlement cannot bridge an ocean tile by tile;
+// a river or a narrow strait can be crossed, anything wider has to go by sea (colony.js). waterSpan is how many water tiles the chain through this tile would be, counting it.
+const waterMax = S => { const w = (G.land && G.land.water) || {}; let m = w.base ?? Infinity; Object.keys(w.tech || {}).forEach(q => { if (S.tech[q] && w.tech[q] > m) m = w.tech[q]; }); return m; };
+
+function waterSpan(S, x, y, max) { // the claimed water tiles in a row ending at this one, counting it, as far as an owned land tile: Infinity if there is none within max
+    let ring = [[x, y]]; const seen = new Set([K(x, y)]);
+    for (let d = 1; d <= max && ring.length; d++) {
+        const next = [];
+        for (const [cx, cy] of ring) for (const [dx, dy] of nb4) {
+            const nx = cx + dx, ny = cy + dy, k = K(nx, ny); if (seen.has(k) || !S.own[k]) continue; seen.add(k);
+            if (!TD[terrainAt(nx, ny)].water) return d;
+            next.push([nx, ny]);
+        }
+        ring = next;
+    }
+    return Infinity;
+}
+
+const claimable = (S, x, y) => !S.own[K(x, y)] && !WS.owner.has(K(x, y)) && nb4.some(([dx, dy]) => S.own[K(x + dx, y + dy)]) && (!TD[terrainAt(x, y)].water || waterSpan(S, x, y, waterMax(S)) <= waterMax(S));
 
 function haul(S, id) { // delivery efficiency: mean distance from owned deposit tiles to the nearest depot
     if (!RUN(S).hc) {
         RUN(S).hc = {};
-        const ts = owned(S), depots = ts.filter(t => isDepot(t.b)), M = G.map;
+        const ts = owned(S), depots = ts.filter(t => isDepot(t.b)), M = G.map, tw = towns(S), lk = tw.length > 1 && typeof colonyLink === "function" ? colonyLink(S) : 1;
+        const colonial = t => { let bi = 0, bd = Infinity; tw.forEach((q, i) => { const d = dist(t, q); if (d < bd) { bd = d; bi = i; } }); return bi > 0; }; // nearer a colony town than the capital
         G.deposits.forEach(d => {
             const mine = ts.filter(t => dterr(d).includes(terrainAt(t.x, t.y)));
             const avg = mine.length ? mine.reduce((a, t) => a + Math.min(...depots.map(p => dist(t, p))), 0) / mine.length : 0;
-            RUN(S).hc[d.id] = { avg, eff: Math.max(M.minEfficiency, 1 - M.distancePenalty * Math.max(0, avg - M.freeRadius)) };
+            let eff = Math.max(M.minEfficiency, 1 - M.distancePenalty * Math.max(0, avg - M.freeRadius));
+            if (lk < 1 && mine.length) eff *= mine.reduce((a, t) => a + (colonial(t) ? lk : 1), 0) / mine.length; // goods from colony land reach home only as fast as the boats allow (pools.js)
+            RUN(S).hc[d.id] = { avg, eff };
         });
     }
     return RUN(S).hc[id];
 }
 
 function bestTile(S, bid) { // depots go where hauling improves most; everything else hugs the town centre
-    const b = bOf(bid), cand = owned(S).filter(t => !t.b && allowed(b, t.x, t.y) && !heldFrom(S, t, b));
+    const b = bOf(bid), tw = towns(S), cand = owned(S).filter(t => !t.b && allowed(b, t.x, t.y) && !heldFrom(S, t, b) && spaceOk(b, tw, t));
     if (!cand.length) return null;
     const depot = b.effects.some(e => e.type === "depot");
-    if (!depot) return cand.reduce((best, t) => (dist(t, S.center) < dist(best, S.center) ? t : best), cand[0]);
+    if (!depot) return cand.reduce((best, t) => (townDist(tw, t) < townDist(tw, best) ? t : best), cand[0]);
     // a depot: work out how much each candidate would shorten every deposit's mean haul. The distance of every deposit tile to its nearest
     // depot is computed once; a candidate only has to compare against that, instead of re-running haul() for each tile.
     const ts = owned(S), depots = ts.filter(t => isDepot(t.b)), M = G.map;
@@ -168,7 +195,7 @@ function bestTile(S, bid) { // depots go where hauling improves most; everything
         if (!o.mine.length) return a + o.w;
         let sum = 0; for (let i = 0; i < o.mine.length; i++) sum += Math.min(o.m0[i], dist(o.mine[i], t));
         return a + effOf(sum / o.mine.length) * o.w;
-    }, 0) - dist(t, S.center) * 1e-3;
+    }, 0) - townDist(tw, t) * 1e-3;
     let best = cand[0], top = -Infinity;
     cand.forEach(t => { const v = score(t); if (v > top) { top = v; best = t; } });
     return best;

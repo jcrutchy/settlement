@@ -15,7 +15,7 @@ async function land(level) { // two neighbours at an AI level, 30 game minutes: 
 
     A.run("addRival(__S)");
     ok(A.run("__S.aiLevel === undefined && __S.rivals[0].st.aiP === undefined && __S.rivals[0].st.autoExpand === undefined"), "the default level stores nothing, so a neighbour plays exactly as before");
-    ok(A.run("AUTO_ALL.every(k => __S.rivals[0].st.auto[k] === true)"), "the default level uses every automation");
+    ok(A.run("AUTO_ALL.every(k => __S.rivals[0].st.auto[k] === (k !== 'military'))"), "the default level uses every automation but the military (that starts at Sharp)");
 
     A.run(`setAiLevel(__S, ${hi})`);
     ok(A.run(`__S.aiLevel === ${hi} && __S.rivals[0].st.autoExpand === aiLevels()[${hi}].expand && __S.rivals[0].st.aiP.every === aiLevels()[${hi}].every && __S.rivals[0].st.aiP.contest === aiLevels()[${hi}].contest`), `the top level (${names[hi]}) sets the neighbour's expansion, pace and rivalry`);
@@ -29,7 +29,7 @@ async function land(level) { // two neighbours at an AI level, 30 game minutes: 
     ok(A.run(`__S.aiLevel === ${hi} && __S.rivals[0].st.aiP.every === aiLevels()[${hi}].every`), "the AI level survives a save and load");
 
     A.run(`setAiLevel(__S, ${def})`);
-    ok(A.run("__S.aiLevel === undefined && __S.rivals.every(r => r.st.aiP === undefined && r.st.autoExpand === undefined && AUTO_ALL.every(k => r.st.auto[k] === true))"), "going back to the default level clears everything again");
+    ok(A.run("__S.aiLevel === undefined && __S.rivals.every(r => r.st.aiP === undefined && r.st.autoExpand === undefined && AUTO_ALL.every(k => r.st.auto[k] === (k !== 'military')))"), "going back to the default level clears everything again");
 
     A.run(`__S = startNew(26, __S, { ...GP.newGame.presets.find(p => p.id === "relaxed").values, rivals: 2, aiLevel: ${hi} })`);
     ok(A.run(`__S.aiLevel === ${hi} && __S.rivals.length === 2 && __S.rivals.every(r => r.st.autoExpand === aiLevels()[${hi}].expand)`), "the New Game option sets the level of the neighbours it adds");

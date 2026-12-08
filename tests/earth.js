@@ -41,7 +41,9 @@ async function check(cfg) {
         A.run("setWorld(1, null)"); A.reload();
         ok(A.run("WWRAP === true && WMAPID === \"" + id + "\""), "a save and load brings wrap-around back");
         A.run(`__S.own = {}; __S.own[K(${-ox}, 0)] = { x: ${-ox}, y: 0, b: null }; rebuildWorld(__S); __S.res.wood = 1e6; __S.res.stone = 1e6; __S.res.planks = 1e6;`);
+        A.run("globalThis.__waterLimit = G.land.water; G.land.water = undefined"); // the seam tile is open sea here, so take the on-foot water limit (waterclaim.js) out of this check
         ok(A.run(`claimable(__S, ${-ox - 1}, 0) && claimable(__S, ${ox}, 0) && claimAt(__S, ${-ox - 1}, 0) && !!__S.own[K(${ox}, 0)] && !claimable(__S, ${ox}, 0)`), "land can be claimed across the seam, and it is the same tile on either side");
+        A.run("G.land.water = globalThis.__waterLimit");
         A.run(`__S = startNew(26, __S, ${vals('mapstart: "Honshu"')})`);
         ok(A.run("WWRAP === false && __S.wrap === undefined"), "without the option the map does not wrap");
     } else {

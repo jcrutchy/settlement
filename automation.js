@@ -124,7 +124,7 @@ function foodPlan(S, R) { // food is draining and no job has a free slot: the ch
         if (netOf(R, k) >= 0 || S.res[k] > 0.3 * capOf(S, k)) continue;
         const slotted = G.jobs.filter(j => j.slots && j.outputs[k]);
         if (slotted.some(j => S.unlocked["job:" + j.id] && S.jobs[j.id] < slotCap(S, j))) continue;
-        const cand = G.buildings.filter(b => S.unlocked["bld:" + b.id] && canPlace(S, b) && slotted.some(j => j.slots.building === b.id && (!j.deposit || S.dep[j.deposit].cap > 0))).sort((x, y) => sum(costOf(S, x)) - sum(costOf(S, y)));
+        const cand = G.buildings.filter(b => b.auto !== false && S.unlocked["bld:" + b.id] && canPlace(S, b) && slotted.some(j => j.slots.building === b.id && (!j.deposit || S.dep[j.deposit].cap > 0))).sort((x, y) => sum(costOf(S, x)) - sum(costOf(S, y)));
         if (cand[0]) return { b: cand[0], cost: costOf(S, cand[0]) };
     }
     return null;
@@ -179,7 +179,7 @@ function depotPlan(S) { // workers are hauling over long distances: a depot buil
     if (!G.deposits.some(d => workers(d) > 0 && haul(S, d.id).eff < 0.75)) return null;
     const score = () => G.deposits.reduce((a, d) => a + haul(S, d.id).eff * (1 + workers(d)), 0);
     let best = null, topGain = 0.05;
-    G.buildings.filter(b => S.unlocked["bld:" + b.id] && b.effects.some(e => e.type === "depot")).forEach(b => {
+    G.buildings.filter(b => b.auto !== false && S.unlocked["bld:" + b.id] && b.effects.some(e => e.type === "depot")).forEach(b => {
         const t = bestTile(S, b.id); if (!t) return;
         const before = score(); t.b = b.id; RUN(S).hc = null; const gain = score() - before; t.b = null; RUN(S).hc = null;
         if (gain > topGain) { topGain = gain; best = b; }
@@ -195,7 +195,7 @@ function capacityPlan(S, R) { // the best capacity building for the stockpiles t
     const need = storageNeeds(S, R); if (!need.size) return null;
     let best = null, top = 0;
     G.buildings.forEach(b => {
-        if (!S.unlocked["bld:" + b.id]) return;
+        if (b.auto === false || !S.unlocked["bld:" + b.id]) return;
         const val = b.effects.filter(e => e.type === "capacity" && (e.resource === "*" || need.has(e.resource))).reduce((a, e) => a + e.value * (e.resource === "*" ? need.size : 1), 0);
         if (!val) return;
         const sc = val / (1 + sum(costOf(S, b)) / 100); if (sc > top) { top = sc; best = b; }
@@ -209,7 +209,7 @@ function autoHousing(S, reserve) { // build the best affordable housing when the
     const gain = b => b.effects.filter(e => e.type === "housing").reduce((a, e) => a + e.value, 0);
     let best = null, top = 0;
     G.buildings.forEach(b => {
-        if (!S.unlocked["bld:" + b.id] || !gain(b) || !canPlace(S, b)) return;
+        if (b.auto === false || !S.unlocked["bld:" + b.id] || !gain(b) || !canPlace(S, b)) return;
         const c = costOf(S, b); if (!afford1(S, c, 1.1) || !keeps(S, c, reserve)) return;
         const sc = gain(b) / (1 + sum(c) / 100); if (sc > top) { top = sc; best = b; }
     });
@@ -242,13 +242,13 @@ function autoClaim(S, force, reserve) { // when building space runs out, or a wa
         for (let r = 0; r <= 10; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r && goal.has(terrainAt(x + dx, y + dy))) return r;
         return 99;
     };
-    let best = null, top = -Infinity;
+    let best = null, top = -Infinity; const tw = towns(S); // claims lean towards the nearest town, so a colony grows around its own Town Hall
     owned(S).forEach(t => nb4.forEach(([dx, dy]) => {
         const x = t.x + dx, y = t.y + dy; if (!claimable(S, x, y)) return;
         const tid = terrainAt(x, y), td = TD[tid], d0 = toward(x, y);
         let room = 0, contested = 0; // AI only: unclaimed land beyond this tile, and whether someone else already holds a neighbour of it
         if (ai) { for (let ey = -1; ey <= 1; ey++) for (let ex = -1; ex <= 1; ex++) if (ex || ey) { const k2 = K(x + ex, y + ey); if (!WS.owner.has(k2) && !TD[terrainAt(x + ex, y + ey)].water) room++; } nb4.forEach(([ex, ey]) => { const o = WS.owner.get(K(x + ex, y + ey)); if (o && o.pid !== S.pid) contested = 1; }); }
-        const sc = (td.water ? -3 : 1) - dist({ x, y }, S.center) * (ai ? 0.1 : 0.3) + room * 0.25 + contested * 1.5 * ((S.aiP && S.aiP.contest) ?? 1) + (G.deposits.some(d => dterr(d).includes(tid) && S.dep[d.id].cap === 0) ? 1.5 : 0) + (d0 === 0 ? 4 : Math.max(0, 3 - 0.4 * d0)) + (shore ? Math.max(0, 6 - 0.4 * dist({ x, y }, shore)) : 0);
+        const sc = (td.water ? -3 : 1) - townDist(tw, { x, y }) * (ai ? 0.1 : 0.3) + room * 0.25 + contested * 1.5 * ((S.aiP && S.aiP.contest) ?? 1) + (G.deposits.some(d => dterr(d).includes(tid) && S.dep[d.id].cap === 0) ? 1.5 : 0) + (d0 === 0 ? 4 : Math.max(0, 3 - 0.4 * d0)) + (shore ? Math.max(0, 6 - 0.4 * dist({ x, y }, shore)) : 0);
         if (sc > top) { top = sc; best = [x, y]; }
     }));
     if (!best) return false;
@@ -319,7 +319,7 @@ function welfarePlan(S) { // the building that best lifts the gauge whose target
     (G.gauges || []).forEach(g => { const gap = gaugeTarget(S, g, sig) - (g.warn ?? ((g.low || {}).at ?? 0.5) + 0.1); if (gap < worst) { worst = gap; gauge = g; } });
     if (!gauge) return null;
     let best = null, top = 0;
-    G.buildings.filter(b => S.unlocked["bld:" + b.id] && canPlace(S, b)).forEach(b => {
+    G.buildings.filter(b => b.auto !== false && S.unlocked["bld:" + b.id] && canPlace(S, b)).forEach(b => {
         const gain = b.effects.reduce((a, e) => a + (e.type === "gauge" && e.resource === gauge.id ? e.value : 0), 0), sc = gain / (1 + sum(costOf(S, b)) / 200);
         if (sc > top) { top = sc; best = b; }
     });
@@ -340,8 +340,8 @@ function seaPlan(S) { // the shore worth settling by sea: it gives a deposit you
     return best;
 }
 
-const portBuildings = S => G.buildings.filter(b => S.unlocked["bld:" + b.id] && b.effects.some(e => e.type === "port"));
-const portTime = S => !berths(S, "boats") && ((expandOf(S).spare ?? 2) >= 4 || frontier(S).length < 6); // no port yet, and it is time for one: land runs short on foot, or at once from the Expansive level up
+const portBuildings = S => G.buildings.filter(b => b.auto !== false && S.unlocked["bld:" + b.id] && b.effects.some(e => e.type === "port"));
+const portTime = S => !berths(S, colonyPool()) && ((expandOf(S).spare ?? 2) >= 4 || frontier(S).length < 6); // no port yet, and it is time for one: land runs short on foot, or at once from the Expansive level up
 
 function portPlan(S) { // the cheapest port you could build now on a shore tile of your own, when it is time for one
     if (!portTime(S)) return null;
@@ -363,20 +363,68 @@ function seaShore(S) { // with Colonise by sea on and a port wanted but no shore
     return shoreTarget(S);
 }
 
-function autoSea(S, R, rs) { // colonise by sea: build the first port when it is time, then, with somewhere worth settling, build a boat (one at a time) and send it, paying out of what higher priorities are not saving for
+function townPlan(S) { // a shore worth founding a colony town on: Navigation is known, there is room under the limit (automation.towns), the settlement is big enough and short of land at home
+    const T = (G.automation && G.automation.towns) || {};
+    if (!S.unlocked["bld:townhall"] || towns(S).length - 1 >= (T.max ?? 2) || S.pop < (T.minPop ?? 40)) return null;
+    const X = expandOf(S); if (!(frontier(S).length < 6 || (X.spare ?? 2) >= 4)) return null;
+    const mine = {}; owned(S).forEach(t => { const tid = terrainAt(t.x, t.y); G.deposits.forEach(d => { if (dterr(d).includes(tid)) mine[d.id] = (mine[d.id] || 0) + 1; }); });
+    let best = null, top = 0; // the shore with the most deposits (a deposit you lack counts most), not too far to sail; the Town Hall's price is part of the cost
+    seaReach(S).forEach(e => {
+        const tid = terrainAt(e.x, e.y); let sc = 0;
+        G.deposits.forEach(d => { if (dterr(d).includes(tid)) sc += mine[d.id] ? 1 / (1 + mine[d.id]) : 4; });
+        sc -= 0.03 * e.dist; if (sc <= top || sc < 1) return;
+        const tg = seaTarget(S, e.x, e.y, true); if (tg) { top = sc; best = tg; }
+    });
+    return best;
+}
+
+function berthBuilding(S, id) { // the cheapest building you could place now that gives berths to this pool
+    let best = null, bc = Infinity;
+    G.buildings.forEach(b => { if (b.auto === false || !S.unlocked["bld:" + b.id] || !b.effects.some(e => e.type === "berths" && e.pool === id) || !canPlace(S, b)) return; const c = sum(b.cost); if (c < bc) { bc = c; best = b; } });
+    return best;
+}
+
+function fleetStep(S, id, want, rs, R) { // grows a fleet pool towards want: a building with berths for it when there is no berth left, then one unit at a time
+    if (typeof buildUnit !== "function") return false; // (pools.js is not loaded in every test)
+    const d = poolDef(id), p = poolPeek(S, id); if (!d || p.n + p.q.length >= want) return false;
+    if (p.n + p.q.length >= berths(S, id)) { const b = berthBuilding(S, id); return b ? buyBuilding(S, b, rs, R) : false; }
+    return p.q.length === 0 && afford1(S, d.supply.cost, 1.5) && keeps(S, d.supply.cost, rs) ? buildUnit(S, id) : false;
+}
+
+function autoTransport(S, R, rs) { // with colony towns, keep goods flowing home: transport boats up to what the colonies can use, and a harbour for their berths
+    if (typeof colonyLink !== "function") return false;
+    const n = towns(S).length - 1; if (n < 1 || colonyLink(S) >= 1) return false;
+    const want = n * (((G.land || {}).link || {}).maxBoats ?? 2); let acted = false;
+    (G.pools || []).filter(p => p.role === "haul").forEach(d => { if (!acted) acted = fleetStep(S, d.id, want, rs, R); });
+    return acted;
+}
+
+function autoMilitary(S, R, rs) { // an army and a fleet in proportion to the settlement: soldiers per head of population, warships for the home port and each colony town
+    if (typeof buildUnit !== "function") return false;
+    const M = (G.automation && G.automation.military) || {};
+    for (const d of (G.pools || [])) {
+        if (d.role !== "war" || !d.supply || d.supply.type !== "built") continue;
+        const want = d.domain === "sea" ? (typeof ports === "function" && ports(S).length ? (M.shipsBase ?? 1) + (towns(S).length - 1) * (M.shipsPerColony ?? 1) : 0) : Math.floor(S.pop * (M.soldiersPerPop ?? 0.08));
+        if (want > 0 && fleetStep(S, d.id, want, rs, R)) return true;
+    }
+    return false;
+}
+
+function autoSea(S, R, rs) { // colonise by sea: build the first port when it is time, then keep transport boats for any colony towns and, with somewhere worth settling (a town site first), build a boat (one at a time) and send it, paying out of what higher priorities are not saving for
     if (typeof seaReach !== "function") return false;
-    if (!berths(S, "boats")) { const pb = portPlan(S); return pb ? buyBuilding(S, pb, rs, R) : false; } // no shore of your own yet: autoClaim heads for it (seaShore)
-    const tg = seaPlan(S); if (!tg) return false;
-    const X = expandOf(S), d = poolDef("boats"), pi = poolInfo(S, "boats"), m = X.margin ?? 1.5;
+    if (!berths(S, colonyPool())) { const pb = portPlan(S); return pb ? buyBuilding(S, pb, rs, R) : false; } // no shore of your own yet: autoClaim heads for it (seaShore)
+    if (autoTransport(S, R, rs)) return true;
+    const tg = townPlan(S) || seaPlan(S); if (!tg) return false;
+    const X = expandOf(S), d = poolDef(colonyPool()), pi = poolInfo(S, colonyPool()), m = X.margin ?? 1.5;
     if (pi.free > 0) { // a boat is waiting: sail if the price is covered, otherwise save up for it (within reach), so land on foot does not spend it first
-        if (afford1(S, tg.cost, m) && keeps(S, tg.cost, rs)) return expedition(S, tg.x, tg.y);
+        if (afford1(S, tg.cost, m) && keeps(S, tg.cost, rs)) return expedition(S, tg.x, tg.y, tg.town);
         if (Object.keys(tg.cost).every(k => S.res[k] >= tg.cost[k] * 0.3 || netOf(R, k) > 0.01)) addReserve(S, rs, tg.cost, R);
         return false;
     }
     return pi.queued === 0 && pi.n < pi.cap && afford1(S, d.supply.cost, m) && keeps(S, d.supply.cost, rs) ? buildBoat(S) : false;
 }
 
-const AUTO_KEYS = { food: "feed", storage: "storage", research: "research", production: "production", housing: "housing", welfare: "welfare", policy: "policy", land: "claim", sea: "sea" };
+const AUTO_KEYS = { food: "feed", storage: "storage", research: "research", production: "production", housing: "housing", welfare: "welfare", policy: "policy", land: "claim", sea: "sea", military: "military" };
 
 const AUTO_STEPS = {
     food: (S, R, rs) => { if (autoFeed(S, R)) return true; const f = foodPlan(S, R); return f ? buyBuilding(S, f.b, rs, R) : false; },
@@ -387,7 +435,8 @@ const AUTO_STEPS = {
     welfare: (S, R, rs) => { const b = welfarePlan(S); return b ? buyBuilding(S, b, rs, R) : false; },
     policy: (S, R, rs) => autoPolicy(S, R, rs),
     land: (S, R, rs) => autoClaim(S, false, rs),
-    sea: (S, R, rs) => autoSea(S, R, rs)
+    sea: (S, R, rs) => autoSea(S, R, rs),
+    military: (S, R, rs) => autoMilitary(S, R, rs)
 };
 
 function autoOrder(S) { // the player's order first, then any categories they have not placed

@@ -11,16 +11,19 @@ function bindEvents() {
     $("push-gist-btn").onclick = () => push(false);
     $("pull-gist-btn").onclick = pull;
     $("claim-tile-btn").onclick = claimTile;
-    $("sea-btn").onclick = seaTile;
+    $("sea-btn").onclick = seaTile; $("town-btn").onclick = seaTown;
     $("move-btn").onclick = startMove; bindMap();
     $("demolish-btn").onclick = () => armed($("demolish-btn"), "Tap again: demolish", () => demolish(S, selTile), selTile);
     $("local-save-btn").onclick = () => { saveLocal(); log(S, "Game saved locally."); };
     $("hard-reset-btn").onclick = openNewGame;
-    $("ng-cancel").onclick = () => $("newgame-panel").classList.add("hidden");
+    $("export-btn").onclick = exportSave;
+    $("import-btn").onclick = () => $("import-file").click();
+    $("import-file").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; await importSave(f); };
+    $("ng-cancel").onclick = () => { $("newgame-panel").classList.add("hidden"); $("ng-note").style.display = "none"; };
     $("ng-start").onclick = async () => {
         const t = $("seed-in").value.trim();
         if (ngVals.map) { try { $("ng-start").disabled = true; await ensureMap(ngVals.map); } catch (e) { alert("Could not load the map: " + e.message); return; } finally { $("ng-start").disabled = false; } }
-        newRun(t ? toSeed(t) : randSeed(), ngVals); saveLocal(); $("newgame-panel").classList.add("hidden"); $("seed-in").value = "";
+        newRun(t ? toSeed(t) : randSeed(), ngVals); saveLocal(); $("newgame-panel").classList.add("hidden"); $("ng-note").style.display = "none"; $("seed-in").value = "";
         renderAll(); renderDisplayUI(); log(S, `New run started (seed ${S.seed}).`);
     };
     window.addEventListener("pagehide", saveLocal);
@@ -55,10 +58,14 @@ async function init() {
     document.title = G.meta.title; $("game-h1").textContent = G.meta.title;
     S = loadLocal();
     if (S && S.map) await ensureMap(S.map); // a failure here stops the start-up with a message and leaves the save untouched
-    if (S) { loadState(S); recenter(); } else newRun(randSeed());
+    if (S) { try { loadState(S); recenter(); } catch (e) { console.error(e); saveProblem = "Your saved game could not be loaded (" + e.message + ")."; S = null; try { localStorage.setItem(KEY + "_unusable", localStorage.getItem(KEY)); } catch (e2) { /* no room to keep a copy */ } } }
+    if (!S) newRun(randSeed());
     await loadSettings(); mountPanels(); applyLayout(); window.addEventListener("resize", applyLayout); await useRenderer(); renderDisplayUI();
     loadCredsUI(); syncUI(); bindEvents(); bindDelegates(); startLinkMain();
     advance(S); checkUnlocks(S); renderAll();
+    if (saveProblem) { // an old or damaged save: a fresh game is already running behind; the New Game panel says why and lets the player choose its settings
+        openNewGame(); const n = $("ng-note"); n.textContent = saveProblem + " Saves are not carried over between incompatible versions, so a new game has been started. Choose its settings below, or press Cancel to keep this random one."; n.style.display = ""; saveProblem = null;
+    }
     let ticks = 0;
     setInterval(() => {
         const a = advance(S), b = runAuto(S);

@@ -16,7 +16,11 @@ If you change rules or balance on purpose, the hashes will differ; run `node tes
 - `expansion.js`: the automation expansion level (the default level is the old behaviour; higher levels hold more land). Takes about 40 s.
 - `zoom.js`: the zoomed-out world view (zoom limit from the map width, coarse blocks, wrapped copies of your town).
 - `colonyui.js`: the colony UI (panel, Settle by sea button, shore rings).
-- `pools.js`: the shared pool API (settlers and boats answer poolInfo alike; reading settlers stores nothing).
+- `pools.js`: the shared pool API (settlers and fleet pools answer poolInfo alike; reading settlers stores nothing; boats and transports berth, build and launch the same way).
+- `military.js`: soldiers and warships (berths, strength), automation of the military, transports and town founding, and which AI skill levels use them.
+- `towns.js`: the Town Hall (a second town: depot, housing, 12-tile spacing, never built by automation), founding a town by sea, and transport boats carrying goods home from colony land.
+- `waterclaim.js`: the on-foot limit on claiming water in a row (2 tiles, 4 with Seafaring; straits can be crossed, oceans cannot).
+- `save.js`: saves of another version, damaged or foreign files are refused with a reason; the unusable save is kept; JSON import replaces the game only when valid.
 - `autosea.js`: Colonise by sea automation (builds boats and settles shore by itself; does nothing when off, without a port or without means).
 - `colony.js`: colony boats and sea expeditions (ports give berths and reach, boats are built and sail, an expedition settles a shore tile, refunds, saves).
 - `flows.js`: the resource flow lines (routes match the hauling model, show only when zoomed in, pulses move).

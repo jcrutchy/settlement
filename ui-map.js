@@ -38,6 +38,12 @@ function seaTile() { // send a colony boat to the selected shore tile
     if (expedition(S, x, y)) { selTile = null; renderAll(); }
 }
 
+function seaTown() { // send a colony boat to found a town on the selected shore tile
+    if (!selTile) return;
+    const [x, y] = selTile.split(",").map(Number);
+    if (expedition(S, x, y, true)) { selTile = null; renderAll(); }
+}
+
 function renderMap() { // info line and buttons, then the canvas
     const cb = $("claim-tile-btn"), mb = $("move-btn"), db = $("demolish-btn"), mv = placing !== null;
     const xy = selTile ? selTile.split(",").map(Number) : null, t = selTile ? S.own[selTile] : null;
@@ -46,13 +52,16 @@ function renderMap() { // info line and buttons, then the canvas
     if (!mv && xy) {
         const tid = terrainAt(xy[0], xy[1]), ds = G.deposits.filter(q => dterr(q).includes(tid));
         const ll = tileLL(xy[0], xy[1]);
-        msg = `${tid} (${xy[0]}, ${xy[1]})${ll ? " · " + fmtLL(ll) : ""}${ds.map(d => ` · ${tileCap(d, xy[0], xy[1])} ${d.name.toLowerCase()}`).join("")} · ${t ? (t.b ? (t.b === "center" ? "town centre" : bOf(t.b).name) : "yours, empty") : foreignAt(S, xy[0], xy[1]) ? "held by " + foreignAt(S, xy[0], xy[1]).name : claimable(S, xy[0], xy[1]) ? "next to your land" : seaTarget(S, xy[0], xy[1]) ? "shore in reach of your ports" : "out of reach"}`;
+        msg = `${tid} (${xy[0]}, ${xy[1]})${ll ? " · " + fmtLL(ll) : ""}${ds.map(d => ` · ${tileCap(d, xy[0], xy[1])} ${d.name.toLowerCase()}`).join("")} · ${t ? (t.b ? (t.b === "center" ? "town centre" : bOf(t.b).name) : "yours, empty") : foreignAt(S, xy[0], xy[1]) ? "held by " + foreignAt(S, xy[0], xy[1]).name : claimable(S, xy[0], xy[1]) ? "next to your land" : seaTarget(S, xy[0], xy[1]) ? "shore in reach of your ports" : TD[tid].water && nb4.some(([dx, dy]) => S.own[K(xy[0] + dx, xy[1] + dy)]) ? `too far out to claim on foot (${waterMax(S)} water tiles at most)` : "out of reach"}`;
     }
     $("tile-info").textContent = msg;
     cb.style.display = !mv && xy && !t && claimable(S, xy[0], xy[1]) ? "" : "none";
     cb.textContent = `Claim (${costStr(claimCost(S))})`;
     const sb = $("sea-btn"), tg = !mv && xy && !t && !claimable(S, xy[0], xy[1]) ? seaTarget(S, xy[0], xy[1]) : null; // a shore tile in reach of a port: settle it by boat
     sb.style.display = tg ? "" : "none";
+    const tb = $("town-btn"), tt = !mv && xy && !t && !claimable(S, xy[0], xy[1]) ? seaTarget(S, xy[0], xy[1], true) : null; // and, with the tech and room, found a town there
+    tb.style.display = tt ? "" : "none";
+    if (tt) { tb.textContent = `Found a town by sea (${costStr(tt.cost)}, ${dur(tt.secs)} out)`; tb.disabled = boatsFree(S) < 1 || !afford(S, tt.cost); }
     if (tg) { sb.textContent = `Settle by sea (${costStr(tg.cost)}, ${dur(tg.secs)} out)`; sb.disabled = boatsFree(S) < 1 || !afford(S, tg.cost); }
     mb.style.display = db.style.display = canEdit ? "" : "none";
     if (canEdit) { mb.textContent = `Move (${costStr(moveCost(S, bOf(t.b)))})`; if (!(armedBtn === db && armedCtx === selTile)) { if (armedBtn === db) armedBtn = null; db.textContent = "Demolish"; } } // a pending confirm survives re-renders
@@ -170,7 +179,7 @@ function drawFar(c, W, H) { // zoomed far out: flat colour blocks (one per s x s
     mark(S, "#ffffff", 0.32, "#fde68a");
     c.textAlign = "center"; c.textBaseline = "middle"; // town centres, so you can always find your way back
     const icon = (ct, ic) => { const py = PY(ct.y + 0.5); if (py < -20 || py > H + 20) return; for (const x of copies(ct.x)) { const px = PX(x + 0.5); if (px < -20 || px > W + 20) continue; c.font = Math.max(12, Math.round(z * 4)) + "px sans-serif"; c.fillText(ic, px, py); } };
-    (S.rivals || []).forEach(r => icon(r.st.center, r.icon)); icon(S.center, G.map.centerIcon);
+    (S.rivals || []).forEach(r => icon(r.st.center, r.icon)); icon(S.center, G.map.centerIcon); towns(S).slice(1).forEach(t => icon(t, bOf("townhall").icon));
     if (selTile && S.own[selTile]) { const o = S.own[selTile]; c.strokeStyle = "#e2e8f0"; c.lineWidth = 2; c.strokeRect(PX(o.x) + 1, PY(o.y) + 1, Math.max(2, z - 2), Math.max(2, z - 2)); }
 }
 
@@ -225,6 +234,7 @@ Settlement.panel({
 <div class="button-row" style="margin: 10px 0; align-items: center;">
     <button id="claim-tile-btn" style="display:none;">Claim tile</button>
     <button id="sea-btn" style="display:none;">Settle by sea</button>
+    <button id="town-btn" style="display:none;">Found a town by sea</button>
     <button id="move-btn" style="display:none;">Move</button>
     <button id="demolish-btn" class="btn-danger" style="display:none;">Demolish</button>
     <span id="tile-info" class="hint" style="margin: 0;"></span>

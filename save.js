@@ -13,9 +13,45 @@ function saveLocal() { // a second-screen window only shows a copy of the game: 
     catch (e) { if (!saveFailed) { saveFailed = true; log(S, "Could not save in this browser (" + e.message + "). Push to the cloud or free some browser storage."); } }
 }
 
-function loadLocal() {
-    try { const p = JSON.parse(localStorage.getItem(KEY)); if (p && p.version === 4) return p; } catch (e) { console.error(e); }
-    return null;
+let saveProblem = null; // why the saved game could not be used at start-up; the New Game panel tells the player (main.js)
+
+function checkSave(p, where) { // a parsed save from storage, the cloud or a file: returns it, or throws an Error whose message says in plain words why it cannot be used
+    if (!p || typeof p !== "object" || p.version === undefined) throw new Error(`${where} is not a Settlement save.`);
+    if (p.version !== SAVE_VERSION) throw new Error(`${where} was made by an incompatible version of the game (save format ${p.version}; this version needs ${SAVE_VERSION}).`);
+    if (!p.own || !p.res || !p.bld) throw new Error(`${where} is damaged: parts of the settlement are missing.`);
+    return p;
+}
+
+function readSave(text, where) { let p; try { p = JSON.parse(text); } catch (e) { throw new Error(`${where} is not a Settlement save (it is not valid JSON).`); } return checkSave(p, where); }
+
+function loadLocal() { // the browser's own save, or null (and saveProblem says why, if there was one that could not be used)
+    let raw = null; try { raw = localStorage.getItem(KEY); } catch (e) { console.error(e); }
+    if (!raw) return null;
+    try { return readSave(raw, "Your saved game"); }
+    catch (e) { saveProblem = e.message; try { localStorage.setItem(KEY + "_unusable", raw); } catch (e2) { /* no room to keep a copy */ } return null; } // the unusable save is kept under another key, not overwritten silently
+}
+
+function exportSave() { // downloads the game as a .json file, for backups and for moving between browsers
+    if (LINK.sat) return;
+    advance(S); saveLocal();
+    const blob = new Blob([JSON.stringify(S)], { type: "application/json" }), a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = `settlement-${S.seed}-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    log(S, "Game exported to a file.");
+}
+
+async function adoptSave(p, cloudRev) { // replaces the running game with a checked save (from the cloud or a file)
+    if (p.map) await ensureMap(p.map);
+    S = p; S.cloudRev = cloudRev ?? S.rev; placing = selTile = null; loadState(S); recenter(); advance(S); saveLocal(); renderAll(); renderDisplayUI();
+}
+
+async function importSave(file) { // a file the player chose: it must be a save of this version; it replaces the current game only after a confirmation
+    if (LINK.sat || !file) return;
+    try {
+        const p = readSave(await file.text(), "That file");
+        if (!confirm(`Replace your current game with the one in this file (seed ${p.seed}, saved ${new Date(p.lastTick).toLocaleString()})? Your current game will be lost unless you exported it.`)) return;
+        await adoptSave(p, p.cloudRev); log(S, "Game loaded from a file.");
+    } catch (e) { alert("Could not load the file: " + e.message); }
 }
 
 function setStatus(msg, isErr) { const el = $("sync-status"); el.style.color = isErr ? "var(--danger)" : "var(--accent)"; el.textContent = msg; }
@@ -54,7 +90,7 @@ async function push(auto) {
     try {
         if (!auto) setStatus("Checking cloud save...");
         const cloud = await gistGet(c);
-        if (cloud && cloud.version === 4 && cloud.rev > S.cloudRev) {
+        if (cloud && cloud.version === SAVE_VERSION && cloud.rev > S.cloudRev) {
             if (auto) return setStatus("Auto-sync skipped: cloud has progress from another device.", true);
             if (!confirm(`Cloud save has progress from another device (saved ${new Date(cloud.lastTick).toLocaleString()}). Overwrite it with this device?`)) return setStatus("Push cancelled.");
         }
@@ -74,10 +110,10 @@ async function pull() {
     try {
         setStatus("Fetching cloud save...");
         const cloud = await gistGet(c);
-        if (!cloud || cloud.version !== 4) throw new Error("No v0.4 save in the gist yet. Push one first.");
+        if (!cloud) throw new Error("No save in the gist yet. Push one first.");
+        checkSave(cloud, "The cloud save");
         if (S.rev > S.cloudRev && !confirm("This device has progress that hasn't been pushed. Replace it with the cloud save?")) return setStatus("Pull cancelled.");
-        if (cloud.map) await ensureMap(cloud.map);
-        S = cloud; S.cloudRev = S.rev; placing = selTile = null; loadState(S); recenter(); advance(S); saveLocal(); renderAll(); renderDisplayUI();
+        await adoptSave(cloud);
         setStatus("Loaded cloud save.");
     } catch (e) { setStatus("Pull failed: " + e.message, true); }
 }
