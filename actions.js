@@ -47,9 +47,10 @@ function demolish(S, key) { // removes the building on tile key (never the town 
 
 function research(S, id) {
     const q = G.techs.find(x => x.id === id);
-    if (!q || S.tech[id] || !met(S, q.requires) || !afford(S, q.cost)) return;
-    spend(S, q.cost); S.tech[id] = true; S.rev++; RUN(S).hc = null;
-    log(S, `Researched ${q.name}.`); checkUnlocks(S); Settlement.emit("changed", S);
+    if (!q || techDone(S, q) || !met(S, q.requires)) return;
+    const cost = techCost(S, q); if (!afford(S, cost)) return;
+    spend(S, cost); S.tech[id] = q.repeat ? techLvl(S, id) + 1 : true; S.rev++; RUN(S).hc = null;
+    log(S, `Researched ${q.name}${q.repeat ? " " + techLvl(S, id) : ""}.`); checkUnlocks(S); Settlement.emit("changed", S);
 }
 
 function claimAt(S, x, y) { // pays for and claims one tile; returns whether it happened

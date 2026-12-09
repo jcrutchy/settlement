@@ -18,6 +18,7 @@ If you change rules or balance on purpose, the hashes will differ; run `node tes
 - `colonyui.js`: the colony UI (panel, Settle by sea button, shore rings).
 - `pools.js`: the shared pool API (settlers and fleet pools answer poolInfo alike; reading settlers stores nothing; boats and transports berth, build and launch the same way).
 - `military.js`: soldiers and warships (berths, strength), automation of the military, transports and town founding, and which AI skill levels use them.
+- `repeat.js`: repeatable technologies (levels stack, each costs more, costs are capped at what a stockpile holds, max levels, old numbered tech ids become levels on load) and the student reserve job.
 - `towns.js`: the Town Hall (a second town: depot, housing, 12-tile spacing, never built by automation), founding a town by sea, and transport boats carrying goods home from colony land.
 - `waterclaim.js`: the on-foot limit on claiming water in a row (2 tiles, 4 with Seafaring; straits can be crossed, oceans cannot).
 - `save.js`: saves of another version, damaged or foreign files are refused with a reason; the unusable save is kept; JSON import replaces the game only when valid.

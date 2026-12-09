@@ -4,15 +4,16 @@ What is scheduled, in order, and what is known to be weak. Ideas that are not sc
 
 ## Next up
 
-1. **Housekeeping** (this commit): roadmap split out of the parking lot, README status, preview images in `docs/`, a quick test tier (`node tests/run.js --quick`).
-2. **Long-game depth.** The 8 h balance soaks (`tests/balance/REPORT.md`) finish all 98 techs between 3h53 and 4h24 and have 38 to 59% of settlers idle at the end, with food at capacity about 80% of the time. Plan: repeatable techs or eras so research never ends; a civic sink for idle people (unemployment slowing arrivals or driving emigration, or a per-settler service that always has work); then re-run the balance baseline.
+1. ~~Housekeeping~~ done: roadmap split out of the parking lot, README status, preview images in `docs/`, a quick test tier (`node tests/run.js --quick`).
+2. **Long-game depth.** Repeatable techs and the student job are done (results at the end of this item); still to do: eras or ages as a second layer, and a closer look at the gauges, which now saturate (culture and security reach 1.00 in every soak, so their repeatable techs hit their max levels and stop mattering). Result of the first step, 8 h relaxed soaks on seeds 1 to 3: idle settlers 38 to 59% before, 0% after; about 200 research levels bought and seven repeatable techs still available at the end (the tree no longer runs out); soldiers 194 to 240 (were 105 to 203); population 2270 to 3075 (was 2186 to 2612); nothing often empty except sand in one run and bronze and copper in another; the longest stall 6 minutes. Watch: Civic Works housing has no ceiling, and food sits at capacity about half the time (it has no use beyond feeding people; a luxury or trade sink would help).
 3. **War and army charts.** Army strength, soldiers fallen and front position in `stats.js`, and a per-war timeline from the `ev` list in `S.war[pid]`, so a lost war can be studied afterwards.
 4. **Naval raids and blockades.** Warships currently never fight (`war.js` has land fronts only) and the soaks build none. Give them a job: raids on coastal tiles, cutting a colony's haul link, war with no shared border.
 5. **Faster war-game harness.** A game takes about 1.5 minutes of one core (`tests/wargame.js`); a coarse stepping mode and many seeds are needed before any policy can be evolved against it (`Settlement.policy.war` is the seam).
 
 ## Known weak spots (from the balance report)
 
-- Often empty: sand, salt, leather, gold, jewellery. Often at capacity: food, marble, nails, tiles, paper, stone.
+- After the repeatable techs, often empty: bronze and copper (one seed), sand (one seed). Often at capacity: food (about half the time).
+- Gauges saturate at 1.00 by hour 8 (culture, security); health and happiness sit at 0.87 to 0.99. Either raise the ceilings (policies and events that cost more as the gauges rise) or let a gauge at 1.00 unlock something.
 - Per-town stockpiles and gauges: towns still share one pool.
 
 ## Overseas colonies and war: status

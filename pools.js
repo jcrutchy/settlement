@@ -64,8 +64,8 @@ function buildUnit(S, pool, draft) { // pays for one unit of a fleet pool, which
     const d = poolDef(pool); if (!d || !d.supply || d.supply.type !== "built") return false;
     const p = poolPeek(S, pool), c = d.supply.cost;
     if (p.n + p.q.length >= berths(S, pool) || !afford(S, c)) return false;
-    const crew = unitCrew(d); if (crew && getIdle(S) < crew && !(draft && S.pop >= crew + 10)) return false; // the people come from your idle settlers (a neighbour's army may be drafted from its workers)
-    spend(S, c); if (crew) { S.pop -= crew; RUN(S).hc = null; if (draft) trimJobs(S); } const q = poolState(S, pool).q; q.push((q.length ? q[q.length - 1] : S.time) + d.supply.seconds);
+    const crew = unitCrew(d); if (crew && getFree(S) < crew && !(draft && S.pop >= crew + 10)) return false; // the people come from your idle settlers (a neighbour's army may be drafted from its workers)
+    spend(S, c); if (crew) { if (getIdle(S) < crew) releaseReserve(S, crew - getIdle(S)); S.pop -= crew; RUN(S).hc = null; if (draft) trimJobs(S); } const q = poolState(S, pool).q; q.push((q.length ? q[q.length - 1] : S.time) + d.supply.seconds);
     log(S, `Started building a ${unitName(d)} (${q.length} in the yard).`); S.rev++; Settlement.emit("changed", S); return true;
 }
 

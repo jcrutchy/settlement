@@ -58,6 +58,17 @@ const scaled = (cost, g, n) => {
 
 const costOf = (S, b) => scaled(b.cost, b.growth || {}, S.bld[b.id]);
 
+// Technologies. S.tech[id] is true once researched (a level of 1) or, for a repeatable tech ("repeat": {"cost": 1.35, "max": 15} in gamedata.json), the number of levels bought.
+// Every level adds the tech's effects once more; level n costs cost x repeat.cost^n, never more than 90% of what the stockpile can hold, so the next level can always be afforded in the end.
+const techLvl = (S, id) => { const v = S.tech[id]; return v === true ? 1 : +v || 0; };
+const techDone = (S, q) => q.repeat ? (q.repeat.max !== undefined && techLvl(S, q.id) >= q.repeat.max) : techLvl(S, q.id) > 0; // nothing more to buy
+function techCost(S, q) {
+    if (!q.repeat) return q.cost;
+    const c = scaled(q.cost, { type: "exp", rate: q.repeat.cost ?? 1.35 }, techLvl(S, q.id));
+    for (const k in c) c[k] = Math.min(c[k], Math.max(q.cost[k], Math.floor(0.9 * capOf(S, k))));
+    return c;
+}
+
 const claimCost = (S) => scaled(G.land.cost, G.land.growth, S.claims);
 
 const afford = (S, c) => Object.entries(c).every(([k, v]) => S.res[k] >= v);

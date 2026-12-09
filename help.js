@@ -72,6 +72,7 @@ function helpFacts(key, x) { // the numbers, as { label, parts }: a part is plai
     const map = (m, unit) => Object.entries(m || {}).flatMap(([r, v], i) => [i ? T(" + ") : T(""), T(unit(v) + " "), L("res:" + r)]);
     const fx = o => ["growth", "output"].filter(k => o[k]).map(k => `${o[k] > 0 ? "+" : ""}${Math.round(o[k] * 100)}% ${k === "growth" ? "arrivals" : "output"}`).join(", ");
     if (x.cost && Object.keys(x.cost).length) F.push({ label: "Cost", parts: map(x.cost, v => v) });
+    if (kind === "tech" && x.repeat) F.push({ label: "Repeatable", parts: [T(`Every level adds the effects again. Each level costs x${x.repeat.cost ?? 1.35} the one before (the cost listed is for level 1, and never more than 90% of what a stockpile can hold)${x.repeat.max !== undefined ? `. Up to level ${x.repeat.max}.` : "."}`)] });
     if (kind === "res") {
         F.push({ label: "Trade value", parts: [T(String(x.value))] });
         if (x.cap) F.push({ label: "Base storage", parts: [T(String(x.cap))] });
@@ -111,7 +112,7 @@ function helpFacts(key, x) { // the numbers, as { label, parts }: a part is plai
 function helpStatus(key, x, S) { // a one-line state, or "" when there is no game running
     if (!S) return "";
     const [kind, id] = key.split(/:(.*)/s);
-    if (kind === "tech") return S.tech[id] ? "Researched" : S.unlocked["tech:" + id] ? "Available to research" : "Not yet available";
+    if (kind === "tech") return techLvl(S, id) ? (G.techs.find(q => q.id === id).repeat ? "Level " + techLvl(S, id) : "Researched") : S.unlocked["tech:" + id] ? "Available to research" : "Not yet available";
     if (kind === "bld") return S.bld[id] ? `You have built ${S.bld[id]}` : S.unlocked["bld:" + id] ? "Available to build" : "Not yet available";
     if (kind === "job") return S.jobs[id] ? `${S.jobs[id]} settlers working` : S.unlocked["job:" + id] ? "Available" : "Not yet available";
     if (kind === "pol") return S.pol[id] ? "Adopted" : S.unlocked["pol:" + id] ? "Available to adopt" : "Not yet available";

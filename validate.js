@@ -89,6 +89,7 @@
                 if (!ids.deposits.has(j.deposit)) err(w, `unknown deposit "${j.deposit}"`);
                 else if (!(G.deposits.find(d => d.id === j.deposit).resource in (j.outputs || {}))) warn(w, "deposit resource is not one of its outputs");
             }
+            if (j.reserve !== undefined && typeof j.reserve !== "boolean") err(w, "reserve must be true or false (a reserve job, such as a student, takes whoever is idle and gives its people up when a soldier or sailor is needed)");
             if (j.surplusOnly !== undefined && typeof j.surplusOnly !== "boolean") err(w, "surplusOnly must be true or false (a surplus-only job, such as a trader, only uses stock above what the next buildings and the settlers' food need)");
             if (j.slots !== undefined) {
                 if (!j.slots || !ids.buildings.has(j.slots.building)) err(w, "slots must name an existing building");
@@ -238,6 +239,11 @@
         techs.forEach(q => {
             const w = `tech "${q.id}"`;
             checkMap(q.cost, w, "cost"); walk(q.requires, w);
+            if (q.repeat !== undefined) { // a repeatable technology: levels, each costing more
+                if (!q.repeat || typeof q.repeat !== "object" || Array.isArray(q.repeat)) err(w, "repeat must be an object such as {\"cost\": 1.35, \"max\": 15}");
+                else { if (q.repeat.cost !== undefined && !(isNum(q.repeat.cost, 1.0001))) err(w, "repeat.cost is the factor each level costs over the last and must be above 1"); if (q.repeat.max !== undefined && !isNum(q.repeat.max, 1)) err(w, "repeat.max must be a whole number of levels, 1 or more"); }
+            }
+            if (q.was !== undefined && (!Array.isArray(q.was) || q.was.some(x => typeof x !== "string"))) err(w, "was must be a list of old tech ids whose levels this tech inherits from older saves");
             if (!Array.isArray(q.effects)) return err(w, "effects must be an array (use [] for none)");
             q.effects.forEach(e => {
                 if (!isNum(e.value, 1e-12)) err(w, "effect value must be a positive number");

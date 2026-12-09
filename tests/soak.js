@@ -21,8 +21,8 @@ const SNAP = `(() => {
     if (sum(S.jobs) > S.pop + 1e-9) bad.push("jobs " + sum(S.jobs) + " > pop " + S.pop);
     for (const k in S.gauge) if (!Number.isFinite(S.gauge[k]) || S.gauge[k] < 0 || S.gauge[k] > 1) bad.push("gauge " + k);
     return JSON.stringify({ t: S.time, pop: S.pop, house: housing(S), idle: getIdle(S), army: typeof poolPeek === "function" ? { soldiers: poolPeek(S, "soldiers").n, ships: poolPeek(S, "warships").n, ready: Math.round(100 * Math.min(readiness(S, "soldiers"), readiness(S, "warships"))) } : null, claims: S.claims,
-        bld: sum(S.bld), techs: Object.keys(S.tech).filter(k => S.tech[k]), pols: Object.keys(S.pol),
-        missing: G.techs.filter(q => !S.tech[q.id]).map(q => q.id), availTech: G.techs.filter(q => S.unlocked["tech:" + q.id] && !S.tech[q.id]).length,
+        bld: sum(S.bld), techs: Object.keys(S.tech).filter(k => S.tech[k]), levels: G.techs.reduce((n, q) => n + techLvl(S, q.id), 0), pols: Object.keys(S.pol),
+        missing: G.techs.filter(q => !techLvl(S, q.id)).map(q => q.id), availTech: G.techs.filter(q => S.unlocked["tech:" + q.id] && !q.repeat && !techDone(S, q)).length, availRepeat: G.techs.filter(q => S.unlocked["tech:" + q.id] && q.repeat && !techDone(S, q)).length, // (availTech counts the technologies that can be finished; a repeatable one never runs out)
         availBld: G.buildings.filter(b => S.unlocked["bld:" + b.id]).length,
         zero, full, bad, gauge: S.gauge, food: S.res.food });
 })()`;
@@ -45,10 +45,10 @@ async function soak(seed) {
         s.techs.forEach(k => { if (!(k in techAt)) techAt[k] = t; });
         s.bad.forEach(b => bad.add(b + " @" + t + "s"));
         s.zero.forEach(k => zeroT[k] = (zeroT[k] || 0) + SAMPLE); s.full.forEach(k => fullT[k] = (fullT[k] || 0) + SAMPLE);
-        const score = s.techs.length * 1000 + s.bld + s.claims + s.pols.length * 10; // anything that moves the settlement forward
+        const score = s.levels * 1000 + s.bld + s.claims + s.pols.length * 10; // anything that moves the settlement forward
         if (score > lastScore) { lastScore = score; lastProg = t; }
         if (t - lastProg > worst) { worst = t - lastProg; worstAt = lastProg; }
-        series.push([t, s.pop, s.house, s.idle, s.claims, s.bld, s.techs.length, s.pols.length, +s.food.toFixed(1)].join(","));
+        series.push([t, s.pop, s.house, s.idle, s.claims, s.bld, s.levels, s.pols.length, +s.food.toFixed(1)].join(","));
     }
     const pct = o => Object.entries(o).filter(([, v]) => v / (samples * SAMPLE) > 0.25).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${Math.round(100 * v / (samples * SAMPLE))}%`);
     return { seed, ms: Date.now() - t0, final: prev, techAt, bad: [...bad], worst, worstAt, zero: pct(zeroT), full: pct(fullT), series, pop: null };
@@ -62,7 +62,7 @@ async function soak(seed) {
         const r = await soak(seed), f = r.final, nt = Object.keys(r.techAt).length;
         const times = Object.values(r.techAt).sort((a, b) => a - b), q = p => times.length ? hm(times[Math.min(times.length - 1, Math.floor(times.length * p))]) : "-";
         console.log(`seed ${seed}  (${(r.ms / 1000).toFixed(1)}s wall)`);
-        console.log(`  end: pop ${f.pop}/${f.house} housing, ${f.bld} buildings, ${f.claims} tiles claimed, ${nt} techs, ${f.pols.length} policies; ${f.availTech} techs still available, ${f.availBld} building types unlocked`);
+        console.log(`  end: pop ${f.pop}/${f.house} housing, ${f.bld} buildings, ${f.claims} tiles claimed, ${nt} techs (${f.levels} levels bought), ${f.pols.length} policies; ${f.availTech} finishable techs still available, ${f.availBld} building types unlocked`);
         console.log(`  techs researched by: 25% ${q(0.25)}  50% ${q(0.5)}  75% ${q(0.75)}  last ${hm(times[times.length - 1] || 0)}`);
         console.log(`  longest stall: ${hm(r.worst)} (starting at ${hm(r.worstAt)})${r.worst > STALL ? "   <-- over " + hm(STALL) : ""}`);
         console.log(`  idle settlers at end: ${f.idle} of ${f.pop} (${Math.round(100 * f.idle / Math.max(1, f.pop))}%)`);
@@ -71,7 +71,7 @@ async function soak(seed) {
         if (r.full.length) console.log("  often at capacity (>25%): " + r.full.join(", "));
         console.log("  gauges: " + Object.entries(f.gauge).map(([k, v]) => `${k} ${v.toFixed(2)}`).join("  "));
         if (r.bad.length) console.log("  INVARIANT VIOLATIONS:\n    " + r.bad.slice(0, 10).join("\n    ") + (r.bad.length > 10 ? `\n    ...and ${r.bad.length - 10} more` : ""));
-        summaries.push({ seed, hours: HOURS, preset: PRESET, auto: AUTO, pop: f.pop, housing: f.house, idle: f.idle, army: f.army, buildings: f.bld, claims: f.claims, techs: nt, policies: f.pols.length, availTech: f.availTech,
+        summaries.push({ seed, hours: HOURS, preset: PRESET, auto: AUTO, pop: f.pop, housing: f.house, idle: f.idle, army: f.army, buildings: f.bld, claims: f.claims, techs: nt, levels: f.levels, policies: f.pols.length, availTech: f.availTech, availRepeat: f.availRepeat,
             techPct: { p25: times[Math.floor(times.length * 0.25)] || 0, p50: times[Math.floor(times.length * 0.5)] || 0, p75: times[Math.floor(times.length * 0.75)] || 0, last: times[times.length - 1] || 0 },
             stall: r.worst, stallAt: r.worstAt, empty: r.zero, full: r.full, gauge: f.gauge, violations: r.bad.length });
         if (r.bad.length || (FAILSTALL && r.worst > STALL)) fail++;

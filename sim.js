@@ -21,6 +21,7 @@ function newState(seed, prev, at, mapId, startName, wrap) { // at: a start tile 
 
 function ensure(S) { // fills in anything new in gamedata.json, and repairs NaN left by older versions
     setWorld(S.seed, S.map || null, !!S.wrap); S.tech = S.tech || {}; S.auto = S.auto || {}; S.rules = S.rules || {}; S.autoOrder = S.autoOrder || []; S.autoFocus = S.autoFocus || {}; S.cond = S.cond || {};
+    G.techs.forEach(q => { if (q.was) { const n = q.was.filter(w => S.tech[w]).length; q.was.forEach(w => delete S.tech[w]); if (n && !S.tech[q.id]) S.tech[q.id] = n; } }); // a tech that was once a chain of numbered ones ("was") keeps the levels already bought
     G.resources.forEach(r => { if (S.res[r.id] !== undefined && !Number.isFinite(S.res[r.id])) S.res[r.id] = r.initial || 0; });
     G.deposits.forEach(d => { const p = S.dep[d.id]; if (p && !(Number.isFinite(p.amt) && Number.isFinite(p.cap))) { const k = poolCap(S, d); S.dep[d.id] = { cap: k, amt: k }; } });
     G.resources.forEach(r => { if (S.res[r.id] === undefined) S.res[r.id] = r.initial || 0; });
@@ -92,7 +93,7 @@ function eff(S, type, key) { // sum of an effect type across everything built an
     const add = (list, n) => list.forEach(e => { if (key === undefined || e.resource === key || (type === "capacity" && e.resource === "*")) t += e.value * n; });
     const X = effProviders(type);
     X.b.forEach(([b, l]) => { if (S.bld[b.id]) add(l, S.bld[b.id] * (type === "housing" ? 1 : strength(S, b.id))); });
-    X.t.forEach(([q, l]) => { if (S.tech[q.id]) add(l, 1); });
+    X.t.forEach(([q, l]) => { const n = techLvl(S, q.id); if (n) add(l, n); });
     X.p.forEach(([p, l]) => { if (S.pol[p.id]) add(l, S.pol[p.id].str); }); // a policy fades while its upkeep goes unpaid
     S.mods.forEach(m => m.effects.forEach(e => { if (e.type === type && (key === undefined || e.resource === key || (type === "capacity" && e.resource === "*"))) t += e.value; })); // timed conditions from events
     return t;
@@ -104,12 +105,19 @@ const housing = (S) => eff(S, "housing");
 
 const getIdle = (S) => Math.max(0, S.pop - sum(S.jobs));
 
+// A reserve job ("reserve": true, e.g. the student) is where people go when there is no other work. They still count as available when a soldier or sailor is needed.
+const reserveWorkers = S => G.jobs.reduce((n, j) => n + (j.reserve ? S.jobs[j.id] || 0 : 0), 0);
+const getFree = S => getIdle(S) + reserveWorkers(S);
+function releaseReserve(S, need) { // sends up to `need` people from reserve jobs back to idle
+    for (const j of G.jobs) { if (!j.reserve || need <= 0) continue; const k = Math.min(S.jobs[j.id] || 0, need); S.jobs[j.id] -= k; need -= k; }
+}
+
 const slotCap = (S, j) => j.slots ? S.bld[j.slots.building] * j.slots.per : Infinity;
 
 function tierFloor(S) { // what the next buildings and technologies still need of each resource: tiers only eat the surplus above it, so a hungry village can't stop you saving up
     const m = {}, add = c => { for (const k in c) m[k] = Math.max(m[k] || 0, c[k]); };
     G.buildings.forEach(b => { if (S.unlocked["bld:" + b.id]) add(costOf(S, b)); });
-    G.techs.forEach(q => { if (S.unlocked["tech:" + q.id] && !S.tech[q.id]) add(q.cost); });
+    G.techs.forEach(q => { if (S.unlocked["tech:" + q.id] && !q.repeat && !techDone(S, q)) add(q.cost); }); // (a repeatable tech is a sink for what is spare, not something to save for)
     for (const k in m) m[k] = Math.min(m[k] * 1.15, capOf(S, k) * 0.3); // 15%: automation wants a 10% cushion before it spends
     return m;
 }

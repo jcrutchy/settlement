@@ -152,10 +152,10 @@ const fmul = (S, k) => [0.25, 1, 3][(S.autoFocus || {})[k] ?? 1]; // player's re
 function wants(S) { // the biggest single purchase of each resource that is currently on offer
     const m = {}, add = c => { for (const k in c) m[k] = Math.max(m[k] || 0, c[k]); };
     if (claimOk(S)) add(claimCost(S)); G.buildings.forEach(b => { if (S.unlocked["bld:" + b.id]) add(costOf(S, b)); });
-    G.techs.forEach(q => { if (S.unlocked["tech:" + q.id] && !S.tech[q.id]) add(q.cost); });
+    G.techs.forEach(q => { if (S.unlocked["tech:" + q.id] && !techDone(S, q)) add(techCost(S, q)); });
     const req = c => { if (!c) return; (c.all || c.any || []).forEach(req); if (c.resource !== undefined) m[c.resource] = Math.max(m[c.resource] || 0, c.gte); };
     G.buildings.forEach(b => { if (!S.unlocked["bld:" + b.id]) req(b.requires); }); // e.g. stone for a storehouse that is still locked
-    G.techs.forEach(q => { if (!S.unlocked["tech:" + q.id] && !S.tech[q.id]) req(q.requires); }); // e.g. hides for a technology that is still locked: without this, nothing ever builds the trapper's hut
+    G.techs.forEach(q => { if (!S.unlocked["tech:" + q.id] && !techDone(S, q)) req(q.requires); }); // e.g. hides for a technology that is still locked: without this, nothing ever builds the trapper's hut
     (G.pop.tiers || []).forEach(t => { // a need that is open is something settlers will eat: ask for a few minutes of it, so idle hands go and make what the settlement lives on
         if (!S.unlocked["tier:" + t.id]) { req(t.requires); return; } // a need still locked: ask for what unlocks it, so nothing waits for a bakery or a chandler no plan will ever build
         for (const k in t.needs || {}) m[k] = Math.max(m[k] || 0, Math.min(S.pop * t.needs[k] * 300, capOf(S, k) * 0.5, 600));
@@ -261,13 +261,13 @@ function autoClaim(S, force, reserve) { // when building space runs out, or a wa
 function autoResearch(S, R, reserve) { // research the affordable technology that unlocks the most, cheapest first
     const refs = id => { // how many still-locked things are waiting on this tech
         let n = 0; const has = c => !!c && (c.tech === id || (c.all || c.any || []).some(has));
-        [["bld:", G.buildings], ["job:", G.jobs], ["res:", G.resources], ["tech:", G.techs]].forEach(([p, list]) => list.forEach(x => { if (has(x.requires) && !(p === "tech:" ? S.tech[x.id] : S.unlocked[p + x.id])) n++; }));
+        [["bld:", G.buildings], ["job:", G.jobs], ["res:", G.resources], ["tech:", G.techs]].forEach(([p, list]) => list.forEach(x => { if (has(x.requires) && !(p === "tech:" ? techLvl(S, x.id) : S.unlocked[p + x.id])) n++; }));
         return n;
     };
-    const cands = G.techs.filter(q => S.unlocked["tech:" + q.id] && !S.tech[q.id]).map(q => ({ q, sc: (refs(q.id) * 3 + (q.effects || []).length) / (1 + sum(q.cost) / 200) })).sort((a, b) => b.sc - a.sc);
-    for (const { q } of cands) { // best first; one that is out of reach (a cost nothing is producing) must not block the cheaper ones behind it
-        if (afford1(S, q.cost, 1.1) && keeps(S, q.cost, reserve)) { RUN(S).autoNote = true; research(S, q.id); RUN(S).autoNote = false; return !!S.tech[q.id]; }
-        if (Object.keys(q.cost).every(k => S.res[k] >= q.cost[k] * 0.3 || netOf(R, k) > 0.01)) { addReserve(S, reserve, q.cost, R); return false; } // within reach: save up for it
+    const cands = G.techs.filter(q => S.unlocked["tech:" + q.id] && !techDone(S, q)).map(q => ({ q, cost: techCost(S, q) })).map(({ q, cost }) => ({ q, cost, sc: (refs(q.id) * 3 + (q.effects || []).length) / (1 + sum(cost) / 200) })).sort((a, b) => b.sc - a.sc);
+    for (const { q, cost } of cands) { // best first; one that is out of reach (a cost nothing is producing) must not block the cheaper ones behind it
+        if (afford1(S, cost, 1.1) && keeps(S, cost, reserve)) { const was = techLvl(S, q.id); RUN(S).autoNote = true; research(S, q.id); RUN(S).autoNote = false; return techLvl(S, q.id) > was; }
+        if (!q.repeat && Object.keys(cost).every(k => S.res[k] >= cost[k] * 0.3 || netOf(R, k) > 0.01)) { addReserve(S, reserve, cost, R); return false; } // within reach: save up for it (a repeatable tech only ever takes what is spare)
     }
     return false;
 }
@@ -392,7 +392,7 @@ function fleetStep(S, id, want, rs, R) { // grows a fleet pool towards want: a b
     if (p.q.length) return false;
     const crew = unitCrew(d), M = (G.automation && G.automation.military) || {};
     const draft = !!S.pid || atWarAny(S); // at war your army too (and a neighbour's always) is drafted from workers when there are no idlers; a neighbour's army is drafted from its workers when it has no idlers: the size of the army is its policy's decision (war.js armyShare)
-    if (crew && !draft && getIdle(S) < crew + (M.keepIdle ?? 3)) return false; // yours come from idle settlers; never strip the workforce
+    if (crew && !draft && getFree(S) < crew + (M.keepIdle ?? 3)) return false; // yours come from idle settlers; never strip the workforce
     for (const k in d.upkeep || {}) { // and only an army the stockpiles can feed: from a surplus, or from a stock that covers ten minutes of the whole army
         if (netOf(R, k) >= d.upkeep[k] * 1.2 || S.res[k] >= (p.n + p.q.length + 1) * d.upkeep[k] * 600) continue;
         return false;

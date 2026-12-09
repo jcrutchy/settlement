@@ -174,12 +174,12 @@ Settlement.panel({
     id: "research", order: 30, title: "Research", col: "c", badge: "tech-count",
     html: `${filterBar("tech-list", true)}<div id="tech-list" class="stack-list"></div>`,
     build() {
-        const techs = G.techs.filter(q => S.unlocked["tech:" + q.id] && !S.tech[q.id]);
-        setHTML("tech-list", techs.length ? techs.map(q => `<div class="row-item has-help">${helpBtn("tech:" + q.id)}<div class="row-info"><strong>${esc(q.name)}</strong><span>${esc(q.desc || "")} Cost: ${esc(costStr(q.cost))}</span></div><button id="tech-btn-${q.id}" ${actAttr("research", q.id)}>Research</button></div>`).join("") : `<span class="hint">Nothing to research right now. More appears as you build.</span>`);
+        const techs = G.techs.filter(q => S.unlocked["tech:" + q.id] && !techDone(S, q));
+        setHTML("tech-list", techs.length ? techs.map(q => `<div class="row-item has-help">${helpBtn("tech:" + q.id)}<div class="row-info"><strong>${esc(q.name)}${q.repeat ? ` · level ${techLvl(S, q.id)} → ${techLvl(S, q.id) + 1}` : ""}</strong><span>${esc(q.desc || "")} Cost: ${esc(costStr(techCost(S, q)))}</span></div><button id="tech-btn-${q.id}" ${actAttr("research", q.id)}>Research</button></div>`).join("") : `<span class="hint">Nothing to research right now. More appears as you build.</span>`);
     },
     update() {
-        const e = $("tech-count"); if (e) e.textContent = `${Object.keys(S.tech).length} / ${G.techs.length} known`;
-        G.techs.forEach(q => { const b = $("tech-btn-" + q.id); if (b) b.disabled = !afford(S, q.cost); });
+        const e = $("tech-count"); if (e) e.textContent = `${G.techs.filter(q => techLvl(S, q.id) > 0).length} / ${G.techs.length} known`;
+        G.techs.forEach(q => { const b = $("tech-btn-" + q.id); if (b) b.disabled = !afford(S, techCost(S, q)); });
     }
 });
 
