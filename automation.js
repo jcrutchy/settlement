@@ -248,7 +248,8 @@ function autoClaim(S, force, reserve) { // when building space runs out, or a wa
         const tid = terrainAt(x, y), td = TD[tid], d0 = toward(x, y);
         let room = 0, contested = 0; // AI only: unclaimed land beyond this tile, and whether someone else already holds a neighbour of it
         if (ai) { for (let ey = -1; ey <= 1; ey++) for (let ex = -1; ex <= 1; ex++) if (ex || ey) { const k2 = K(x + ex, y + ey); if (!WS.owner.has(k2) && !TD[terrainAt(x + ex, y + ey)].water) room++; } nb4.forEach(([ex, ey]) => { const o = WS.owner.get(K(x + ex, y + ey)); if (o && o.pid !== S.pid) contested = 1; }); }
-        const sc = (td.water ? -3 : 1) - townDist(tw, { x, y }) * (ai ? 0.1 : 0.3) + room * 0.25 + contested * 1.5 * ((S.aiP && S.aiP.contest) ?? 1) + (G.deposits.some(d => dterr(d).includes(tid) && S.dep[d.id].cap === 0) ? 1.5 : 0) + (d0 === 0 ? 4 : Math.max(0, 3 - 0.4 * d0)) + (shore ? Math.max(0, 6 - 0.4 * dist({ x, y }, shore)) : 0);
+        const ap = ai && S.view && S.aiP && S.aiP.aggro && S.time > ((G.war || {}).grace ?? 5400) / 2 ? S.aiP.aggro * 0.06 * (Math.abs(x - S.view.tx) + Math.abs(y - S.view.ty)) : 0; // an aggressive neighbour grows towards you, once the early game is past
+        const sc = (td.water ? -3 : 1) - ap - townDist(tw, { x, y }) * (ai ? 0.1 : 0.3) + room * 0.25 + contested * 1.5 * ((S.aiP && S.aiP.contest) ?? 1) + (G.deposits.some(d => dterr(d).includes(tid) && S.dep[d.id].cap === 0) ? 1.5 : 0) + (d0 === 0 ? 4 : Math.max(0, 3 - 0.4 * d0)) + (shore ? Math.max(0, 6 - 0.4 * dist({ x, y }, shore)) : 0);
         if (sc > top) { top = sc; best = [x, y]; }
     }));
     if (!best) return false;
@@ -388,7 +389,15 @@ function fleetStep(S, id, want, rs, R) { // grows a fleet pool towards want: a b
     if (typeof buildUnit !== "function") return false; // (pools.js is not loaded in every test)
     const d = poolDef(id), p = poolPeek(S, id); if (!d || p.n + p.q.length >= want) return false;
     if (p.n + p.q.length >= berths(S, id)) { const b = berthBuilding(S, id); return b ? buyBuilding(S, b, rs, R) : false; }
-    return p.q.length === 0 && afford1(S, d.supply.cost, 1.5) && keeps(S, d.supply.cost, rs) ? buildUnit(S, id) : false;
+    if (p.q.length) return false;
+    const crew = unitCrew(d), M = (G.automation && G.automation.military) || {};
+    const draft = !!S.pid || atWarAny(S); // at war your army too (and a neighbour's always) is drafted from workers when there are no idlers; a neighbour's army is drafted from its workers when it has no idlers: the size of the army is its policy's decision (war.js armyShare)
+    if (crew && !draft && getIdle(S) < crew + (M.keepIdle ?? 3)) return false; // yours come from idle settlers; never strip the workforce
+    for (const k in d.upkeep || {}) { // and only an army the stockpiles can feed: from a surplus, or from a stock that covers ten minutes of the whole army
+        if (netOf(R, k) >= d.upkeep[k] * 1.2 || S.res[k] >= (p.n + p.q.length + 1) * d.upkeep[k] * 600) continue;
+        return false;
+    }
+    return afford1(S, d.supply.cost, 1.5) && keeps(S, d.supply.cost, rs) ? buildUnit(S, id, draft) : false;
 }
 
 function autoTransport(S, R, rs) { // with colony towns, keep goods flowing home: transport boats up to what the colonies can use, and a harbour for their berths
@@ -399,12 +408,19 @@ function autoTransport(S, R, rs) { // with colony towns, keep goods flowing home
     return acted;
 }
 
+const atWarAny = S => !!S.war && Object.keys(S.war).length > 0;
+function armyShare(S, M) { // the share of its people a settlement keeps as soldiers: yours is the setting (more while you are at war); a neighbour's is its policy's decision, from what it sees of you (war.js)
+    if (!S.pid && atWarAny(S)) return Math.max(M.soldiersPerPop ?? 0.08, M.warShare ?? 0.15);
+    if (!S.pid || typeof warPolicy !== "function") return M.soldiersPerPop ?? 0.08;
+    return S.view ? Math.max(0, Math.min(0.5, warPolicy().armyShare(S.view))) : 0;
+}
+
 function autoMilitary(S, R, rs) { // an army and a fleet in proportion to the settlement: soldiers per head of population, warships for the home port and each colony town
     if (typeof buildUnit !== "function") return false;
     const M = (G.automation && G.automation.military) || {};
     for (const d of (G.pools || [])) {
         if (d.role !== "war" || !d.supply || d.supply.type !== "built") continue;
-        const want = d.domain === "sea" ? (typeof ports === "function" && ports(S).length ? (M.shipsBase ?? 1) + (towns(S).length - 1) * (M.shipsPerColony ?? 1) : 0) : Math.floor(S.pop * (M.soldiersPerPop ?? 0.08));
+        const want = d.domain === "sea" ? (typeof ports === "function" && ports(S).length ? (M.shipsBase ?? 1) + (towns(S).length - 1) * (M.shipsPerColony ?? 1) : 0) : Math.floor((S.pop + (typeof crewOut === "function" ? crewOut(S) : 0)) * armyShare(S, M));
         if (want > 0 && fleetStep(S, d.id, want, rs, R)) return true;
     }
     return false;
@@ -441,7 +457,8 @@ const AUTO_STEPS = {
 
 function autoOrder(S) { // the player's order first, then any categories they have not placed
     const mine = (S.autoOrder || []).filter(k => AUTO_KEYS[k]), def = (G.automation && G.automation.order) || Object.keys(AUTO_KEYS);
-    return [...mine, ...def.filter(k => !mine.includes(k))];
+    const o = [...mine, ...def.filter(k => !mine.includes(k))];
+    return (S.pid && S.view && S.view.atWar) || (!S.pid && !mine.length && atWarAny(S)) ? ["military", ...o.filter(k => k !== "military")] : o; // at war, an army comes before anything else (unless you have set your own order)
 }
 
 function runAuto(S, sim) { // live ticks only. Assignment every tick; purchases at most one every 3 s, in priority order, each keeping what higher ones are saving for.

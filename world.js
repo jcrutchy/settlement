@@ -33,7 +33,7 @@ function applyAiLevel(S, st) { // sets one neighbour up for the game's AI level
     const L = aiLevels(); if (!L.length) return;
     const i = aiLevelOf(S), lv = L[i], off = lv.off || [];
     AUTO_ALL.forEach(k => st.auto[k] = !off.includes(k));
-    if (i === aiDefault()) { delete st.autoExpand; delete st.aiP; } else { st.autoExpand = lv.expand; st.aiP = { every: lv.every, contest: lv.contest }; }
+    if (i === aiDefault()) { delete st.autoExpand; delete st.aiP; } else { st.autoExpand = lv.expand; st.aiP = { every: lv.every, contest: lv.contest, aggro: lv.aggro || 0 }; }
 }
 
 function setAiLevel(S, i) { // changes the AI level of the game and of every neighbour already settled
@@ -90,7 +90,7 @@ function stepRivals(S, dt, away, floors) { // one game-clock step for every neig
     rs.forEach((r, i) => {
         const st = r.st, run = RUN(st);
         run.quiet = away; run.popFloor = (floors && floors[i]) || 0;
-        step(st, dt); runAuto(st, true); aiMarket(st); checkUnlocks(st, true);
+        step(st, dt); if (typeof poolLaunch === "function") poolLaunch(st); runAuto(st, true); aiMarket(st); checkUnlocks(st, true);
     });
 }
 function catchUpRivals(S, total) { // you were away: neighbours play on in coarse steps, but only for ai.awayMaxSec of it, which keeps coming back quick and means sleeping costs you less land
@@ -137,9 +137,10 @@ const n1 = v => (+v).toFixed(v >= 10 ? 0 : 1), rname = k => RES[k].name.toLowerC
 
 function humanTrade(S, pid, give, get, want) {
     const r = S.rivals[pid - 1]; if (!r || !canTrade(S)) return;
+    if (typeof atWar === "function" && atWar(S, pid)) return log(S, `You are at war with ${r.name}: there is no trade until you make peace.`);
     const t = tradeExec(S, r.st, give, get, want);
     if (!t) return log(S, `${r.name} can't make that trade right now.`);
-    r.deals++; S.rev++; log(S, `Traded ${t.qty} ${rname(give)} to ${r.name} for ${n1(t.recv)} ${rname(get)}.`);
+    r.deals++; r.rel = Math.min(1, (r.rel || 0) + 0.03); S.rev++; log(S, `Traded ${t.qty} ${rname(give)} to ${r.name} for ${n1(t.recv)} ${rname(get)}.`);
     checkUnlocks(S); Settlement.emit("changed", S);
 }
 function aiDeal(a, b) { // a buys what it is short of from b, paying with what it has plenty of
@@ -184,7 +185,7 @@ function marketTick(S, away) { // neighbours trade with each other, and now and 
     if (S.nextOffer === undefined) S.nextOffer = now + A.offerEverySec;
     if (now >= S.nextOffer) {
         S.nextOffer = now + A.offerEverySec * (0.75 + 0.5 * hash(sec, 34, S.seed));
-        const tr = rs.filter(r => canTrade(r.st));
+        const tr = rs.filter(r => canTrade(r.st) && !(typeof atWar === "function" && atWar(S, r.id))); // nobody offers a swap in the middle of a war
         if (canTrade(S) && tr.length && S.offers.length < 3) { const r = tr[Math.floor(hash(sec, 35, S.seed) * tr.length)]; if (aiOffer(S, r)) { log(S, `${r.name} has sent you a trade offer.`); Settlement.emit("changed", S); } }
     }
 }

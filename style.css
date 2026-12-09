@@ -159,7 +159,7 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .rate-badge.neutral { color: var(--muted); background: var(--bg); }
 
 .status-text { font-family: var(--font-mono); font-size: 0.8rem; margin-top: 8px; color: var(--accent); }
-footer { display: flex; justify-content: space-between; margin-top: 20px; }
+.file-bar { display: flex; justify-content: flex-start; align-items: center; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; } /* save, export, import, new game: under the title, left-aligned */
 
 /* map grid */
 .map { display: grid; gap: 2px; }
@@ -211,7 +211,7 @@ footer { display: flex; justify-content: space-between; margin-top: 20px; }
 
 /* second-screen window (?screen=2, ?panels=...): just the chosen panels, filling the window */
 body.satellite { max-width: none; padding: 12px; }
-body.satellite .title-bar > span:not(.sat-status), body.satellite footer { display: none; }
+body.satellite .title-bar > span:not(.sat-status), body.satellite .file-bar { display: none; }
 body.satellite .sat-status { font-size: 0.8rem; margin-left: 12px; flex: 1; }
 body.satellite .cols { display: block; }
 body.satellite .col-a, body.satellite .col-b, body.satellite .col-c { display: none; }
@@ -254,7 +254,8 @@ body.resbar-mode .panel { padding: 10px 12px; margin-bottom: 10px; }
 .help-body p, .help-body li { font-size: 0.85rem; line-height: 1.45; }
 .help-body ul { margin: 4px 0 4px 18px; padding: 0; }
 .help-links { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px 14px; }
-footer .foot-links { align-self: center; font-size: 0.8rem; }
+/* help panel and file bar links */
+.file-bar .foot-links { align-self: center; font-size: 0.8rem; }
 #display-body { max-width: 560px; }
 
 /* context help: a "?" at the top right of an item box, and the popup page it opens */
@@ -287,3 +288,23 @@ footer .foot-links { align-self: center; font-size: 0.8rem; }
 /* while a help page is open the page behind must not scroll (wheel or touch) */
 html.help-open, html.help-open body { overflow: hidden; }
 .pedia-overlay { overscroll-behavior: contain; }
+
+/* steady text: digits share one width, and boxes whose text changes every second keep their size, so nothing jumps while numbers tick */
+body { font-variant-numeric: tabular-nums; }
+.badge { display: inline-block; min-width: 4.5ch; text-align: center; white-space: nowrap; }
+.stat-card { min-height: 78px; }
+.stat-card-content strong { display: block; min-height: 1.5em; white-space: nowrap; }
+.stat-card-content > div:last-child { min-height: 2.8em; align-content: flex-start; } /* room for a second line of P / C / Net badges */
+.rate-badge { min-width: 7ch; text-align: center; white-space: nowrap; }
+[id^="res-net-"].rate-badge { min-width: 9.5ch; } /* "FULL, wasting" */
+.row-info span[id^="gauge-info-"], .row-info span[id^="tier-info-"], .row-info span[id^="dep-"] { min-height: 2.6em; }
+.p-land .button-row { min-height: 38px; }
+#tile-info { flex: 1 1 100%; min-height: 2.6em; }
+#needs-hint { display: inline-block; min-height: 1.2em; }
+
+/* the compact resource bar can be folded and opened in its own window like any other panel */
+.p-resbar { position: relative; }
+.p-resbar > .pctl { position: absolute; top: 2px; right: 6px; z-index: 2; }
+body.resbar-mode .p-resbar .resbar-items, body.satellite .p-resbar .resbar-items { padding-right: 52px; }
+.p-resbar.folded .resbar-items, .p-resbar.folded .resbar-row { display: none; }
+.p-resbar.folded::before { content: "Resources"; font-size: 0.75rem; color: var(--muted); }

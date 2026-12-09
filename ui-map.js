@@ -15,7 +15,7 @@ function tapTile(k) { // placing = key of the tile whose building is being moved
         const src = S.own[placing], b = bOf(src.b), c = moveCost(S, b);
         if (!allowed(b, t.x, t.y)) { renderMap(); $("tile-info").textContent = `${b.name} can't go on that tile.`; return; }
         if (!afford(S, c)) { placing = null; return renderMap(); }
-        moveBuilding(S, placing, k); placing = null; selTile = k; return renderAll();
+        const from = placing; placing = null; selTile = k; act("moveBuilding", from, k); return LINK.sat ? renderMap() : renderAll(); // placing is cleared first: act() redraws at once, and the source tile is empty by then
     }
     placing = null; selTile = selTile === k ? null : k; renderMap(); renderDynamic();
 }
@@ -29,19 +29,19 @@ function startMove() {
 function claimTile() {
     if (!selTile) return;
     const [x, y] = selTile.split(",").map(Number);
-    if (claimAt(S, x, y)) { selTile = null; renderAll(); }
+    if (act("claimAt", x, y) || LINK.sat) { selTile = null; renderAll(); } // a second screen cannot know the result: the new state it is sent shows it
 }
 
 function seaTile() { // send a colony boat to the selected shore tile
     if (!selTile) return;
     const [x, y] = selTile.split(",").map(Number);
-    if (expedition(S, x, y)) { selTile = null; renderAll(); }
+    if (act("expedition", x, y, false) || LINK.sat) { selTile = null; renderAll(); }
 }
 
 function seaTown() { // send a colony boat to found a town on the selected shore tile
     if (!selTile) return;
     const [x, y] = selTile.split(",").map(Number);
-    if (expedition(S, x, y, true)) { selTile = null; renderAll(); }
+    if (act("expedition", x, y, true) || LINK.sat) { selTile = null; renderAll(); }
 }
 
 function renderMap() { // info line and buttons, then the canvas
@@ -213,6 +213,13 @@ function bindMap() { // drag to pan, wheel/pinch/buttons to zoom, tap to select
     window.addEventListener("resize", redraw);
 }
 
+function bindLand() { // the Land panel's buttons and map input; used by the main window and by a second screen that shows the panel
+    $("claim-tile-btn").onclick = claimTile;
+    $("sea-btn").onclick = seaTile; $("town-btn").onclick = seaTown;
+    $("move-btn").onclick = startMove; bindMap();
+    $("demolish-btn").onclick = () => armed($("demolish-btn"), "Tap again: demolish", () => { act("demolish", selTile); if (LINK.sat) { selTile = null; renderAll(); } }, selTile);
+}
+
 function drawSea(c, W, H) { // rings on the shore tiles you could settle by sea
     if (!S || zoom < ZFAR || !ports(S).length) return;
     const m = seaReach(S); if (!m.size) return;
@@ -225,7 +232,7 @@ function drawSea(c, W, H) { // rings on the shore tiles you could settle by sea
 // --- PANELS ---
 
 Settlement.panel({
-    id: "land", order: 10, title: "Land", col: "b", badge: "land-counter", primaryOnly: true,
+    id: "land", order: 10, title: "Land", col: "b", badge: "land-counter",
     html: `<p class="hint" id="seed-hint"></p>
 <div class="mapwrap">
     <canvas id="map"></canvas>
@@ -245,6 +252,7 @@ Settlement.panel({
         set("land-counter", `${ownedCount(S)} tiles owned · ${freeTiles(S)} free`);
         set("seed-hint", `${mapName() ? mapName() + ", seed " + S.seed : "World seed " + S.seed}. Claim tiles next to your land (pricier as you grow) and build on them. Structures are placed automatically; select one on the map to move or demolish it. Depots near deposits cut hauling loss.`);
         $("claim-tile-btn").disabled = selTile === null || !afford(S, claimCost(S));
+        if (LINK.sat) drawMap(); // a second screen is sent a new state every second, and nothing else would repaint its map
     }
 });
 

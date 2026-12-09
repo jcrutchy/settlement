@@ -51,6 +51,26 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); 
     ok(C.run("(() => { const b = berthBuilding(__S, 'transports'); return !!b && b.effects.some(e => e.type === 'berths' && e.pool === 'transports'); })()") || C.run("berthBuilding(__S, 'transports') === null"), "and looks for a building with more transport berths when there are none free");
     ok(C.run("townPlan(__S) !== null") && C.run("(G.automation.towns.max = 1, townPlan(__S) === null)"), "another site is still on offer under the limit, and none once automation.towns.max is reached");
 
+    // --- units are people: crew from idle settlers, upkeep, readiness, disbanding
+    const U = await make(root); await U.newGame(26, "relaxed");
+    U.run(`__S.pools = undefined; __S.bld = { barracks: 1, navalyard: 1 }; Object.keys(__S.res).forEach(r => __S.res[r] = 1e6); __S.pop = 20; __S.jobs = {}`);
+    ok(U.run(`poolDef('soldiers').supply.crew === 1 && poolDef('warships').supply.crew === 8 && poolDef('soldiers').upkeep.food > 0`), "soldiers and warships have a crew and an upkeep in the data");
+    ok(U.run(`buildUnit(__S, 'soldiers') === true && __S.pop === 19 && getIdle(__S) === 19`), "a soldier is recruited from the idle settlers: the settler leaves the population");
+    U.run(`__S.jobs.farm = 19`); // everyone has a job: nobody is idle
+    ok(U.run(`getIdle(__S) === 0 && buildUnit(__S, 'soldiers') === false && __S.pop === 19`), "with no idle settlers no unit can be built, and nothing is spent");
+    U.run(`__S.jobs = {}; __S.pop = 7`); ok(U.run(`buildUnit(__S, 'warships') === false`), "a warship needs 8 idle settlers as crew");
+    U.run(`__S.pop = 30; __S.time += 1000; Settlement.emit('tick', __S, 1, false)`);
+    ok(U.run(`buildUnit(__S, 'warships') === true && __S.pop === 22 && crewOut(__S) === 9`), "a warship takes 8; crewOut counts every settler now serving");
+    U.run(`__S.time += 1000; Settlement.emit('tick', __S, 1, false)`);
+    const eat0 = U.run(`flows(__S, 1).R.food.c`); U.run(`__S.pools.soldiers.n = 11`); const eat1 = U.run(`flows(__S, 1).R.food.c`);
+    ok(Math.abs((eat1 - eat0) - 10 * U.run(`poolDef('soldiers').upkeep.food`)) < 1e-6, "soldiers eat: ten more soldiers raise food consumption by ten times their upkeep");
+    ok(U.run(`readiness(__S, 'soldiers') === 1 && militaryPower(__S, 'land') === 10`), "fed soldiers are fully ready (berths cap strength at 10)");
+    U.run(`__S.res.food = 2`); ok(U.run(`readiness(__S, 'soldiers') < 0.5 && militaryPower(__S, 'land') < 5`), "unfed soldiers are not ready, so their strength falls");
+    U.run(`__S.res.food = 0`); ok(U.run(`militaryPower(__S, 'land') === 0`), "with no food they add no strength at all");
+    U.run(`__S.res.food = 1e6; __S.pop = 5`); const popB = U.run("__S.pop");
+    ok(U.run(`disbandUnit(__S, 'soldiers') === true && __S.pop === ${popB} + 1 && poolPeek(__S, 'soldiers').n === 10`), "disbanding sends the crew back to the settlers");
+    ok(U.run(`disbandUnit(__S, 'boats') === false`), "a pool without a crew cannot be disbanded");
+
     // --- the AI uses all of it at the right skill levels
     const D = await make(root); await D.newGame(26, "relaxed");
     D.run("addRival(__S)"); const lv = n => D.run(`aiLevels().findIndex(l => l.name === ${JSON.stringify(n)})`);

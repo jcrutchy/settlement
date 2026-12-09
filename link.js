@@ -59,7 +59,7 @@ LINK.onState = async function (m) {
         LINK.worldSig = sig; applyRules(st.rules); ensure(st);
     }
     S = st; rebuildWorld(S); LINK.lastState = Date.now();
-    const first = !LINK.ready; LINK.ready = true;
+    const first = !LINK.ready; LINK.ready = true; if (first) recenter(); // each window has its own camera
     setSatStatus("");
     if (first || m.full) renderAll(); else renderDynamic();
 };
@@ -74,7 +74,7 @@ async function startSatellite() { // what init() does in a second-screen window
     document.body.classList.add("satellite");
     loadData(await (await fetchFresh("gamedata.json")).text()); await loadMapList();
     document.title = G.meta.title + (list ? " · " + list : " · second screen"); $("game-h1").textContent = document.title;
-    await loadSettings(); mountPanels(); applyLayout(); await useRenderer(); bindDelegates();
+    await loadSettings(); mountPanels(); applyLayout(); await useRenderer(); bindDelegates(); bindLand();
     window.addEventListener("resize", applyLayout);
     if (!LINK.open()) return setSatStatus("This browser cannot link windows (no BroadcastChannel).");
     setSatStatus("Waiting for the game window. Open Settlement in another tab of this browser.");

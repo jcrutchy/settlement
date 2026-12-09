@@ -6,9 +6,9 @@
 // Needs only Node. Simulated time is one real second per tick, exactly as live play, so automation behaves as it does in the game.
 const path = require("path"), fs = require("fs");
 const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ? process.argv[i + 1] : d; };
-const HOURS = +arg("hours", 12), SEEDS = arg("seeds", "1,2,3").split(",").map(Number), PRESET = arg("preset", "relaxed"),
+const EXPAND = arg("expand", ""), HOURS = +arg("hours", 12), SEEDS = arg("seeds", "1,2,3").split(",").map(Number), PRESET = arg("preset", "relaxed"),
     RIVALS = +arg("neighbours", 0), AUTO = arg("auto", "preset"), STALL = +arg("stall", 1800), CSV = arg("csv", ""), JSONOUT = arg("json", ""), FAILSTALL = process.argv.includes("--fail-stall"), SAMPLE = 60;
-const root = path.join(__dirname, ".."), ENGINE = ["kernel.js", "rules.js", "map.js", "sim.js", "actions.js"], WORLD = [...ENGINE, "automation.js", "world.js"];
+const root = path.join(__dirname, ".."), ENGINE = ["kernel.js", "rules.js", "map.js", "sim.js", "actions.js"], WORLD = [...ENGINE, "automation.js", "world.js", "pools.js", "colony.js", "war.js"]; // the same order as modules.json, so boats, towns and the army are part of what is soaked
 
 const SNAP = `(() => {
     const S = __S, bad = [], zero = [], full = [];
@@ -20,7 +20,7 @@ const SNAP = `(() => {
     if (!Number.isFinite(S.pop) || S.pop < 0) bad.push("pop " + S.pop);
     if (sum(S.jobs) > S.pop + 1e-9) bad.push("jobs " + sum(S.jobs) + " > pop " + S.pop);
     for (const k in S.gauge) if (!Number.isFinite(S.gauge[k]) || S.gauge[k] < 0 || S.gauge[k] > 1) bad.push("gauge " + k);
-    return JSON.stringify({ t: S.time, pop: S.pop, house: housing(S), idle: getIdle(S), claims: S.claims,
+    return JSON.stringify({ t: S.time, pop: S.pop, house: housing(S), idle: getIdle(S), army: typeof poolPeek === "function" ? { soldiers: poolPeek(S, "soldiers").n, ships: poolPeek(S, "warships").n, ready: Math.round(100 * Math.min(readiness(S, "soldiers"), readiness(S, "warships"))) } : null, claims: S.claims,
         bld: sum(S.bld), techs: Object.keys(S.tech).filter(k => S.tech[k]), pols: Object.keys(S.pol),
         missing: G.techs.filter(q => !S.tech[q.id]).map(q => q.id), availTech: G.techs.filter(q => S.unlocked["tech:" + q.id] && !S.tech[q.id]).length,
         availBld: G.buildings.filter(b => S.unlocked["bld:" + b.id]).length,
@@ -30,7 +30,7 @@ const SNAP = `(() => {
 async function soak(seed) {
     const A = await require("./adapter")(WORLD, { ui: false })(root);
     await A.newGame(seed, PRESET);
-    if (AUTO === "all") A.run(`for (const k in __S.auto) __S.auto[k] = true`); // the presets leave policy, welfare and sea automation off; "all" soaks what a fully lazy player gets
+    if (AUTO === "all") A.run(`for (const k in __S.auto) __S.auto[k] = true` + (EXPAND !== "" ? `; __S.autoExpand = ${+EXPAND}` : "")); // --expand N sets the expansion level (2 = Expansive, which builds ports and so warships on the endless map); the presets leave policy, welfare and sea automation off; "all" soaks what a fully lazy player gets
     if (RIVALS) for (let i = 0; i < RIVALS; i++) A.act("addRival");
     const snap = () => JSON.parse(A.run(SNAP)), total = HOURS * 3600;
     const techAt = {}, bad = new Set(), zeroT = {}, fullT = {}, series = [];
@@ -71,7 +71,7 @@ async function soak(seed) {
         if (r.full.length) console.log("  often at capacity (>25%): " + r.full.join(", "));
         console.log("  gauges: " + Object.entries(f.gauge).map(([k, v]) => `${k} ${v.toFixed(2)}`).join("  "));
         if (r.bad.length) console.log("  INVARIANT VIOLATIONS:\n    " + r.bad.slice(0, 10).join("\n    ") + (r.bad.length > 10 ? `\n    ...and ${r.bad.length - 10} more` : ""));
-        summaries.push({ seed, hours: HOURS, preset: PRESET, auto: AUTO, pop: f.pop, housing: f.house, idle: f.idle, buildings: f.bld, claims: f.claims, techs: nt, policies: f.pols.length, availTech: f.availTech,
+        summaries.push({ seed, hours: HOURS, preset: PRESET, auto: AUTO, pop: f.pop, housing: f.house, idle: f.idle, army: f.army, buildings: f.bld, claims: f.claims, techs: nt, policies: f.pols.length, availTech: f.availTech,
             techPct: { p25: times[Math.floor(times.length * 0.25)] || 0, p50: times[Math.floor(times.length * 0.5)] || 0, p75: times[Math.floor(times.length * 0.75)] || 0, last: times[times.length - 1] || 0 },
             stall: r.worst, stallAt: r.worstAt, empty: r.zero, full: r.full, gauge: f.gauge, violations: r.bad.length });
         if (r.bad.length || (FAILSTALL && r.worst > STALL)) fail++;

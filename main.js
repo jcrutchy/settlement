@@ -10,10 +10,7 @@ function bindEvents() {
     $("clear-creds-btn").onclick = () => armed($("clear-creds-btn"), "Tap again: forget token", clearCreds, "creds");
     $("push-gist-btn").onclick = () => push(false);
     $("pull-gist-btn").onclick = pull;
-    $("claim-tile-btn").onclick = claimTile;
-    $("sea-btn").onclick = seaTile; $("town-btn").onclick = seaTown;
-    $("move-btn").onclick = startMove; bindMap();
-    $("demolish-btn").onclick = () => armed($("demolish-btn"), "Tap again: demolish", () => demolish(S, selTile), selTile);
+    bindLand();
     $("local-save-btn").onclick = () => { saveLocal(); log(S, "Game saved locally."); };
     $("hard-reset-btn").onclick = openNewGame;
     $("export-btn").onclick = exportSave;

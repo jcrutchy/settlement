@@ -68,7 +68,10 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); 
     ok(run("LINK.sent.length") === 1 && run("LINK.sent[0].t") === "act" && run("S.res.wood") === g0, "in a second screen an action is sent, not run");
     run(`localStorage.removeItem("settlement_save_v2"); saveLocal(); push(false);`);
     ok(run(`localStorage.getItem("settlement_save_v2")`) === null, "a second screen never saves");
-    ok(run("panelOf('land').mounted") === false, "the map cannot be shown in a second screen");
+    run(`LINK.panels = ["land"]; mountPanels();`);
+    ok(run("panelOf('land').mounted") === true, "the Land panel (the map) can be shown in a second screen");
+    run(`LINK.sent = []; act("claimAt", 1, 2); act("expedition", 3, 4, false); act("moveBuilding", "1,1", "2,2"); act("demolish", "1,1");`);
+    ok(JSON.stringify(JSON.parse(run("JSON.stringify(LINK.sent.map(m => m.name))"))) === '["claimAt","expedition","moveBuilding","demolish"]', "map actions from a second screen are forwarded to the main window, not run there");
     run(`LINK.sat = false; LINK.panels = null;`);
 
     // --- live sanity check ---

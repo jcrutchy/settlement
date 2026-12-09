@@ -38,8 +38,20 @@ function busyOf(S, pool) {
 }
 function unitsFree(S, pool) { return Math.max(0, usable(S, pool) - busyOf(S, pool)); } // built, berthed and not on a task
 
-function militaryPower(S, domain) { // strength of your army ("land") and fleet ("sea"), or both: berthed units times their pool's power. Nothing fights yet; this is what a fight will weigh.
-    let p = 0; (G.pools || []).forEach(d => { if (d.role === "war" && (!domain || d.domain === domain)) p += usable(S, d.id) * (d.power || 0); }); return p;
+// Units are people. A pool's supply.crew is how many idle settlers one unit takes when it is built (they leave the settlers; housing they free fills up again), and a
+// pool's upkeep is what each unit eats and wears out per second, whether berthed or not. Units you cannot feed are not ready to fight: readiness is the fraction of
+// the upkeep the stockpiles could pay this second (the same test flows() applies), and strength is berthed units times power times readiness.
+const unitCrew = d => (d && d.supply && d.supply.crew) || 0;
+function crewOut(S) { // settlers who are now soldiers or sailors (built or in the yard)
+    let n = 0; (G.pools || []).forEach(d => { const c = unitCrew(d); if (c && S.pools && S.pools[d.id]) n += c * (S.pools[d.id].n + S.pools[d.id].q.length); }); return n;
+}
+function readiness(S, pool) { // 0 to 1
+    const d = poolDef(pool), n = poolPeek(S, pool).n; if (!d || !d.upkeep || !n) return 1;
+    let e = 1; for (const k in d.upkeep) { const need = n * d.upkeep[k]; if (need > 0) e = Math.min(e, S.res[k] / need); }
+    return Math.max(0, Math.min(1, e));
+}
+function militaryPower(S, domain) { // strength of your army ("land") and fleet ("sea"), or both. Nothing fights yet; this is what a fight will weigh.
+    let p = 0; (G.pools || []).forEach(d => { if (d.role === "war" && (!domain || d.domain === domain)) p += usable(S, d.id) * (d.power || 0) * readiness(S, d.id); }); return p;
 }
 
 function colonyLink(S) { // how well goods from your colony towns reach home (1 = fully): a trickle without boats, more with each transport boat, up to maxBoats per colony
@@ -48,12 +60,18 @@ function colonyLink(S) { // how well goods from your colony towns reach home (1 
     return Math.min(1, (L.base ?? 1) + (L.perBoat || 0) * Math.min(u / n, L.maxBoats ?? 1e9));
 }
 
-function buildUnit(S, pool) { // pays for one unit of a fleet pool, which joins after the pool's build time (one after another); false if there is no berth for it or you cannot pay
+function buildUnit(S, pool, draft) { // pays for one unit of a fleet pool, which joins after the pool's build time (one after another); false if there is no berth for it or you cannot pay
     const d = poolDef(pool); if (!d || !d.supply || d.supply.type !== "built") return false;
     const p = poolPeek(S, pool), c = d.supply.cost;
     if (p.n + p.q.length >= berths(S, pool) || !afford(S, c)) return false;
-    spend(S, c); const q = poolState(S, pool).q; q.push((q.length ? q[q.length - 1] : S.time) + d.supply.seconds);
+    const crew = unitCrew(d); if (crew && getIdle(S) < crew && !(draft && S.pop >= crew + 10)) return false; // the people come from your idle settlers (a neighbour's army may be drafted from its workers)
+    spend(S, c); if (crew) { S.pop -= crew; RUN(S).hc = null; if (draft) trimJobs(S); } const q = poolState(S, pool).q; q.push((q.length ? q[q.length - 1] : S.time) + d.supply.seconds);
     log(S, `Started building a ${unitName(d)} (${q.length} in the yard).`); S.rev++; Settlement.emit("changed", S); return true;
+}
+
+function disbandUnit(S, pool) { // sends one built, idle unit of a pool with a crew back to the settlers; false if there is none
+    const d = poolDef(pool), crew = unitCrew(d); if (!d || !crew || unitsFree(S, pool) < 1) return false;
+    poolState(S, pool).n--; S.pop += crew; RUN(S).hc = null; log(S, `A ${unitName(d)} was disbanded; ${crew} settler${crew === 1 ? "" : "s"} came home.`); S.rev++; Settlement.emit("changed", S); return true;
 }
 
 function fleetInfo(S, id, cap) { const p = poolPeek(S, id); return { n: p.n, cap, busy: busyOf(S, id), free: unitsFree(S, id), queued: p.q.length }; }
@@ -61,7 +79,8 @@ function fleetInfo(S, id, cap) { const p = poolPeek(S, id); return { n: p.n, cap
 function poolInfo(S, id) { const cap = berths(S, id), h = poolInfoOf[id], d = poolDef(id); return h ? h(S, cap) : d && d.supply && d.supply.type === "built" ? fleetInfo(S, id, cap) : { n: 0, cap, busy: 0, free: 0 }; }
 poolInfoOf.settlers = (S, cap) => { const idle = getIdle(S); return { n: S.pop, cap, busy: S.pop - idle, free: idle }; };
 
-Settlement.on("tick", S => { // units come out of the yard as game time passes (also while you are away)
+function poolLaunch(S) { // units come out of the yard as game time passes (also while you are away); a neighbour's too (world.js calls this for each)
     if (!S.pools) return;
     fleetPools().forEach(d => { const p = S.pools[d.id]; if (!p) return; while (p.q.length && S.time >= p.q[0]) { p.q.shift(); p.n++; S.rev++; RUN(S).hc = null; log(S, `A ${unitName(d)} has been launched.`, true); } });
-});
+}
+Settlement.on("tick", S => poolLaunch(S));

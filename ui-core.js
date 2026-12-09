@@ -11,7 +11,8 @@
 //   html      the static markup of the panel's body; build() and update() fill it in
 //   build()   called by renderAll: the structure (lists whose rows change when something unlocks)
 //   update(r) called by renderDynamic every second with the result of flows(S, 1): numbers, disabled states
-//   primaryOnly  true for a panel that cannot live in a second-screen window (the map)
+//   primaryOnly  true for a panel that cannot live in a second-screen window (none of the built-in ones now)
+//   ctl       true for a headless panel that should still get the fold and open-in-own-window buttons (the resource bar)
 // Only panels that are on screen are built and updated; the rest wait in the hidden "limbo" element, still in the page so their ids resolve.
 
 let S, placing = null, selTile = null, armedBtn = null, armTimer = null, armedCtx = null, ngVals = {}, cam = { x: 0, y: 0 }, zoom = 28;
@@ -88,7 +89,7 @@ function panelEl(p) { // the section of a panel, made once and moved between col
     const s = p.el = document.createElement("section");
     s.id = (p.domId || p.id + "-panel"); s.className = "panel p-" + p.id + (p.cls ? " " + p.cls : ""); s.dataset.panel = p.id;
     const ctl = `<span class="pctl">${canPop() ? '<button class="btn-icon" data-pc="pop" title="Open in its own window">⧉</button>' : ""}<button class="btn-icon" data-pc="fold" title="Fold">▾</button></span>`;
-    s.innerHTML = p.headless ? (p.html || "") : `<div class="section-header"><h2>${esc(p.title)}</h2><span class="hright">${p.badge ? `<span id="${p.badge}" class="badge"></span>` : ""}${ctl}</span></div><div class="pbody">${p.html || ""}</div>`;
+    s.innerHTML = p.headless ? (p.html || "") + (p.ctl ? ctl : "") : `<div class="section-header"><h2>${esc(p.title)}</h2><span class="hright">${p.badge ? `<span id="${p.badge}" class="badge"></span>` : ""}${ctl}</span></div><div class="pbody">${p.html || ""}</div>`;
     return s;
 }
 
@@ -173,7 +174,15 @@ const ACTIONS = {
     build: (S, id) => build(S, id),
     adjustJob: (S, id, d) => adjustJob(S, id, d),
     buildBoat: S => buildBoat(S),
+    claimAt: (S, x, y) => claimAt(S, x, y),
+    expedition: (S, x, y, town) => expedition(S, x, y, !!town),
+    moveBuilding: (S, from, to) => moveBuilding(S, from, to),
+    demolish: (S, key) => demolish(S, key),
     buildUnit: (S, pool) => buildUnit(S, pool),
+    disbandUnit: (S, pool) => disbandUnit(S, pool),
+    declareWar: (S, pid) => declareWar(S, pid),
+    proposePeace: (S, pid) => proposePeace(S, pid),
+    acceptPeace: (S, pid) => acceptPeace(S, pid),
     humanTrade: (S, pid, give, get, qty) => humanTrade(S, pid, give, get, qty),
     acceptOffer: (S, id) => acceptOffer(S, id),
     declineOffer: (S, id) => declineOffer(S, id),

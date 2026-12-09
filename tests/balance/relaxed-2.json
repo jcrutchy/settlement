@@ -4,38 +4,45 @@
   "hours": 8,
   "preset": "relaxed",
   "auto": "all",
-  "pop": 2886,
-  "housing": 2886,
-  "idle": 1544,
-  "buildings": 912,
-  "claims": 922,
+  "pop": 2532,
+  "housing": 2534,
+  "idle": 967,
+  "army": {
+   "soldiers": 203,
+   "ships": 0,
+   "ready": 100
+  },
+  "buildings": 887,
+  "claims": 895,
   "techs": 98,
   "policies": 6,
   "availTech": 0,
   "techPct": {
    "p25": 2880,
-   "p50": 6360,
-   "p75": 9120,
-   "last": 13800
+   "p50": 6420,
+   "p75": 9300,
+   "last": 13980
   },
-  "stall": 360,
-  "stallAt": 660,
+  "stall": 420,
+  "stallAt": 16560,
   "empty": [
-   "sand 64%",
+   "sand 61%",
    "gold 36%",
    "jewellery 33%"
   ],
   "full": [
-   "food 85%",
-   "nails 39%",
-   "paper 30%",
-   "tiles 30%"
+   "food 84%",
+   "marble 56%",
+   "nails 42%",
+   "tiles 36%",
+   "paper 36%",
+   "stone 30%"
   ],
   "gauge": {
-   "happiness": 0.814082153247686,
-   "health": 0.87,
-   "security": 0.92,
-   "culture": 0.694082153247686
+   "happiness": 0.9208382180317777,
+   "health": 0.8204,
+   "security": 1,
+   "culture": 0.7044382180317776
   },
   "violations": 0
  }

@@ -103,7 +103,7 @@ function renderBar(R) {
 const unlockedRes = () => G.resources.filter(r => S.unlocked["res:" + r.id]);
 
 Settlement.panel({
-    id: "resbar", title: "Resource bar", order: 0, col: "a", headless: true, cls: "resbar", domId: "resbar", // shown when Display > Resources is the bar (automatic on narrow screens), or on a second screen
+    id: "resbar", title: "Resource bar", order: 0, col: "a", headless: true, cls: "resbar", ctl: true, domId: "resbar", // shown when Display > Resources is the bar (automatic on narrow screens), or on a second screen
     html: `<div id="resbar-items" class="resbar-items"></div><div class="resbar-row"><div id="resbar-detail" class="resbar-detail"></div><button type="button" id="resbar-help" class="help-btn" data-help="" title="Help" aria-label="Help" hidden>?</button></div>`,
     build: buildBar, update: ({ R }) => renderBar(R)
 });

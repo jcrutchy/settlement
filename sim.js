@@ -151,6 +151,11 @@ function flows(S, dt) { // production/consumption per second for the next dt sec
         e = Math.min(1, e); paid[b.id] = e;
         for (const k in b.upkeep) R[k].c += cnt * b.upkeep[k] * e;
     });
+    if (typeof poolPeek === "function") (G.pools || []).forEach(d => { // soldiers and ships eat and wear out (pools.js readiness); unpaid, they are not ready
+        const n = d.upkeep ? poolPeek(S, d.id).n : 0; if (!n) return;
+        let e = 1; for (const k in d.upkeep) { const need = n * d.upkeep[k] * dt; if (need > 0) e = Math.min(e, S.res[k] / need); }
+        e = Math.min(1, e); for (const k in d.upkeep) R[k].c += n * d.upkeep[k] * e;
+    });
     const paidP = {};
     (G.policies || []).forEach(p => { // upkeep is per settler: a policy costs more to run in a bigger settlement
         if (!S.pol[p.id] || !p.upkeep) return;

@@ -35,6 +35,14 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); 
     const w0 = run("S.res.wood"); run(`S.rivals[0].st.res.stone = capOf(S.rivals[0].st, 'stone') * 0.9; S.rivals[0].st.res.wood = 0`); run(`humanTrade(S, 1, "wood", "stone", 20)`); ok(run("S.res.wood") < w0, "humanTrade moves goods");
     run(`S.rivals[0].st.res.wood = 0; S.res.wood = capOf(S, "wood") * 0.8; S.rivals[0].st.res.stone = capOf(S.rivals[0].st, "stone") * 0.9; aiOffer(S, S.rivals[0]); buildNeighbours(); updateNeighbours();`);
     if (run("S.offers.length")) { const id = run("S.offers[0].id"); run(`acceptOffer(S, ${id})`); ok(run("S.offers.length") === 0, "acceptOffer"); } else console.log("(no offer generated in this state)");
+    // diplomacy block in the Neighbours panel: war needs soldiers, then can be declared, and the panel follows the war
+    run(`S.unlocked["bld:barracks"] = false; S.truce = {}; S.war = {}; buildNeighbours(); updateNeighbours();`);
+    ok(run(`$("nb-war-btn").disabled === true && /Militia drill/.test($("nb-dip-note").textContent)`), "Diplomacy: before Militia drill the war button is off and says why");
+    run(`S.unlocked["bld:barracks"] = true; buildNeighbours(); updateNeighbours();`);
+    ok(run(`$("nb-war-btn").disabled === false && $("nb-peace-btn").hidden === true && /towards you/.test($("nb-dip-info").textContent)`), "Diplomacy: with soldiers you can declare war; the neighbour's attitude is shown");
+    run(`act("declareWar", NBUI.pid); updateNeighbours();`);
+    ok(run(`$("nb-war-btn").hidden === true && $("nb-peace-btn").hidden === false && /declared this war|At war/.test($("nb-dip-note").textContent)`), "Diplomacy: at war the button becomes Propose peace and the note describes the war");
+    run(`act("proposePeace", NBUI.pid); S.war = {}; S.truce = {}; updateNeighbours();`);
     // round trip like pull()
     run(`S = JSON.parse(JSON.stringify(S)); placing = selTile = null; loadState(S); recenter(); advance(S); renderAll();`); ok(run("S.rivals.length") === 2, "load round trip keeps neighbours");
     run(`addRival(S); renderAll();`); ok(run("S.rivals.length") === 3, "add neighbour from the page");

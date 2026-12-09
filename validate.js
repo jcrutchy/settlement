@@ -156,7 +156,9 @@
                     if (st === "built") {
                         if (!sp.cost || typeof sp.cost !== "object" || Object.keys(sp.cost).some(k => !hasRes(k) || !isNum(sp.cost[k], 1e-12))) err(w, "supply.cost must map known resources to positive amounts");
                         if (!isNum(sp.seconds, 1)) err(w, "supply.seconds must be a number of seconds >= 1");
+                        if (sp.crew !== undefined && !(Number.isInteger(sp.crew) && sp.crew >= 1)) err(w, "supply.crew (idle settlers taken by each unit) must be a whole number >= 1");
                     }
+                    if (p.upkeep !== undefined) checkMap(p.upkeep, w, "upkeep (per unit per second)");
                     if (p.capacityEffect !== undefined && p.capacityEffect !== "housing") err(w, 'capacityEffect must be "housing" (the legacy effect the engine sums for this pool)');
                     if (p.role === "war" && (!["land", "sea"].includes(p.domain) || !isNum(p.power, 0))) err(w, 'a "war" pool needs a domain ("land" or "sea") and a power (strength per unit)');
                     if (p.role !== undefined && !["colonise", "haul", "war"].includes(p.role)) err(w, 'role must be "colonise" (sends colonists), "haul" (carries goods) or "war"');
@@ -373,12 +375,14 @@
         if (!buildings.some(b => bldOk.has(b.id) && (b.effects || []).some(e => e.type === "housing"))) err("data", "no reachable building provides housing, so population can never grow");
 
         // sinks and purpose
+        if (G.war !== undefined) { const W = G.war; ["defence", "militia", "speed", "attrition", "grace", "truce", "weary", "dipEvery", "minArmy"].forEach(k => { if (!isNum(W[k], 0)) err("war", `${k} must be a number >= 0`); }); if (W.protect !== undefined && !(Array.isArray(W.protect) && W.protect.every(id => buildings.some(b => b.id === id) || id === "center"))) err("war", "protect must list building ids (or center)"); }
         const used = new Set(Object.keys((G.pop && G.pop.needs) || {}).concat(Object.keys((L && L.cost) || {})));
         jobs.forEach(j => Object.keys(j.inputs || {}).forEach(k => used.add(k)));
         buildings.forEach(b => Object.keys(b.cost || {}).forEach(k => used.add(k)));
         buildings.forEach(b => Object.keys(b.upkeep || {}).forEach(k => used.add(k)));
         tiers.forEach(t => Object.keys(t.needs || {}).forEach(k => used.add(k)));
         policies.forEach(p => Object.keys(Object.assign({}, p.cost, p.upkeep)).forEach(k => used.add(k)));
+        (G.pools || []).forEach(p => Object.keys(p.upkeep || {}).forEach(k => used.add(k)));
         techs.forEach(q => Object.keys(q.cost || {}).forEach(k => used.add(k)));
         techs.forEach(q => { if (!(q.effects || []).length && !refT.has(q.id)) warn(`tech "${q.id}"`, "does nothing: no effects and nothing requires it"); });
         resources.forEach(r => { if (!used.has(r.id)) warn(`resource "${r.id}"`, "dead end: nothing consumes it (no job input, building cost, land cost or population need)"); });

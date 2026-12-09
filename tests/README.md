@@ -29,6 +29,7 @@ If you change rules or balance on purpose, the hashes will differ; run `node tes
 - `content.js`: plays every job, building effect, tier and policy in `gamedata.json`.
 - `validate-data.js`: runs the data validator (shape and reachability) from the command line.
 - `soak.js`: long headless runs with automation on (`node tests/soak.js --hours 12 --seeds 1,2,3`; options `--preset`, `--neighbours`, `--stall`, `--csv`). Not part of `run.js` because it takes minutes. Reports when techs arrive, the longest stretch with no progress, resources often empty or at capacity, and invariant violations (NaN, negative, over capacity); exits 1 on a violation or a long stall.
+- `wargame.js`: the war-game harness (`node tests/wargame.js --seeds 1,2,3 --hours 3 --level Ruthless --spread 0 --policy tests/policies/hawk.js --json out.json`). Your settlement on full automation against neighbours; per game it reports when the lands touched, when and by whom the first war began, tiles taken and lost, soldiers fallen on each side, army peaks and a default score for the neighbour. `--policy` runs a script inside the game that assigns `Settlement.policy.war` (see `war.js`), so a smarter neighbour can be scored against the hand-written default without touching the engine; `tests/policies/` has a passive control and a naive hawk. One seed of 2.7 hours takes about 1.5 minutes. `run.js` only smoke-tests it.
 
 ## Balance report
 
