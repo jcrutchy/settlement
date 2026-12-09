@@ -1,6 +1,6 @@
 # Tests (optional, Node only, no dependencies)
 
-`node tests/run.js` plays scripted runs and compares them with recorded results, each layer of the game on its own and then together.
+`node tests/run.js` plays scripted runs and compares them with recorded results, each layer of the game on its own and then together (about 3 minutes). `node tests/run.js --quick` skips the four slowest layers (world scenarios, economy rules, expansion level, AI skill) and takes about 40 seconds: use it while working and run the full set before a commit.
 
 - `scenarios.js`: three runs (manual play; automation; neighbours with trade, catch-up and save/load). A state hash is taken at checkpoints.
 - `golden.json`: the hashes. They were first recorded from the single-file version of the game before it was split into modules (so a pass then meant the split changed nothing), and are re-recorded with `node tests/record.js` whenever the data or rules change on purpose; the last re-record was for the content expansion.

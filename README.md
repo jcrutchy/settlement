@@ -4,7 +4,7 @@ A small, graphics-free settlement builder that runs in the browser. Gather food 
 
 **Play:** https://jcrutchy.github.io/settlement/
 
-Status: early (v0.13). The engine is stable enough to play. Balance is soaked headlessly for 8 hours on three seeds with every automation on (`node tests/balance.js`), including boats, towns and the army, but it has had little play testing by hand.
+Status: early (v0.13). The engine is stable enough to play and covers the economy, research, policies and events, an endless or real-Earth map, AI neighbours with trade, colonies and towns by sea, and land war with diplomacy. Balance is soaked headlessly for 8 hours on three seeds with every automation on (`node tests/balance.js`), but it has had little play testing by hand. The late game is the weakest part: see [ROADMAP.md](ROADMAP.md) for what is next and what is known to be weak.
 
 ## How to play
 
@@ -46,7 +46,9 @@ The token and gist ID are stored only in that browser's local storage. Each save
 | `save.js`, `main.js` | Saving and gist sync; startup |
 | `mods/` | Optional extra scripts (one example) |
 | `maps/`, `tools/mkearth.py` | The real-Earth maps (raster and meta files, sinusoidal and Mercator) and the tool that builds them |
-| `tests/` | Optional layered tests (Node, no dependencies): `node tests/run.js` |
+| `tests/` | Optional layered tests (Node, no dependencies): `node tests/run.js` (about 3 min) or `node tests/run.js --quick` (about 40 s) |
+| `docs/` | Preview images (zoomed-out map, flow lines, sea reach) |
+| `ROADMAP.md`, `PARKING_LOT.md` | What is scheduled and known to be weak; ideas not yet scheduled |
 | `gamedata.json` | All content: resources, jobs, buildings, deposits, land, population rules |
 | `validate.js`, `validate.html` | Data checker (see below) |
 | `builder.html`, `builder.js` | Form-based editor for `gamedata.json` with live validation; exports the file for you to commit |

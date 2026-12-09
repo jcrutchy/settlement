@@ -1,0 +1,171 @@
+From 72a54c8d3eb1597adb51f845848946f1dc476d7c Mon Sep 17 00:00:00 2001
+From: Jared Crutchfield <jared.crutchfield@wideband.net.au>
+Date: Wed, 9 Dec 2026 10:00:06 +0000
+Subject: [PATCH] housekeeping: ROADMAP.md, README status, docs/ images, quick
+ test tier (claude)
+
+---
+ PARKING_LOT.md                                |   5 +--
+ README.md                                     |   6 ++--
+ ROADMAP.md                                    |  31 ++++++++++++++++++
+ {maps => docs}/earth-mercator-preview.png     | Bin
+ .../flow-lines-preview.png                    | Bin
+ .../sea-reach-preview.png                     | Bin
+ {maps => docs}/zoomed-out-wrap.png            | Bin
+ {maps => docs}/zoomed-out.png                 | Bin
+ tests/README.md                               |   2 +-
+ tests/run.js                                  |   9 +++--
+ 10 files changed, 43 insertions(+), 10 deletions(-)
+ create mode 100644 ROADMAP.md
+ rename {maps => docs}/earth-mercator-preview.png (100%)
+ rename flow-lines-preview.png => docs/flow-lines-preview.png (100%)
+ rename sea-reach-preview.png => docs/sea-reach-preview.png (100%)
+ rename {maps => docs}/zoomed-out-wrap.png (100%)
+ rename {maps => docs}/zoomed-out.png (100%)
+
+diff --git a/PARKING_LOT.md b/PARKING_LOT.md
+index 95a196d..6a1afe0 100644
+--- a/PARKING_LOT.md
++++ b/PARKING_LOT.md
+@@ -1,9 +1,8 @@
+ # Parking lot
+ 
+-Ideas that are good but not scheduled. Add them here instead of building them mid-session.
++Ideas that are good but not scheduled. Add them here instead of building them mid-session. Work that is scheduled lives in [ROADMAP.md](ROADMAP.md).
+ 
+ - **Panels and second screens, next steps:** the map on a second screen (needs the map raster and a pan/zoom of its own in that window); a panel auto-hiding in the main window while it is popped out; layout presets in `settings.json` ("map only", "dashboard"); drag-and-drop ordering on desktop; Automation as a pinned strip; a shared worker that runs the game so a hidden main window is not throttled.
+-- **Balance report:** `tests/soak.js` already logs tech arrival and starvation; add a one-page summary across seeds and presets (time to each tier, resources empty for long stretches) and keep a baseline to compare after content changes.
+ - **Considered and declined:** ES modules (the global classic-script scope is what lets mods and the loader stay trivial; `tests/ui.js` guards against name clashes instead), and a `package.json` with ESLint or TypeScript (against the no-dependency rule; `node --check` and the tests cover syntax).
+ 
+ - **Better water:** rivers that flow downhill and reach the sea, bridges, boats and ports.
+@@ -20,7 +19,5 @@ Ideas that are good but not scheduled. Add them here instead of building them mi
+ - **Wood dependence:** wood is in nearly every cost, so a thin forest can strangle growth. Done so far: traders only use surplus, full products stop consuming inputs. Ideas: a scavenging job that yields a little wood from anywhere, land that can be paid for in something other than wood once wood is scarce (food, planks, stone), stone or clay buildings that replace timber ones, faster forest regrowth when badly stripped.
+ - **Online players:** clients keep simulating their own settlement; only shared things are arbitrated (atomic tile claims, public player summaries, trade offers). Plan: the game protocol is transport-agnostic (possibly a compact binary structure) and IRC is just a dumb pipe: browsers read and message a room on a free public network, and a compact FreePascal CLI daemon joins the same room as an ordinary client (not internet-facing, anyone can run it). The daemon saves a snapshot to a gist for new players to load. Players' IPs are never exposed. First step: a fake transport in the Node harness with two or three clients against a claims arbiter, before any IRC. The `WS.owner` index and `withState` are the seams. The gist can't do atomic claims.
+ - **Trade, next steps:** trade routes limited by distance or roads, caravans as real workers, prices that drift with the whole map's supply.
+-- **Idle settlers late in the game:** 38 to 59% of settlers (soldiers and ships now draw crew from the idle, which helped a little: 100 to 200 soldiers by hour 8; no warships were built in the soaks, which is worth a look). Before that it was 50 to 65% of settlers are idle by hour 8 because population keeps growing after the work runs out. Building-linked sinks (tiers, metal upkeep, upkeep strain) were tried and barely moved it. Ideas: unemployment slows arrivals or drives emigration; a per-settler civic service that always has work.
+ - **Help pages, next steps:** a `?` on deposits and the events log (log lines are plain text, so they would need markup); a page for the gauges; an "unlock path" view that shows the cheapest route to something locked.
+-- **Overseas colonies, next steps (in order):** (1) done: the Town Hall, founding a town by sea, transport boats carrying goods home (one link factor for all colony land), the military pools with strength, and automation and AI for all of it; still to do: choosing where a hall goes when building it by hand, a town's own stockpile and gauges (food, happiness) instead of one shared pool, per-resource cargo and routes between towns, trips with a visible hull on the map; (2) fights: done for land (war.js: a front per neighbour, slow and statistical, tiles change hands); still to do: naval raids and landings (warships do not fight yet; transports and colony land as targets), war with no shared border, plunder or capture instead of razing, and war weariness or a cost to keep fighting; (3) the Neighbours panel now shows each neighbour's army and militia; done: a neighbour declares war on you (Sharp and Ruthless), sues for peace when losing and accepts or refuses yours, through `Settlement.policy.war`. **Wars now happen in headless play** (a bug that kept neighbours' units in the yard forever, so they never fielded soldiers, is fixed; neighbours at Sharp and Ruthless grow towards you after the first 45 minutes). In a 3.4h Ruthless "Close" game the lands touched at about 2.2h and the neighbour attacked at about 2.4h with 65 soldiers against your 40, and the war settled into a long grind where both armies melted faster than they could be rebuilt (units are built one at a time, 30 s each). Next: balance (attrition and unit build time; how your own automation should fight; whether a Ruthless neighbour should strike a player with no army), war without a shared border (raids by sea, which also gives warships a job), and (the headless war-game harness, `tests/wargame.js`, is done: one seed of 2.7h gave the default policy 0.398, a passive neighbour 0.382 and a naive hawk 0.353, so it separates policies; it needs many seeds and a faster stepping mode before anything can be evolved against it: a game is about 1.5 minutes of one core); also the stats page has no army or war series yet (the war record is in the save).
+ - **Saves:** `SAVE_VERSION` (sim.js) is bumped when a change to the state breaks older saves; an unusable save is refused with a reason, kept under `settlement_save_v2_unusable`, and a new game is offered. Possible extras: a list of kept saves, and downloading the unusable one.
+diff --git a/README.md b/README.md
+index bea4ee8..24083b4 100644
+--- a/README.md
++++ b/README.md
+@@ -4,7 +4,7 @@ A small, graphics-free settlement builder that runs in the browser. Gather food
+ 
+ **Play:** https://jcrutchy.github.io/settlement/
+ 
+-Status: early (v0.13). The engine is stable enough to play. Balance is soaked headlessly for 8 hours on three seeds with every automation on (`node tests/balance.js`), including boats, towns and the army, but it has had little play testing by hand.
++Status: early (v0.13). The engine is stable enough to play and covers the economy, research, policies and events, an endless or real-Earth map, AI neighbours with trade, colonies and towns by sea, and land war with diplomacy. Balance is soaked headlessly for 8 hours on three seeds with every automation on (`node tests/balance.js`), but it has had little play testing by hand. The late game is the weakest part: see [ROADMAP.md](ROADMAP.md) for what is next and what is known to be weak.
+ 
+ ## How to play
+ 
+@@ -46,7 +46,9 @@ The token and gist ID are stored only in that browser's local storage. Each save
+ | `save.js`, `main.js` | Saving and gist sync; startup |
+ | `mods/` | Optional extra scripts (one example) |
+ | `maps/`, `tools/mkearth.py` | The real-Earth maps (raster and meta files, sinusoidal and Mercator) and the tool that builds them |
+-| `tests/` | Optional layered tests (Node, no dependencies): `node tests/run.js` |
++| `tests/` | Optional layered tests (Node, no dependencies): `node tests/run.js` (about 3 min) or `node tests/run.js --quick` (about 40 s) |
++| `docs/` | Preview images (zoomed-out map, flow lines, sea reach) |
++| `ROADMAP.md`, `PARKING_LOT.md` | What is scheduled and known to be weak; ideas not yet scheduled |
+ | `gamedata.json` | All content: resources, jobs, buildings, deposits, land, population rules |
+ | `validate.js`, `validate.html` | Data checker (see below) |
+ | `builder.html`, `builder.js` | Form-based editor for `gamedata.json` with live validation; exports the file for you to commit |
+diff --git a/ROADMAP.md b/ROADMAP.md
+new file mode 100644
+index 0000000..1276735
+--- /dev/null
++++ b/ROADMAP.md
+@@ -0,0 +1,31 @@
++# Roadmap
++
++What is scheduled, in order, and what is known to be weak. Ideas that are not scheduled live in [PARKING_LOT.md](PARKING_LOT.md). Update this file when a step is finished.
++
++## Next up
++
++1. **Housekeeping** (this commit): roadmap split out of the parking lot, README status, preview images in `docs/`, a quick test tier (`node tests/run.js --quick`).
++2. **Long-game depth.** The 8 h balance soaks (`tests/balance/REPORT.md`) finish all 98 techs between 3h53 and 4h24 and have 38 to 59% of settlers idle at the end, with food at capacity about 80% of the time. Plan: repeatable techs or eras so research never ends; a civic sink for idle people (unemployment slowing arrivals or driving emigration, or a per-settler service that always has work); then re-run the balance baseline.
++3. **War and army charts.** Army strength, soldiers fallen and front position in `stats.js`, and a per-war timeline from the `ev` list in `S.war[pid]`, so a lost war can be studied afterwards.
++4. **Naval raids and blockades.** Warships currently never fight (`war.js` has land fronts only) and the soaks build none. Give them a job: raids on coastal tiles, cutting a colony's haul link, war with no shared border.
++5. **Faster war-game harness.** A game takes about 1.5 minutes of one core (`tests/wargame.js`); a coarse stepping mode and many seeds are needed before any policy can be evolved against it (`Settlement.policy.war` is the seam).
++
++## Known weak spots (from the balance report)
++
++- Often empty: sand, salt, leather, gold, jewellery. Often at capacity: food, marble, nails, tiles, paper, stone.
++- Per-town stockpiles and gauges: towns still share one pool.
++
++## Overseas colonies and war: status
++
++Done:
++- Town Hall, founding a town by sea, transport boats carrying goods home (one link factor for all colony land).
++- Military pools with strength (soldiers in Barracks, warships in a Naval Yard), with automation and AI for all of it.
++- Land war (`war.js`): a front per neighbour, slow and statistical, tiles change hands; neighbours declare war, sue for peace and accept or refuse yours through `Settlement.policy.war`. Wars happen in headless play.
++- The Neighbours panel shows each neighbour's army and militia, and has a Diplomacy block.
++- The war-game harness `tests/wargame.js` (one 2.7 h seed: default policy 0.398, passive 0.382, naive hawk 0.353).
++
++Still to do:
++- Choosing where a Town Hall goes when building it by hand; a town's own stockpile and gauges; per-resource cargo and routes between towns; trips with a visible hull on the map.
++- Naval raids and landings, war with no shared border, plunder or capture instead of razing, war weariness or a cost to keep fighting.
++- Balance: attrition and unit build time (in a 3.4 h Ruthless "Close" game both armies melted faster than they could be rebuilt, units being built one at a time at 30 s each); how your own automation should fight; whether a Ruthless neighbour should strike a player with no army.
++- The stats page has no army or war series yet.
+diff --git a/maps/earth-mercator-preview.png b/docs/earth-mercator-preview.png
+similarity index 100%
+rename from maps/earth-mercator-preview.png
+rename to docs/earth-mercator-preview.png
+diff --git a/flow-lines-preview.png b/docs/flow-lines-preview.png
+similarity index 100%
+rename from flow-lines-preview.png
+rename to docs/flow-lines-preview.png
+diff --git a/sea-reach-preview.png b/docs/sea-reach-preview.png
+similarity index 100%
+rename from sea-reach-preview.png
+rename to docs/sea-reach-preview.png
+diff --git a/maps/zoomed-out-wrap.png b/docs/zoomed-out-wrap.png
+similarity index 100%
+rename from maps/zoomed-out-wrap.png
+rename to docs/zoomed-out-wrap.png
+diff --git a/maps/zoomed-out.png b/docs/zoomed-out.png
+similarity index 100%
+rename from maps/zoomed-out.png
+rename to docs/zoomed-out.png
+diff --git a/tests/README.md b/tests/README.md
+index 6808784..aed7b63 100644
+--- a/tests/README.md
++++ b/tests/README.md
+@@ -1,6 +1,6 @@
+ # Tests (optional, Node only, no dependencies)
+ 
+-`node tests/run.js` plays scripted runs and compares them with recorded results, each layer of the game on its own and then together.
++`node tests/run.js` plays scripted runs and compares them with recorded results, each layer of the game on its own and then together (about 3 minutes). `node tests/run.js --quick` skips the four slowest layers (world scenarios, economy rules, expansion level, AI skill) and takes about 40 seconds: use it while working and run the full set before a commit.
+ 
+ - `scenarios.js`: three runs (manual play; automation; neighbours with trade, catch-up and save/load). A state hash is taken at checkpoints.
+ - `golden.json`: the hashes. They were first recorded from the single-file version of the game before it was split into modules (so a pass then meant the split changed nothing), and are re-recorded with `node tests/record.js` whenever the data or rules change on purpose; the last re-record was for the content expansion.
+diff --git a/tests/run.js b/tests/run.js
+index b622733..cc7db20 100644
+--- a/tests/run.js
++++ b/tests/run.js
+@@ -1,6 +1,7 @@
+ // node tests/run.js   Runs every layer on its own, then everything together. No dependencies; needs only Node.
+ // engine      kernel + rules + map + sim + actions, in a context with NO page globals (so any use of the page, or of a global S, fails)
+ // automation  + automation.js          world: + world.js (AI neighbours, trade, catch-up, save/load)
++// node tests/run.js --quick   skips the four slowest layers (about 40 s instead of 3 min); run the full set before committing.
+ // page        all modules in a stub page, started through Settlement.start()   loader: the real index.html loader   mod: the example mod
+ const { spawnSync } = require("child_process"), path = require("path");
+ const ENGINE = ["kernel.js", "rules.js", "map.js", "sim.js", "actions.js"], AUTO = [...ENGINE, "automation.js"], WORLD = [...AUTO, "world.js"];
+@@ -8,9 +9,11 @@ const root = path.join(__dirname, ".."), J = JSON.stringify;
+ const steps = [
+     ["engine (alone)", "compare.js", [J(ENGINE), "false", root, "manual"]],
+     ["engine + automation", "compare.js", [J(AUTO), "false", root, "manual,solo"]],
+-    ["engine + automation + world", "compare.js", [J(WORLD), "false", root, "manual,solo,neighbours"]],
+-    ["page layer", "page.js", [root]], ["ui layer", "ui.js", []], ["real index.html loader", "loader.js", [root]], ["example mod", "mod.js", []], ["economy rules", "economy.js", []], ["context help", "help.js", []], ["earth map", "earth.js", []], ["expansion level", "expansion.js", []], ["AI skill", "ailevel.js", []], ["world view", "zoom.js", []], ["AI spread", "aispread.js", []], ["flow lines", "flows.js", []], ["pools", "pools.js", []], ["colonies", "colony.js", []], ["sea automation", "autosea.js", []], ["colony UI", "colonyui.js", []], ["saving", "save.js", []], ["water claims", "waterclaim.js", []], ["towns", "towns.js", []], ["military", "military.js", []], ["war", "war.js", []], ["war game harness (smoke)", "wargame.js", ["--seeds", "1", "--hours", "0.05", "--quiet"]], ["data content", "content.js", []], ["data validator", "validate-data.js", []]
++    ["engine + automation + world", "compare.js", [J(WORLD), "false", root, "manual,solo,neighbours"], true],
++    ["page layer", "page.js", [root]], ["ui layer", "ui.js", []], ["real index.html loader", "loader.js", [root]], ["example mod", "mod.js", []], ["economy rules", "economy.js", [], true], ["context help", "help.js", []], ["earth map", "earth.js", []], ["expansion level", "expansion.js", [], true], ["AI skill", "ailevel.js", [], true], ["world view", "zoom.js", []], ["AI spread", "aispread.js", []], ["flow lines", "flows.js", []], ["pools", "pools.js", []], ["colonies", "colony.js", []], ["sea automation", "autosea.js", []], ["colony UI", "colonyui.js", []], ["saving", "save.js", []], ["water claims", "waterclaim.js", []], ["towns", "towns.js", []], ["military", "military.js", []], ["war", "war.js", []], ["war game harness (smoke)", "wargame.js", ["--seeds", "1", "--hours", "0.05", "--quiet"]], ["data content", "content.js", []], ["data validator", "validate-data.js", []]
+ ];
++const quick = process.argv.includes("--quick");
+ let bad = 0;
+-for (const [name, script, args] of steps) { process.stdout.write(name.padEnd(30)); const r = spawnSync(process.execPath, [path.join(__dirname, script), ...args], { encoding: "utf8" }); const ok = r.status === 0; if (!ok) { bad++; console.log("FAIL\n" + (r.stdout + r.stderr).split("\n").filter(l => /DIFF|FAIL|ERROR|MISMATCH/.test(l)).slice(0, 8).join("\n")); } else console.log("ok"); }
++for (const [name, script, args, slow] of steps) { if (quick && slow) { console.log(name.padEnd(30) + "skipped (--quick)"); continue; }
++    process.stdout.write(name.padEnd(30)); const r = spawnSync(process.execPath, [path.join(__dirname, script), ...args], { encoding: "utf8" }); const ok = r.status === 0; if (!ok) { bad++; console.log("FAIL\n" + (r.stdout + r.stderr).split("\n").filter(l => /DIFF|FAIL|ERROR|MISMATCH/.test(l)).slice(0, 8).join("\n")); } else console.log("ok"); }
+ process.exit(bad ? 1 : 0);
+-- 
+2.43.0
+
