@@ -1,10 +1,10 @@
 "use strict";
 // Live charts from the history the game records in localStorage (same browser only). No dependencies.
-const HKEY = "settlement_history_v1";
+const HKEY = "settlement_history_v1", HKEY0 = "settlement_history_v1_recent", WKEY = "settlement_wars_v1";
 const RANGES = [["10 min", 6e5], ["1 h", 36e5], ["6 h", 216e5], ["24 h", 864e5], ["14 d", 12096e5], ["All", Infinity]];
 const COVER = [3.6e6, 8.64e7, 1.2096e9]; // how far back each history tier reaches
 const MODES = [["levels", "Levels"], ["net", "Net rate"], ["flows", "Production vs consumption"]];
-let G = { resources: [], deposits: [] }, H = null, raw = null, range = 1, mode = "levels";
+let G = { resources: [], deposits: [] }, H = null, raw = null, raw0 = null, W = null, wraw = null, range = 1, mode = "levels";
 const $ = id => document.getElementById(id);
 
 function h(tag, p = {}, ...kids) {
@@ -18,9 +18,11 @@ const fmtT = (t, long) => { const d = new Date(t); return long ? d.toLocaleStrin
 
 // --- data ---
 function load() {
-    const s = localStorage.getItem(HKEY);
-    if (s === raw) return false;
-    raw = s; try { H = JSON.parse(s); } catch (e) { H = null; }
+    const s = localStorage.getItem(HKEY), s0 = localStorage.getItem(HKEY0), w = localStorage.getItem(WKEY);
+    if (s === raw && s0 === raw0 && w === wraw) return false;
+    raw = s; raw0 = s0; try { H = JSON.parse(s); } catch (e) { H = null; }
+    if (H && s0) try { const r = JSON.parse(s0); if (r.seed === H.seed && Array.isArray(r.rows) && (!r.rows.length || r.rows[0].length === H.keys.length + 1)) H.tiers[0] = r.rows; } catch (e) { /* the slow tiers alone */ } // the 10 s tier is kept apart (see history.js)
+    wraw = w; try { W = JSON.parse(w); } catch (e) { W = null; }
     return true;
 }
 function view() { // rows for the chosen range, from the finest tier that covers it
@@ -54,7 +56,8 @@ function draw(cv, o, cur) {
     });
     if (lo < 0 && hi > 0) { c.strokeStyle = "#4b5563"; c.beginPath(); c.moveTo(PL, Y(0)); c.lineTo(W - PR, Y(0)); c.stroke(); }
     const long = t1 - t0 > 864e5;
-    c.fillStyle = "#8b949e"; c.textAlign = "left"; c.fillText(fmtT(t0, long), PL, Ht - 4); c.textAlign = "right"; c.fillText(fmtT(t1, long), W - PR, Ht - 4);
+    const tf = o.tfmt || (t => fmtT(t, long)); // o.tfmt: a chart whose time is not a clock time (a war, in seconds of play)
+    c.fillStyle = "#8b949e"; c.textAlign = "left"; c.fillText(tf(t0), PL, Ht - 4); c.textAlign = "right"; c.fillText(tf(t1), W - PR, Ht - 4);
     const gap = Math.max((t1 - t0) / (n - 1) * 4, 30000), base = Y(Math.max(lo, Math.min(hi, 0)));
     o.lines.forEach(l => {
         const runs = []; let run = [];
@@ -66,6 +69,7 @@ function draw(cv, o, cur) {
             if (l.fill && r.length > 1) { c.lineTo(X(o.t[r[r.length - 1]]), base); c.lineTo(X(o.t[r[0]]), base); c.closePath(); c.globalAlpha = 0.15; c.fillStyle = l.color; c.fill(); c.globalAlpha = 1; }
         });
     });
+    (o.marks || []).forEach(m => { if (m.t < t0 || m.t > t1) return; c.strokeStyle = m.color; c.globalAlpha = 0.5; c.beginPath(); c.moveTo(X(m.t), PT); c.lineTo(X(m.t), PT + ph); c.stroke(); c.globalAlpha = 1; }); // events: a tile taken (green) or lost (red)
     if (cur != null) {
         c.strokeStyle = "#e2e8f0"; c.lineWidth = 1; c.beginPath(); c.moveTo(X(o.t[cur]), PT); c.lineTo(X(o.t[cur]), PT + ph); c.stroke();
         o.lines.forEach(l => { if (Number.isFinite(l.v[cur])) { c.fillStyle = l.color; c.beginPath(); c.arc(X(o.t[cur]), Y(l.v[cur]), 3, 0, 7); c.fill(); } });
@@ -81,13 +85,29 @@ function card(title, o, text) { // text(i) -> readout for sample i
         const g = cv._geom; if (!g) return;
         const t = g.t0 + (e.offsetX - g.PL) / g.pw * (g.t1 - g.t0);
         let best = 0; o.t.forEach((x, i) => { if (Math.abs(x - t) < Math.abs(o.t[best] - t)) best = i; });
-        draw(cv, o, best); val.textContent = fmtT(o.t[best], true) + "  " + text(best);
+        draw(cv, o, best); val.textContent = (o.tfmt ? o.tfmt(o.t[best]) : fmtT(o.t[best], true)) + "  " + text(best);
     };
     cv.onpointermove = move; cv.onpointerdown = move;
     cv.onpointerleave = () => { draw(cv, o); show(last); };
     const el = h("div", { class: "panel" }, h("div", { class: "section-header" }, h("strong", { textContent: title }), val), cv);
     el.draw = () => draw(cv, o);
     return el;
+}
+
+// --- wars: one front chart and one forces chart per war (the current ones, then the finished ones, newest first), from the records the game keeps ---
+const hm = s => Math.floor(s / 3600) + "h" + String(Math.floor(s % 3600 / 60)).padStart(2, "0");
+function warCards() {
+    if (!W) return [];
+    const wars = (W.cur || []).map(w => Object.assign({ now: true }, w)).concat((W.log || []).slice().reverse()), out = [];
+    wars.forEach(w => {
+        const rows = (w.series || []).filter(r => r.length >= 8); if (rows.length < 2) return;
+        const t = rows.map(r => r[0]), col = i => rows.map(r => r[i]), marks = (w.ev || []).map(e => ({ t: e[0], color: { took: "#34d399", lost: "#f87171", raid: "#38bdf8", raided: "#f472b6" }[e[1]] || "#8b949e" }));
+        const name = `${w.name} (${w.by ? "they declared" : "you declared"}, ${hm(w.since)}${w.now ? " to now" : " to " + hm(w.until)})`, tot = i => `tiles taken ${rows[i][6]} · lost ${rows[i][7]} · yours fell ${rows[i][4]} · theirs fell ${rows[i][5]}`;
+        out.push(card("⚔️ " + name + " front", { t, lines: [{ v: col(1).map(x => x / 100), color: "#fbbf24", fill: true }], fixed: [-1, 1], zero: true, tfmt: hm, marks }, i => `front ${(rows[i][1] / 100).toFixed(2)} · ${tot(i)}`));
+        if (rows.some(r => r[8])) out.push(card("🚢 " + w.name + " sea control", { t, lines: [{ v: col(8).map(x => (x || 0) / 100), color: "#38bdf8", fill: true }], fixed: [-1, 1], zero: true, tfmt: hm, marks: marks.filter((m, i) => w.ev[i][1] === "raid" || w.ev[i][1] === "raided") }, i => `sea ${((rows[i][8] || 0) / 100).toFixed(2)} (+ is yours) · raids made ${w.raided || 0}, suffered ${w.raidedOn || 0}`));
+        out.push(card("⚔️ " + w.name + " forces", { t, lines: [{ v: col(2), color: "#34d399" }, { v: col(3), color: "#f87171" }], nonneg: true, tfmt: hm }, i => `yours ${fmt(rows[i][2])} · theirs ${fmt(rows[i][3])}`));
+    });
+    return out;
 }
 
 // --- page ---
@@ -97,6 +117,18 @@ function render() {
     const cards = [];
     cards.push(card("👥 Population", { t: v.t, lines: [{ v: v.col("pop"), color: "#d97706", fill: true }, { v: v.col("house"), color: "#8b949e" }, { v: v.col("idle"), color: "#60a5fa" }], nonneg: true },
         i => `pop ${v.col("pop")[i]} / housing ${v.col("house")[i]} · idle ${v.col("idle")[i]}`));
+    const some = k => v.has(k) && v.col(k).some(x => x);
+    if (some("army:soldiers") || some("army:ships")) cards.push(card("🗡️ Army", { t: v.t, lines: [{ v: v.col("army:soldiers"), color: "#d97706", fill: true }, { v: v.col("army:ships"), color: "#60a5fa" }], nonneg: true },
+        i => `${fmt(v.col("army:soldiers")[i])} soldiers · ${fmt(v.col("army:ships")[i])} warships`));
+    if (some("war:mine") || some("war:their")) cards.push(card("⚔️ War strength", { t: v.t, lines: [{ v: v.col("war:mine"), color: "#34d399" }, { v: v.col("war:their"), color: "#f87171" }], nonneg: true },
+        i => `yours ${fmt(v.col("war:mine")[i])} · theirs ${fmt(v.col("war:their")[i])}`));
+    if (some("war:front")) cards.push(card("⚔️ Front", { t: v.t, lines: [{ v: v.col("war:front"), color: "#fbbf24", fill: true }], fixed: [-1, 1], zero: true },
+        i => { const f = v.col("war:front")[i]; return f > 0.05 ? `winning (${f.toFixed(2)})` : f < -0.05 ? `losing (${f.toFixed(2)})` : "even"; }));
+    if (some("war:sea")) cards.push(card("🚢 Sea control", { t: v.t, lines: [{ v: v.col("war:sea"), color: "#38bdf8", fill: true }], fixed: [-1, 1], zero: true },
+        i => { const f = v.col("war:sea")[i]; return f > 0.05 ? `you hold the sea (${f.toFixed(2)})` : f < -0.05 ? `they hold the sea (${f.toFixed(2)})` : "contested"; }));
+    if (some("war:taken") || some("war:lost") || some("war:fallen") || some("war:killed")) cards.push(card("💀 War toll (all wars)", { t: v.t, lines: [{ v: v.col("war:taken"), color: "#34d399" }, { v: v.col("war:lost"), color: "#f87171" }, { v: v.col("war:killed"), color: "#a78bfa" }, { v: v.col("war:fallen"), color: "#fb923c" }], nonneg: true },
+        i => `tiles taken ${fmt(v.col("war:taken")[i])} · lost ${fmt(v.col("war:lost")[i])} · enemy fell ${fmt(v.col("war:killed")[i])} · yours fell ${fmt(v.col("war:fallen")[i])}`));
+    cards.push(...warCards());
     G.resources.forEach(r => {
         if (!v.has(r.id + ":l")) return;
         const L = v.col(r.id + ":l"), P = v.col(r.id + ":p"), C = v.col(r.id + ":c");
@@ -146,7 +178,7 @@ async function init() {
     controls();
     try { G = await (await fetchFresh("gamedata.json")).json(); } catch (e) { /* charts fall back to raw ids */ }
     load(); render(); status();
-    window.addEventListener("storage", e => { if (e.key === HKEY && load()) { render(); status(); } }); // fires when the game tab writes
+    window.addEventListener("storage", e => { if ((e.key === HKEY || e.key === HKEY0 || e.key === WKEY) && load()) { render(); status(); } }); // fires when the game tab writes
     setInterval(() => { if (load()) render(); }, 5000);
     setInterval(status, 1000);
     let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(render, 150); });

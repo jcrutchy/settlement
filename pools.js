@@ -57,7 +57,7 @@ function militaryPower(S, domain) { // strength of your army ("land") and fleet 
 function colonyLink(S) { // how well goods from your colony towns reach home (1 = fully): a trickle without boats, more with each transport boat, up to maxBoats per colony
     const n = towns(S).length - 1; if (n < 1) return 1;
     const L = linkCfg(); let u = 0; (G.pools || []).forEach(p => { if (p.role === "haul") u += usable(S, p.id); });
-    return Math.min(1, (L.base ?? 1) + (L.perBoat || 0) * Math.min(u / n, L.maxBoats ?? 1e9));
+    return Math.min(1, (L.base ?? 1) + (L.perBoat || 0) * Math.min(u / n, L.maxBoats ?? 1e9)) * (1 - (S.blockade || 0)); // (war.js: an enemy fleet holding the sea cuts it)
 }
 
 function buildUnit(S, pool, draft) { // pays for one unit of a fleet pool, which joins after the pool's build time (one after another); false if there is no berth for it or you cannot pay

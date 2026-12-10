@@ -50,7 +50,14 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); 
     const p0 = A.run(`warOf(__S, 1).p`); A.run(`Settlement.emit("tick", __S, 1, true)`); ok(A.run(`warOf(__S, 1).p`) === p0, "a war is frozen while you are away");
     ok(JSON.stringify(JSON.parse(A.run(`JSON.stringify(__S.war)`))) === A.run(`JSON.stringify(__S.war)`), "the war record survives saving (plain data)");
 
+    // the record for the stats page: a row every 30 s of play, thinned when long, and kept in S.warLog after peace
+    const wr = JSON.parse(A.run(`JSON.stringify(warOf(__S, 1).series)`));
+    ok(wr.length >= 10 && wr.length <= 240 && wr.every(r => r.length === 9) && wr[wr.length - 1][6] >= 2, `the war keeps a series for the stats page (${wr.length} rows from 400+ s of fighting, taken ${wr[wr.length - 1][6]})`);
+    A.run(`(() => { const w = warOf(__S, 1); for (let i = 0; i < 600; i++) warSeries(__S, w, 30); })()`);
+    ok(A.run(`warOf(__S, 1).series.length`) <= 240 && A.run(`warOf(__S, 1).series.length`) > 100, "a very long war's series is thinned, not cut off");
+    A.run(`warOf(__S, 1).series.length = 0; warOf(__S, 1).series.push([1, 0, 1, 1, 0, 0, 0, 0, 0])`);
     ok(A.run(`makePeace(__S, 1) === true && !atWar(__S, 1) && __S.rivals[0].st.auto.military === false`), "peace ends the war and puts the neighbour's skill-level setting back");
+    ok(A.run(`__S.warLog.length === 1 && __S.warLog[0].pid === 1 && __S.warLog[0].taken >= 2 && __S.warLog[0].name === __S.rivals[0].name && __S.warLog[0].series.length === 1 && Array.isArray(__S.warLog[0].ev)`), "a finished war stays on record (S.warLog) with its tiles, casualties, events and series");
     ok(A.run(`(() => { const L = __S.rivals[0].ledger; return L.wars === 1 && L.byThem === 0 && L.taken >= 2 && L.lost >= 1 && L.fallen > 0 && L.killed > 0 && L.warTime >= 0; })()`), "a finished war is added to the neighbour's ledger (what a harness or stats page reads)");
     ok(A.run(`truceLeft(__S, 1) > 800 && declareWar(__S, 1) === false`), "a truce follows, during which war cannot be declared");
     ok(A.run(`makePeace(__S, 1) === false`), "there is nothing to make peace with when not at war");

@@ -98,8 +98,8 @@ function updateNeighbours() { // the numbers, refreshed every tick without touch
         set("nb-dip-info", `${dr.name} is ${relWord(relOf(dr))} towards you (${relOf(dr) >= 0 ? "+" : ""}${Math.round(relOf(dr) * 100)}). Force: you ${mine}, them ${their} (army plus militia; the defender counts ×${(G.war || {}).defence ?? 1.5}). ${dr.contact ? "Your lands touch." : "Your lands do not touch."}`);
         wb.hidden = !!w; wb.disabled = !warUnlocked(S) || tl > 0; pb.hidden = !w;
         pb.textContent = w && w.offer ? "Accept peace" : "Propose peace"; pb.disabled = !!w && !w.offer && S.time - w.refused < 60;
-        set("nb-dip-note", w ? (w.contact ? `⚔️ ${w.by ? dr.name + " declared this war" : "You declared this war"} ${dur(S.time - w.since)} ago. Front ${w.p >= 0 ? "+" : ""}${Math.round(w.p * 100)}% (+ is your way): you ${Math.round(w.A)} v ${Math.round(w.D)}. Took ${w.taken}, lost ${w.lost} tiles; soldiers fell ${w.fallen}, theirs ${w.killed}.${w.offer ? ` ${dr.name} proposes peace.` : ""}` : `⚔️ At war, but your lands do not touch, so there is no front.`)
-            : tl > 0 ? `🕊️ Truce for ${dur(tl)}: nobody can declare war.` : !warUnlocked(S) ? "War needs Militia drill (soldiers)." : "");
+        set("nb-dip-note", (w ? (w.contact ? `⚔️ ${w.by ? dr.name + " declared this war" : "You declared this war"} ${dur(S.time - w.since)} ago. Front ${w.p >= 0 ? "+" : ""}${Math.round(w.p * 100)}% (+ is your way): you ${Math.round(w.A)} v ${Math.round(w.D)}. Took ${w.taken}, lost ${w.lost} tiles; soldiers fell ${w.fallen}, theirs ${w.killed}.${w.offer ? ` ${dr.name} proposes peace.` : ""}` : `⚔️ At war, but your lands do not touch, so there is no land front.`)
+            : tl > 0 ? `🕊️ Truce for ${dur(tl)}: nobody can declare war.` : !warUnlocked(S) ? "War needs Militia drill (soldiers)." : "") + (w ? seaNote(S, dr, w) : ""));
     }
     const q = $("nb-quote"), btn = $("nb-trade-btn"), r = S.rivals[NBUI.pid - 1];
     if (q && r) {

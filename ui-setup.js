@@ -116,7 +116,7 @@ function layoutEditor() { // where each panel sits: a column, the second screen,
 // --- NEW RUNS AND ENGINE EVENTS ---
 
 function newRun(seed, vals) { // a fresh run replaces the current one; the stats history starts again
-    H = null; localStorage.removeItem(HKEY); placing = selTile = null;
+    H = null; localStorage.removeItem(HKEY); localStorage.removeItem(HKEY0); placing = selTile = null;
     S = startNew(seed, S, vals); recenter();
 }
 Settlement.on("log", st => { if (st === S) renderLogs(); });

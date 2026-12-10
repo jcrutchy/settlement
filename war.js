@@ -7,6 +7,7 @@
 // The front moves by speed x (mine - theirs) / (mine + theirs) per second, from -1 (they push you back) to +1 (you push them back). At either end the loser gives
 // up its border tile nearest the other's centre (building razed; town centres and Town Halls can never be taken) and the front resets to 0. Both sides lose
 // soldiers all the time in proportion to the other's strength (attrition x strength per second); militia is not a unit and never runs out.
+// THE SEA: see seaStep (sea control, blockade of colony hauling, raids on the coast).
 // A war only advances in live play (frozen while you are away), like the neighbours themselves. S.war[pid] is its record (saved): who declared it, tiles taken and
 // lost, soldiers fallen and killed, and an event list (time, "took"/"lost", x, y) to study afterwards.
 //
@@ -66,6 +67,58 @@ function transferTile(from, to, k) { // one tile changes hands: its building is 
 
 const nearest = (tiles, c) => tiles.reduce((b, t) => (!b || Math.abs(t.x - c.x) + Math.abs(t.y - c.y) < Math.abs(b.x - c.x) + Math.abs(b.y - c.y) ? t : b), null);
 
+// A war keeps a series for the stats page: every 30 s of play a row [time, front x100, my force, their force, fallen, killed, taken, lost, sea control x100]. It is thinned (every second row dropped) when it gets long, so a long war keeps its whole shape.
+const WAR_ROWS = 240, WAR_LOG_ROWS = 100, WAR_LOG = 12;
+const thinRows = (rows, max) => { while (rows.length > max) rows = rows.filter((_, i) => i % 2 === 0 || i === rows.length - 1); return rows; };
+function warSeries(S, w, dt) {
+    w.sn = (w.sn || 0) + dt; if (w.sn < 30) return; w.sn = 0;
+    w.series = w.series || []; w.series.push([Math.round(S.time), Math.round(w.p * 100), Math.round(w.A), Math.round(w.D), w.fallen, w.killed, w.taken, w.lost, Math.round((w.sea || 0) * 100)]);
+    if (w.series.length > WAR_ROWS) w.series = thinRows(w.series, WAR_ROWS / 2 + 1);
+}
+
+// --- the sea ---
+// SEA CONTROL. Warships fight for the sea whether or not the lands touch. w.sea runs from -1 (they hold the sea) to +1 (you do) and moves by war.sea.speed x
+// (mine - theirs) / (mine + theirs) per second, where each side's number is its berthed, fed warships (pools.js militaryPower "sea"); with no ships on either side it
+// drifts back to 0. Whoever holds the sea (a side's own number is |w.sea|) does two things to the other:
+//   BLOCKADE: the other's colony haul link (colonyLink) is cut by |w.sea| x war.sea.blockade (S.blockade, kept for both sides by refreshBlockade).
+//   RAIDS: past war.sea.raidMin, every war.sea.raidEvery seconds a raid razes the building on one of the other's coastal tiles (never a town centre or Town Hall)
+//   and carries off war.sea.loot of each of its stockpiles. A raid never takes the tile.
+const SEAC = () => WARC().sea || {};
+function coastal(t) { return nb4.some(([dx, dy]) => { const T = TD[terrainAt(t.x + dx, t.y + dy)]; return !!(T && T.water); }); }
+
+function refreshBlockade(S) { // each side's link is cut by the other's grip on the sea
+    const B = SEAC().blockade ?? 0.6; let mine = 0;
+    (S.rivals || []).forEach(rv => { const w = warOf(S, rv.id); rv.st.blockade = w ? Math.max(0, w.sea || 0) * B : 0; if (w) mine = Math.max(mine, Math.max(0, -(w.sea || 0)) * B); });
+    S.blockade = mine;
+}
+
+function raid(S, w, rv, byMe) { // false if there was nothing to hit
+    const victim = byMe ? rv.st : S, taker = byMe ? S : rv.st;
+    const targets = Object.keys(victim.own).map(k => victim.own[k]).filter(t => t.b && !protectedTile(t) && coastal(t)); if (!targets.length) return false;
+    const t = targets[Math.floor(hash(Math.floor(S.time), 61 + (byMe ? 1 : 0), S.seed) * targets.length) % targets.length];
+    const name = bOf(t.b).name; victim.bld[t.b] = Math.max(0, (victim.bld[t.b] || 0) - 1); t.b = null;
+    const loot = SEAC().loot ?? 0.02; G.resources.forEach(r => { const amt = (victim.res[r.id] || 0) * loot; if (amt > 0) { victim.res[r.id] -= amt; taker.res[r.id] = Math.min(capOf(taker, r.id), (taker.res[r.id] || 0) + amt); } });
+    RUN(victim).hc = null; victim.rev++; trimJobs(victim);
+    if (byMe) { w.raided = (w.raided || 0) + 1; warNote(S, w, "raid", t.x, t.y); rv.rel = clamp(relOf(rv) - 0.1, -1, 1); log(S, `🚢 Your warships raided ${rv.name}'s coast (${t.x}, ${t.y}): its ${name} was razed and some of its goods carried off.`, true); }
+    else { w.raidedOn = (w.raidedOn || 0) + 1; warNote(S, w, "raided", t.x, t.y); log(S, `🚢 ${rv.name}'s warships raided your coast (${t.x}, ${t.y}): your ${name} was razed and some goods were carried off.`, true); }
+    Settlement.emit("changed", S); return true;
+}
+
+function seaStep(S, w, rv, dt) {
+    const C = SEAC(), mine = typeof militaryPower === "function" ? militaryPower(S, "sea") : 0, their = typeof militaryPower === "function" ? militaryPower(rv.st, "sea") : 0, sp = (C.speed ?? 0.015) * dt;
+    w.sea = clamp((w.sea || 0) + (mine + their > 0 ? sp * (mine - their) / (mine + their) : -Math.sign(w.sea || 0) * Math.min(Math.abs(w.sea || 0), sp * 0.5)), -1, 1);
+    refreshBlockade(S);
+    const min = C.raidMin ?? 0.5; if (Math.abs(w.sea) < min) { w.rt = 0; return; }
+    w.rt = (w.rt || 0) + dt; if (w.rt < (C.raidEvery ?? 240)) return;
+    raid(S, w, rv, w.sea > 0); w.rt = 0; // (a raid that finds nothing to hit still uses up the wait)
+}
+
+function seaNote(S, rv, w) { // a line for the Diplomacy block
+    const mine = Math.round(militaryPower(S, "sea")), their = Math.round(militaryPower(rv.st, "sea")), c = Math.round((w.sea || 0) * 100);
+    if (!mine && !their && !c) return "";
+    return ` Sea: ${c >= 0 ? "+" : ""}${c}% (+ is yours), fleets ${mine} v ${their}.${c > 0 && S.rivals && rv.st.blockade ? ` Their colony hauling is cut by ${Math.round(rv.st.blockade * 100)}%.` : ""}${c < 0 && S.blockade ? ` Yours is cut by ${Math.round(S.blockade * 100)}%.` : ""} Raids made ${w.raided || 0}, suffered ${w.raidedOn || 0}.`;
+}
+
 function warNote(S, w, type, x, y) { w.ev.push([Math.round(S.time), type, x, y]); if (w.ev.length > 200) w.ev.shift(); } // the record of who took what and when
 
 // --- starting and ending wars ---
@@ -73,7 +126,7 @@ function warNote(S, w, type, x, y) { w.ev.push([Math.round(S.time), type, x, y])
 function startWar(S, pid, by) { // by: 0 when you declared it, else the neighbour's pid
     const rv = S.rivals && S.rivals[pid - 1]; if (!rv || atWar(S, pid)) return false;
     S.war = S.war || {};
-    S.war[pid] = { since: Math.round(S.time), by, p: 0, accA: 0, accD: 0, taken: 0, lost: 0, fallen: 0, killed: 0, A: 0, D: 0, contact: false, mil: !!rv.st.auto.military, ev: [], offer: false, refused: -1e9 };
+    S.war[pid] = { since: Math.round(S.time), by, p: 0, accA: 0, accD: 0, taken: 0, lost: 0, fallen: 0, killed: 0, A: 0, D: 0, contact: false, mil: !!rv.st.auto.military, ev: [], series: [], sn: 0, offer: false, refused: -1e9 };
     const L = (rv.ledger = rv.ledger || { wars: 0, byThem: 0, taken: 0, lost: 0, fallen: 0, killed: 0, warTime: 0 }); L.wars++; if (by) L.byThem++; // L: totals of its finished wars (the current one is S.war[pid])
     rv.st.auto.military = true; // it raises an army
     S.offers = (S.offers || []).filter(o => o.pid !== pid);
@@ -91,7 +144,9 @@ function makePeace(S, pid) { // ends a war at once (both sides have agreed, see 
     const w = warOf(S, pid), rv = S.rivals && S.rivals[pid - 1]; if (!w) return false;
     if (rv) rv.st.auto.military = w.mil; // back to what its skill level says
     if (rv && rv.ledger) { const L = rv.ledger; L.taken += w.taken; L.lost += w.lost; L.fallen += w.fallen; L.killed += w.killed; L.warTime += Math.round(S.time - w.since); }
-    delete S.war[pid]; S.truce = S.truce || {}; S.truce[pid] = S.time + (WARC().truce ?? 900); S.rev++;
+    S.warLog = S.warLog || []; S.warLog.push({ pid, name: rv ? rv.name : "a neighbour", since: w.since, until: Math.round(S.time), by: w.by, taken: w.taken, lost: w.lost, fallen: w.fallen, killed: w.killed, raided: w.raided || 0, raidedOn: w.raidedOn || 0, ev: w.ev, series: thinRows(w.series || [], WAR_LOG_ROWS) }); // the finished war stays on record for the stats page
+    if (S.warLog.length > WAR_LOG) S.warLog.shift();
+    delete S.war[pid]; refreshBlockade(S); S.truce = S.truce || {}; S.truce[pid] = S.time + (WARC().truce ?? 900); S.rev++;
     log(S, `🕊️ Peace with ${rv ? rv.name : "a neighbour"}: ${w.taken} tile${w.taken === 1 ? "" : "s"} taken, ${w.lost} lost, ${w.fallen} of your soldiers fell, ${w.killed} of theirs.`, true);
     Settlement.emit("changed", S); return true;
 }
@@ -111,9 +166,11 @@ const acceptPeace = (S, pid) => { const w = warOf(S, pid); return !!(w && w.offe
 function warStep(S, pid, dt) {
     const w = S.war[pid], rv = S.rivals[pid - 1], W = WARC();
     if (!rv) { delete S.war[pid]; return; }
+    seaStep(S, w, rv, dt);
+    warSeries(S, w, dt);
     const theirs = borderTiles(S, rv.st); // their tiles touching mine
     w.contact = theirs.length > 0;
-    if (!w.contact) { w.p = 0; return; } // no common border, no front (sea war comes later)
+    if (!w.contact) { w.p = 0; return; } // no common border, no land front (the sea war goes on, above)
     const bonus = W.defence ?? 1.5, mine = forceOf(S) * (w.by ? bonus : 1), their = forceOf(rv.st) * (w.by ? 1 : bonus); // the one who did not declare the war defends
     w.A = mine; w.D = their;
     if (mine + their <= 0) return;
