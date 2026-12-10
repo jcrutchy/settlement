@@ -63,7 +63,7 @@ function expedition(S, x, y, town) { // sends a free boat to settle a shore tile
 function landTrip(S, tr) { // the boat arrives: the tile is yours if nobody took it meanwhile, otherwise you are refunded
     const k = K(tr.x, tr.y), tid = terrainAt(tr.x, tr.y); tr.landed = true; S.rev++;
     if (S.own[k] || WS.owner.has(k)) { for (const r in tr.cost) S.res[r] = Math.min(capOf(S, r), S.res[r] + tr.cost[r]); log(S, "The expedition found its shore already taken and is sailing home; the price is refunded.", true); return; }
-    S.own[k] = { x: tr.x, y: tr.y, b: tr.town ? "townhall" : null }; S.claims++; RUN(S).hc = null; WS.owner.set(k, { pid: S.pid || 0, t: S.own[k] });
+    S.own[k] = { x: tr.x, y: tr.y, b: tr.town ? "townhall" : null }; ownChanged(S); S.claims++; RUN(S).hc = null; WS.owner.set(k, { pid: S.pid || 0, t: S.own[k] });
     if (tr.town) { S.bld.townhall++; checkUnlocks(S); Settlement.emit("built", S, S.own[k], "townhall"); }
     G.deposits.filter(q => dterr(q).includes(tid)).forEach(d => { const cap = tileCap(d, tr.x, tr.y); S.dep[d.id].cap += cap; S.dep[d.id].amt += cap; });
     log(S, tr.town ? `Colonists landed on a ${tid} shore at ${tr.x},${tr.y} and founded a town.` : `Colonists landed on a ${tid} shore at ${tr.x},${tr.y}.`, true);

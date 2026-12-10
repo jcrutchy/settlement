@@ -53,14 +53,14 @@ function transferTile(from, to, k) { // one tile changes hands: its building is 
     const t = from.own[k]; if (!t) return null;
     const razed = t.b ? bOf(t.b).name : "";
     if (t.b) from.bld[t.b] = Math.max(0, (from.bld[t.b] || 0) - 1);
-    delete from.own[k];
+    delete from.own[k]; ownChanged(from);
     const tid = terrainAt(t.x, t.y);
     G.deposits.filter(q => dterr(q).includes(tid)).forEach(d => {
         const c = tileCap(d, t.x, t.y), s = from.dep[d.id];
         if (s) { const nc = Math.max(0, s.cap - c); s.amt = s.cap > 0 ? s.amt * nc / s.cap : 0; s.cap = nc; }
         const g = to.dep[d.id]; if (g) { g.cap += c; g.amt += c; }
     });
-    to.own[k] = { x: t.x, y: t.y, b: null }; WS.owner.set(k, { pid: to.pid || 0, t: to.own[k] });
+    to.own[k] = { x: t.x, y: t.y, b: null }; ownChanged(to); WS.owner.set(k, { pid: to.pid || 0, t: to.own[k] });
     RUN(from).hc = null; RUN(to).hc = null; from.rev++; to.rev++; trimJobs(from); trimJobs(to);
     return { x: t.x, y: t.y, razed };
 }

@@ -56,7 +56,7 @@ function research(S, id) {
 function claimAt(S, x, y) { // pays for and claims one tile; returns whether it happened
     const c = claimCost(S), k = K(x, y);
     if (S.own[k] || !claimable(S, x, y) || !afford(S, c)) return false;
-    spend(S, c); S.own[k] = { x, y, b: null }; S.claims++; S.rev++; RUN(S).hc = null; WS.owner.set(k, { pid: S.pid || 0, t: S.own[k] });
+    spend(S, c); S.own[k] = { x, y, b: null }; ownChanged(S); S.claims++; S.rev++; RUN(S).hc = null; WS.owner.set(k, { pid: S.pid || 0, t: S.own[k] });
     const tid = terrainAt(x, y);
     G.deposits.filter(q => dterr(q).includes(tid)).forEach(d => { const cap = tileCap(d, x, y); S.dep[d.id].cap += cap; S.dep[d.id].amt += cap; });
     log(S, `Claimed a ${tid} tile.`); return true;

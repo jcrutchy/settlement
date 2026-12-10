@@ -18,6 +18,7 @@ If you change rules or balance on purpose, the hashes will differ; run `node tes
 - `colonyui.js`: the colony UI (panel, Settle by sea button, shore rings).
 - `pools.js`: the shared pool API (settlers and fleet pools answer poolInfo alike; reading settlers stores nothing; boats and transports berth, build and launch the same way).
 - `military.js`: soldiers and warships (berths, strength), automation of the military, transports and town founding, and which AI skill levels use them.
+- `perf.js`: the caches that keep the game fast (the owned-tile list, the per-tile terrain rule behind canPlace) never change an answer. A test that edits `S.own` by hand must call `ownChanged(S)` or `rebuildWorld(S)` afterwards.
 - `sea.js`: the sea war (sea control from fleets, blockade of the colony haul link, raids on the coast, peace lifting it all).
 - `stats.js`: the stats history (army and war columns, an older history kept when columns are added), the war records written for stats.html, and the war cards.
 - `repeat.js`: repeatable technologies (levels stack, each costs more, costs are capped at what a stockpile holds, max levels, old numbered tech ids become levels on load) and the student reserve job.

@@ -196,8 +196,9 @@ Settlement.panel({
         setHTML("buildings-list", G.buildings.filter(b => S.unlocked["bld:" + b.id]).map(b => `<div class="row-item has-help">${helpBtn("bld:" + b.id)}<div class="row-info"><strong id="bld-name-${b.id}"></strong><span id="bld-desc-${b.id}"></span></div><button id="bld-btn-${b.id}" ${actAttr("build", b.id)}>Build</button></div>`).join(""));
     },
     update() {
-        const set = (id, t) => { const e = $(id); if (e) e.textContent = t; };
+        const set = (id, t) => { const e = $(id); if (e && e._t !== t) { e._t = t; e.textContent = t; } }; // (writing the same text again still costs the browser a layout)
         G.buildings.forEach(b => {
+            if (!S.unlocked["bld:" + b.id]) return; // not in the list yet
             const c = costOf(S, b);
             set("bld-name-" + b.id, `${b.name} (${S.bld[b.id]})`);
             set("bld-desc-" + b.id, `${b.desc} • Cost: ${costStr(c)}${b.upkeep ? " • Upkeep: " + upStr(b.upkeep) + (S.bld[b.id] && S.cond[b.id] !== undefined && S.cond[b.id] < 0.995 ? " • Condition " + Math.round(S.cond[b.id] * 100) + "%" : "") : ""}${b.terrain ? " • On: " + b.terrain.join("/") : ""}${b.near ? " • Next to: " + b.near.join("/") : ""}${canPlace(S, b) ? "" : " • no free tile suits it: claim more land"}`);

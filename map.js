@@ -112,7 +112,11 @@ const hk = (x, y) => hash(WWRAP ? wrapX(x) : x, y, WSEED ^ 0x9999);
 
 const tileCap = (d, x, y) => Math.round(d.perTile * (1 - d.variance + 2 * d.variance * hk(x, y)));
 
-const owned = (S) => Object.values(S.own), ownedCount = (S) => Object.keys(S.own).length;
+// The list of a settlement's tiles. Object.values on a few hundred keys costs about 45 microseconds and this is asked for hundreds of times a second, so it is kept until the set of
+// tiles changes (a claim, a landing, a tile taken or lost in war: each calls ownChanged). Callers must not change the array they get; the tile objects in it are the live ones.
+const OWNC = new WeakMap();
+function owned(S) { let c = OWNC.get(S); if (!c || c.own !== S.own) OWNC.set(S, c = { own: S.own, arr: Object.values(S.own) }); return c.arr; }
+const ownChanged = S => { OWNC.delete(S); }, ownedCount = (S) => owned(S).length;
 
 const poolCap = (st, d) => Object.values(st.own).reduce((a, t) => a + (dterr(d).includes(terrainAt(t.x, t.y)) ? tileCap(d, t.x, t.y) : 0), 0);
 
@@ -139,7 +143,12 @@ const towns = S => S.bld && S.bld.townhall ? [S.center, ...owned(S).filter(t => 
 const townDist = (tw, p) => tw.reduce((m, q) => Math.min(m, dist(p, q)), Infinity);
 const spaceOk = (b, tw, t) => !b.spacing || townDist(tw, t) >= b.spacing;
 
-const canPlace = (S, b) => { const tw = b.spacing ? towns(S) : null; return owned(S).some(t => !t.b && allowed(b, t.x, t.y) && !heldFrom(S, t, b) && (!tw || spaceOk(b, tw, t))); };
+// Whether the terrain lets b go on tile t never changes within a game, and canPlace asks it of every tile for every building many times a second, so it is remembered per tile object
+// (a tile object belongs to one game state; a WeakMap keeps it out of the save).
+const ALLOWED = new WeakMap();
+function allowedOn(b, t) { let m = ALLOWED.get(t); if (!m) ALLOWED.set(t, m = Object.create(null)); const v = m[b.id]; return v !== undefined ? v : (m[b.id] = allowed(b, t.x, t.y)); }
+
+const canPlace = (S, b) => { const tw = b.spacing ? towns(S) : null; return owned(S).some(t => !t.b && allowedOn(b, t) && !heldFrom(S, t, b) && (!tw || spaceOk(b, tw, t))); };
 
 // On foot you can claim a chain of water tiles only up to a limit (land.water in the data: a base number, raised by techs), so a settlement cannot bridge an ocean tile by tile;
 // a river or a narrow strait can be crossed, anything wider has to go by sea (colony.js). waterSpan is how many water tiles the chain through this tile would be, counting it.
@@ -203,7 +212,7 @@ function bestTile(S, bid) { // depots go where hauling improves most; everything
 
 function rebuildWorld(S) {
     WS.owner.clear(); S.rivals = S.rivals || [];
-    const reg = (st, pid) => { st.pid = pid; for (const k in st.own) WS.owner.set(k, { pid, t: st.own[k] }); };
+    const reg = (st, pid) => { st.pid = pid; ownChanged(st); for (const k in st.own) WS.owner.set(k, { pid, t: st.own[k] }); };
     reg(S, 0); S.rivals.forEach((r, i) => reg(r.st, i + 1));
 }
 

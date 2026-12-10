@@ -5,6 +5,7 @@ let animOn = false; // a repaint loop is running (animated renderers, or flow li
 
 function recenter() { cam = { x: S.center.x + 0.5, y: S.center.y + 0.5 }; }
 
+const FLOW_MS = 30; // repaint interval for the flow lines alone
 const ZMIN = 2, ZMAX = 96, ZFAR = 6; // zoom range (pixels per tile); below ZFAR the renderer plugins are bypassed for a fast flat view
 const zmin = () => { const w = $("map") ? $("map").clientWidth : 0; return WMAP && w ? Math.max(0.02, Math.min(ZMIN, w / WMAP.w)) : ZMIN; }; // on a real-world map you can zoom out until the whole world is as wide as the screen
 const clampZoom = z => Math.max(zmin(), Math.min(ZMAX, z));
@@ -66,7 +67,7 @@ function renderMap() { // info line and buttons, then the canvas
     mb.style.display = db.style.display = canEdit ? "" : "none";
     if (canEdit) { mb.textContent = `Move (${costStr(moveCost(S, bOf(t.b)))})`; if (!(armedBtn === db && armedCtx === selTile)) { if (armedBtn === db) armedBtn = null; db.textContent = "Demolish"; } } // a pending confirm survives re-renders
     else if (armedBtn === db) { armedBtn = null; db.textContent = "Demolish"; }
-    drawMap();
+    if (!animOn) drawMap(); // (while the repaint loop is running it draws the next frame anyway)
 }
 
 const WORLD = { // the read-only view of the game that renderers draw from
@@ -98,7 +99,7 @@ function syncAnim() { // renderers with animated: true, and the resource flow li
     const want = () => { const r = curRenderer(); return !!((r && r.animated) || flowsOn()); };
     if (!want()) return;
     animOn = true;
-    const tick = () => { if (!want()) { animOn = false; return; } if (!document.hidden) drawMap(); requestAnimationFrame(tick); };
+    let last = 0; const tick = (now) => { if (!want()) { animOn = false; return; } const r = curRenderer(); if (!document.hidden && ((r && r.animated) || now - last >= FLOW_MS)) { last = now; drawMap(); } requestAnimationFrame(tick); }; // flow lines alone repaint at about 30 frames a second (the dashes move slowly); an animated renderer at the full rate
     requestAnimationFrame(tick);
 }
 
@@ -121,7 +122,8 @@ function flowRoutes() {
         const color = `hsl(${resHue(d.resource)}, 75%, 62%)`;
         mine.forEach(t => {
             let p = depots[0], m = Infinity; for (const q of depots) { const e = dist(t, q); if (e < m) { m = e; p = q; } }
-            FX.routes.push({ x0: t.x, y0: t.y, x1: p.x, y1: p.y, len: m, far: m > free, loss: Math.max(0, Math.min(1, M.distancePenalty * (m - free) / (1 - M.minEfficiency))), color, flow: rate / mine.length }); // loss: 0 at the free radius, 1 once efficiency hits its floor
+            const loss = Math.max(0, Math.min(1, M.distancePenalty * (m - free) / (1 - M.minEfficiency))); // 0 at the free radius, 1 once efficiency hits its floor
+            FX.routes.push({ x0: t.x, y0: t.y, x1: p.x, y1: p.y, len: m, far: m > free, loss, color, flow: rate / mine.length, under: m > free ? `hsla(${Math.round(55 - 55 * loss)}, 90%, 55%, ${(0.3 + 0.45 * loss).toFixed(2)})` : "rgba(255,255,255,0.16)", speed: Math.round((0.5 + Math.min(2, rate / mine.length * 3)) * 4) / 4 }); // under: the plain line's colour; speed: how fast the dashes run, in quarter steps so that routes can be drawn in batches
         });
     });
     return FX.routes;
@@ -132,11 +134,13 @@ function drawFlows(c, W, H) {
     const routes = flowRoutes().filter(r => Math.max(r.x0, r.x1) >= vx0 && Math.min(r.x0, r.x1) <= vx1 && Math.max(r.y0, r.y1) >= vy0 && Math.min(r.y0, r.y1) <= vy1).slice(0, 600);
     if (!routes.length) return;
     c.save(); c.lineCap = "round"; c.lineJoin = "round";
-    const path = r => { c.beginPath(); c.moveTo(PX(r.x0 + 0.5), PY(r.y0 + 0.5)); c.lineTo(PX(r.x1 + 0.5), PY(r.y0 + 0.5)); c.lineTo(PX(r.x1 + 0.5), PY(r.y1 + 0.5)); }; // along x, then along y, which is how hauling distance is measured
+    // One stroke per style, not per route: the plain lines grouped by colour, the moving dashes by colour and speed (a canvas stroke has a fixed cost, and a late game has hundreds of routes).
+    const by = (key, keep) => { const g = new Map(); routes.forEach(r => { if (!r.len) return; const k = key(r); let l = g.get(k); if (!l) g.set(k, l = []); l.push(r); }); return g; };
+    const strokeAll = list => { c.beginPath(); list.forEach(r => { c.moveTo(PX(r.x0 + 0.5), PY(r.y0 + 0.5)); c.lineTo(PX(r.x1 + 0.5), PY(r.y0 + 0.5)); c.lineTo(PX(r.x1 + 0.5), PY(r.y1 + 0.5)); }); c.stroke(); }; // along x, then along y, which is how hauling distance is measured
     c.setLineDash([]); c.lineWidth = Math.max(1, z * 0.06);
-    routes.forEach(r => { if (!r.len) return; path(r); c.strokeStyle = r.far ? `hsla(${Math.round(55 - 55 * r.loss)}, 90%, 55%, ${(0.3 + 0.45 * r.loss).toFixed(2)})` : "rgba(255,255,255,0.16)"; c.stroke(); });
-    c.lineWidth = Math.max(2, z * 0.11); c.setLineDash([z * 0.3, z * 0.7]);
-    routes.forEach(r => { if (!r.len) return; path(r); c.strokeStyle = r.color; c.globalAlpha = 0.9; c.lineDashOffset = -t * z * (0.5 + Math.min(2, r.flow * 3)); c.stroke(); });
+    by(r => r.under).forEach((list, style) => { c.strokeStyle = style; strokeAll(list); });
+    c.lineWidth = Math.max(2, z * 0.11); c.setLineDash([z * 0.3, z * 0.7]); c.globalAlpha = 0.9;
+    by(r => r.color + "|" + r.speed).forEach((list, k) => { c.strokeStyle = list[0].color; c.lineDashOffset = -t * z * list[0].speed; strokeAll(list); });
     c.restore();
 }
 
