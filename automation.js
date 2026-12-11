@@ -37,11 +37,11 @@ function autoTrim(S) { // release a worker from an input-starved job or an over-
     const R = flows(S, 1).R, flo = surplusFloor(S);
     // with nobody idle and something wanted still short, workers parked on full stockpiles are the only ones to move, so accept a thin surplus
     const slack = getIdle(S) === 0 && Object.entries(wants(S)).some(([k, v]) => S.res[k] < v && netOf(R, k) < 0.3) ? 0.05 : 0.5;
-    for (const j of G.jobs) { // everything this job makes is full and in surplus: let some workers go so they can be reassigned
+    for (const j of G.jobs) { // everything this job makes is full and in surplus: let a twentieth of them go, at most every ten seconds, so a full stockpile that is about to be spent does not empty the job and refill it in a loop
         const ks = Object.keys(j.outputs);
         // a processing job with everything it makes full has stopped (see flows), so it shows no surplus; with nobody idle it is just parked workers
         const parked = slack < 0.5 && j.inputs && ks.every(k => S.res[k] >= capOf(S, k) * 0.98);
-        if (S.jobs[j.id] > 1 && (parked || ks.every(k => S.res[k] >= capOf(S, k) * 0.98 && netOf(R, k) > 0.15 * R[k].c + slack))) { const n = Math.ceil(S.jobs[j.id] / 5); S.jobs[j.id] -= n; S.rev++; RUN(S).autoNote = true; log(S, `released ${n} ${j.name}${n > 1 ? "s" : ""}: ${ks.map(k => RES[k].name).join("/")} is full.`); RUN(S).autoNote = false; return true; }
+        if (S.jobs[j.id] > 1 && S.time - ((RUN(S).trimAt || {})[j.id] ?? -1e9) >= 10 && (parked || ks.every(k => S.res[k] >= capOf(S, k) * 0.98 && netOf(R, k) > 0.15 * R[k].c + slack))) { const n = Math.ceil(S.jobs[j.id] / 20); (RUN(S).trimAt || (RUN(S).trimAt = {}))[j.id] = S.time; S.jobs[j.id] -= n; S.rev++; RUN(S).autoNote = true; log(S, `released ${n} ${j.name}${n > 1 ? "s" : ""}: ${ks.map(k => RES[k].name).join("/")} is full.`); RUN(S).autoNote = false; return true; }
     }
     for (const j of G.jobs) {
         if (S.jobs[j.id] > 0 && Object.keys(j.inputs || {}).some(k => jobStock(S, j, k, flo) < 1 && netOf(R, k) <= 0)) { // starved of an input: release a third at once (min 1), not one per tick

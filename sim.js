@@ -70,7 +70,9 @@ function gaugeSignals(S, fl) { // what the gauges feed on, each from 0 (bad) to 
     return { food, housing: S.pop > hs && S.pop > 0 ? hs / S.pop : 1, tiers: fl.mood, wear: cnt && f < 1 ? clamp01((str / cnt - f) / (1 - f)) : 1 };
 }
 
-function gaugeTarget(S, g, sig) { let t = g.base || 0; for (const k in g.terms || {}) t += g.terms[k] * (sig[k] ?? 0); return clamp01(t + eff(S, "gauge", g.id)); }
+function gaugeTarget(S, g, sig) { let t = g.base || 0; for (const k in g.terms || {}) t += g.terms[k] * (sig[k] ?? 0); return clamp01(t - (g.expect || 0) * (S.era || 0) - (g.expectPop || 0) * Math.max(0, S.pop - eraStart(1)) / 1000 + eff(S, "gauge", g.id)); } // what people expect rises with the settlement: g.expect per era, g.expectPop per 1000 settlers beyond the first era, so a gauge that is full in the hamlet needs more to stay full in the city
+
+const eraStart = i => (G.eras && G.eras[i] ? G.eras[i].pop : 0);
 
 function gaugeFx(S, g) { // change in settler arrivals and output from a gauge at its present value
     const v = S.gauge && S.gauge[g.id], r = { growth: 0, output: 0 };
@@ -213,6 +215,7 @@ function step(S, dt) {
     });
     const sig = gaugeSignals(S, { R, mood });
     (G.gauges || []).forEach(g => { const v = S.gauge[g.id], sp = (g.speed || 0.004) * dt; S.gauge[g.id] = clamp01(v + Math.max(-sp, Math.min(sp, gaugeTarget(S, g, sig) - v))); });
+    updateEra(S);
     S.time += dt;
     (G.policies || []).forEach(p => { const st = S.pol[p.id]; if (!st) return; const e = paidP[p.id] === undefined ? 1 : paidP[p.id]; st.str = Math.max(0, Math.min(1, e < 0.999 ? st.str - 0.02 * dt * (1 - e) : st.str + 0.05 * dt)); });
     if (S.pol && Object.keys(S.pol).some(id => (polOf(id) || {}).effects && polOf(id).effects.some(e => e.type === "capacity"))) G.resources.forEach(r => { S.res[r.id] = Math.min(S.res[r.id], capOf(S, r.id)); }); // a fading capacity policy shrinks the cap after stock was clamped: clamp again so stock never sits over capacity
@@ -246,6 +249,13 @@ function rnd(S) { // small seeded generator (mulberry32) kept in the save, so a 
 
 function addMod(S, id, m) { S.mods = S.mods.filter(x => x.id !== id); S.mods.push({ id, name: m.name, icon: m.icon || "", left: m.duration, effects: m.effects || [] }); }
 
+function updateEra(S) { // the settlement's era (G.eras, each with the population that starts it): it only ever advances, so a bad winter does not take it back
+    const E = G.eras; if (!E || !E.length) return;
+    let e = S.era || 0; while (e + 1 < E.length && S.pop >= E[e + 1].pop) e++;
+    if (e === (S.era || 0)) return;
+    S.era = e; S.rev++; log(S, `${E[e].icon || "📜"} A new era: the ${E[e].name}. ${E[e].text || ""}`);
+}
+
 function eventWeight(S, ev) { // base weight, raised by a poor gauge, lowered by the techs, buildings and policies that guard against it
     let w = ev.weight ?? 1;
     (ev.risk || []).forEach(r => { const v = S.gauge[r.gauge]; w *= 1 + r.k * (1 - (Number.isFinite(v) ? v : 1)); });
@@ -258,7 +268,7 @@ function eventWeight(S, ev) { // base weight, raised by a poor gauge, lowered by
 }
 
 function rollEvent(S) {
-    const c = G.events.filter(ev => (S.evCool[ev.id] || 0) <= S.time && met(S, ev.requires) && S.pop >= (ev.minPop || 0)).map(ev => ({ ev, w: eventWeight(S, ev) })).filter(x => x.w > 0);
+    const c = G.events.filter(ev => (S.evCool[ev.id] || 0) <= S.time && met(S, ev.requires) && S.pop >= (ev.minPop || 0) && (S.era || 0) >= (ev.minEra || 0) && (S.era || 0) <= (ev.maxEra ?? 99)).map(ev => ({ ev, w: eventWeight(S, ev) })).filter(x => x.w > 0);
     const tot = c.reduce((a, x) => a + x.w, 0); if (!tot) return;
     let r = rnd(S) * tot; for (const x of c) { r -= x.w; if (r <= 0) return fireEvent(S, x.ev); }
     fireEvent(S, c[c.length - 1].ev);

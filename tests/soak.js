@@ -24,7 +24,7 @@ const SNAP = `(() => {
         bld: sum(S.bld), techs: Object.keys(S.tech).filter(k => S.tech[k]), levels: G.techs.reduce((n, q) => n + techLvl(S, q.id), 0), pols: Object.keys(S.pol),
         missing: G.techs.filter(q => !techLvl(S, q.id)).map(q => q.id), availTech: G.techs.filter(q => S.unlocked["tech:" + q.id] && !q.repeat && !techDone(S, q)).length, availRepeat: G.techs.filter(q => S.unlocked["tech:" + q.id] && q.repeat && !techDone(S, q)).length, // (availTech counts the technologies that can be finished; a repeatable one never runs out)
         availBld: G.buildings.filter(b => S.unlocked["bld:" + b.id]).length,
-        zero, full, bad, gauge: S.gauge, food: S.res.food });
+        zero, full, bad, era: S.era || 0, gauge: S.gauge, food: S.res.food });
 })()`;
 
 async function soak(seed) {
@@ -33,7 +33,7 @@ async function soak(seed) {
     if (AUTO === "all") A.run(`for (const k in __S.auto) __S.auto[k] = true` + (EXPAND !== "" ? `; __S.autoExpand = ${+EXPAND}` : "")); // --expand N sets the expansion level (2 = Expansive, which builds ports and so warships on the endless map); the presets leave policy, welfare and sea automation off; "all" soaks what a fully lazy player gets
     if (RIVALS) for (let i = 0; i < RIVALS; i++) A.act("addRival");
     const snap = () => JSON.parse(A.run(SNAP)), total = HOURS * 3600;
-    const techAt = {}, bad = new Set(), zeroT = {}, fullT = {}, series = [];
+    const eraAt = {}, techAt = {}, bad = new Set(), zeroT = {}, fullT = {}, series = [];
     let lastScore = -1, lastProg = 0, worst = 0, worstAt = 0, samples = 0, prev = null;
     const t0 = Date.now();
     for (let t = 1; t <= total; t++) {
@@ -41,7 +41,7 @@ async function soak(seed) {
         if (t % SAMPLE) continue;
         let s = snap(); samples++;
         if (s.bad.some(b => b.startsWith("over cap"))) { A.tick(1, true); s = snap(); } // capacity can drop in a step (a fire, a demolish): stock is clamped on the next one, so only an over-cap that survives a step counts
-        prev = s;
+        prev = s; if (!(s.era in eraAt)) eraAt[s.era] = t;
         s.techs.forEach(k => { if (!(k in techAt)) techAt[k] = t; });
         s.bad.forEach(b => bad.add(b + " @" + t + "s"));
         s.zero.forEach(k => zeroT[k] = (zeroT[k] || 0) + SAMPLE); s.full.forEach(k => fullT[k] = (fullT[k] || 0) + SAMPLE);
@@ -51,7 +51,7 @@ async function soak(seed) {
         series.push([t, s.pop, s.house, s.idle, s.claims, s.bld, s.levels, s.pols.length, +s.food.toFixed(1)].join(","));
     }
     const pct = o => Object.entries(o).filter(([, v]) => v / (samples * SAMPLE) > 0.25).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${Math.round(100 * v / (samples * SAMPLE))}%`);
-    return { seed, ms: Date.now() - t0, final: prev, techAt, bad: [...bad], worst, worstAt, zero: pct(zeroT), full: pct(fullT), series, pop: null };
+    return { seed, ms: Date.now() - t0, final: prev, eraAt, techAt, bad: [...bad], worst, worstAt, zero: pct(zeroT), full: pct(fullT), series, pop: null };
 }
 
 (async () => {
@@ -69,6 +69,7 @@ async function soak(seed) {
         if (f.missing.length) console.log(`  techs never researched (${f.missing.length}): ` + f.missing.join(", "));
         if (r.zero.length) console.log("  often empty (>25% of the time): " + r.zero.join(", "));
         if (r.full.length) console.log("  often at capacity (>25%): " + r.full.join(", "));
+        console.log("  eras reached at: " + Object.entries(r.eraAt).map(([e, t]) => `${e} ${hm(t)}`).join("  "));
         console.log("  gauges: " + Object.entries(f.gauge).map(([k, v]) => `${k} ${v.toFixed(2)}`).join("  "));
         if (r.bad.length) console.log("  INVARIANT VIOLATIONS:\n    " + r.bad.slice(0, 10).join("\n    ") + (r.bad.length > 10 ? `\n    ...and ${r.bad.length - 10} more` : ""));
         summaries.push({ seed, hours: HOURS, preset: PRESET, auto: AUTO, pop: f.pop, housing: f.house, idle: f.idle, army: f.army, buildings: f.bld, claims: f.claims, techs: nt, levels: f.levels, policies: f.pols.length, availTech: f.availTech, availRepeat: f.availRepeat,

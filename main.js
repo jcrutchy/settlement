@@ -64,12 +64,14 @@ async function init() {
         openNewGame(); const n = $("ng-note"); n.textContent = saveProblem + " Saves are not carried over between incompatible versions, so a new game has been started. Choose its settings below, or press Cancel to keep this random one."; n.style.display = ""; saveProblem = null;
     }
     let ticks = 0;
-    setInterval(() => {
-        const a = advance(S), b = runAuto(S);
-        if (++ticks % 60 === 0) sanity(S);
-        a || b ? renderAll() : renderDynamic();
-        sampleHist(); LINK.publish(); // second-screen windows, if any, get the new state
-    }, 1000);
-    setInterval(saveLocal, G.meta.autoSaveMs);
+    PERF.start(); // the ?perf overlay; does nothing without ?perf in the address
+    setInterval(() => PERF.t("tick", () => {
+        const a = PERF.t("advance", () => advance(S)), b = PERF.t("auto", () => runAuto(S));
+        if (++ticks % 60 === 0) PERF.t("sanity", () => sanity(S));
+        a || b ? PERF.t("renderAll", renderAll) : PERF.t("renderDynamic", renderDynamic);
+        PERF.t("history", () => sampleHist()); PERF.t("link", () => LINK.publish()); // second-screen windows, if any, get the new state
+        PERF.tick();
+    }), 1000);
+    setInterval(() => PERF.t("save", saveLocal), G.meta.autoSaveMs);
 }
 Settlement.start = init;

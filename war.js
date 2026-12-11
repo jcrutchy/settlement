@@ -49,6 +49,11 @@ function killUnits(st, n) { // soldiers die; returns how many did (a settlement 
     const p = poolState(st, "soldiers"), k = Math.min(n, p.n); p.n -= k; return k;
 }
 
+function killShips(st, n) { // warships are sunk; returns how many were (a fleet cannot lose more than it has)
+    if (n < 1 || typeof poolState !== "function") return 0;
+    const p = poolState(st, "warships"), k = Math.min(n, p.n); p.n -= k; return k;
+}
+
 function transferTile(from, to, k) { // one tile changes hands: its building is razed, its deposits go with it
     const t = from.own[k]; if (!t) return null;
     const razed = t.b ? bOf(t.b).name : "";
@@ -106,6 +111,12 @@ function raid(S, w, rv, byMe) { // false if there was nothing to hit
 
 function seaStep(S, w, rv, dt) {
     const C = SEAC(), mine = typeof militaryPower === "function" ? militaryPower(S, "sea") : 0, their = typeof militaryPower === "function" ? militaryPower(rv.st, "sea") : 0, sp = (C.speed ?? 0.015) * dt;
+    if (mine > 0 && their > 0) { // fleets that meet bleed in proportion to the other's strength, as armies do: two fleets of ten ships lose about one ship each every five minutes (war.sea.attrition)
+        const att = C.attrition ?? 0.00004; w.accSA = (w.accSA || 0) + att * their * dt; w.accSD = (w.accSD || 0) + att * mine * dt;
+        const a = Math.floor(w.accSA), d = Math.floor(w.accSD); w.accSA -= a; w.accSD -= d;
+        if (a) { const n = killShips(S, a); w.shipsLost = (w.shipsLost || 0) + n; if (n) log(S, `⚓ ${n > 1 ? n + " of your warships were" : "One of your warships was"} sunk fighting ${rv.name}\'s fleet.`, true); }
+        if (d) { const n = killShips(rv.st, d); w.shipsSunk = (w.shipsSunk || 0) + n; if (n) log(S, `⚓ Your fleet sank ${n > 1 ? n + " of " : "one of "}${rv.name}\'s warships.`, true); }
+    }
     w.sea = clamp((w.sea || 0) + (mine + their > 0 ? sp * (mine - their) / (mine + their) : -Math.sign(w.sea || 0) * Math.min(Math.abs(w.sea || 0), sp * 0.5)), -1, 1);
     refreshBlockade(S);
     const min = C.raidMin ?? 0.5; if (Math.abs(w.sea) < min) { w.rt = 0; return; }
@@ -116,7 +127,7 @@ function seaStep(S, w, rv, dt) {
 function seaNote(S, rv, w) { // a line for the Diplomacy block
     const mine = Math.round(militaryPower(S, "sea")), their = Math.round(militaryPower(rv.st, "sea")), c = Math.round((w.sea || 0) * 100);
     if (!mine && !their && !c) return "";
-    return ` Sea: ${c >= 0 ? "+" : ""}${c}% (+ is yours), fleets ${mine} v ${their}.${c > 0 && S.rivals && rv.st.blockade ? ` Their colony hauling is cut by ${Math.round(rv.st.blockade * 100)}%.` : ""}${c < 0 && S.blockade ? ` Yours is cut by ${Math.round(S.blockade * 100)}%.` : ""} Raids made ${w.raided || 0}, suffered ${w.raidedOn || 0}.`;
+    return ` Sea: ${c >= 0 ? "+" : ""}${c}% (+ is yours), fleets ${mine} v ${their}.${c > 0 && S.rivals && rv.st.blockade ? ` Their colony hauling is cut by ${Math.round(rv.st.blockade * 100)}%.` : ""}${c < 0 && S.blockade ? ` Yours is cut by ${Math.round(S.blockade * 100)}%.` : ""} Raids made ${w.raided || 0}, suffered ${w.raidedOn || 0}. Ships sunk ${w.shipsSunk || 0}, lost ${w.shipsLost || 0}.`;
 }
 
 function warNote(S, w, type, x, y) { w.ev.push([Math.round(S.time), type, x, y]); if (w.ev.length > 200) w.ev.shift(); } // the record of who took what and when
@@ -198,9 +209,9 @@ const WAR_OBS = ["aggro", "contact", "attitude", "myForce", "yourForce", "myTile
 
 function warObs(S, rv) { // a neighbour's view of you, as plain numbers ("my" is the neighbour, "your" is you). front is from the neighbour's side: + when it is winning.
     const pid = rv.id, w = warOf(S, pid), L = (typeof aiLevels === "function" ? aiLevels() : [])[typeof aiLevelOf === "function" ? aiLevelOf(S) : 0] || {};
-    const my = forceOf(rv.st), your = forceOf(S), bonus = WARC().defence ?? 1.5;
+    const my = forceOf(rv.st), your = forceOf(S), bonus = WARC().defence ?? 1.5; // ratio is how far ahead the neighbour is of your defended force, as it sees it: weak security (the gauge) makes you look like easy prey, down to 0.6x of your force at security 0, and strong security leaves you at full strength
     return { aggro: L.aggro || 0, contact: w ? (w.contact ? 1 : 0) : (rv.contact ? 1 : 0), attitude: relOf(rv), myForce: my, yourForce: your, myTiles: Object.keys(rv.st.own).length, yourTiles: Object.keys(S.own).length,
-        ratio: my / Math.max(1e-6, your * bonus), atWar: w ? 1 : 0, front: w ? -w.p : 0, warAge: w ? S.time - w.since : 0, truce: truceLeft(S, pid), age: S.time, refusedAgo: w ? S.time - w.refused : 1e9 };
+        ratio: my / Math.max(1e-6, your * bonus * (0.6 + 0.4 * (S.gauge ? S.gauge.security ?? 1 : 1))), atWar: w ? 1 : 0, front: w ? -w.p : 0, warAge: w ? S.time - w.since : 0, truce: truceLeft(S, pid), age: S.time, refusedAgo: w ? S.time - w.refused : 1e9 };
 }
 const obsVector = obs => WAR_OBS.map(k => obs[k]);
 
@@ -217,6 +228,7 @@ const BASE_WAR_POLICY = { // the hand-written default
     armyShare(o) { // the share of its people it keeps as soldiers: aggressive ones always keep some, a touching border and a stronger you call for more, and war for most
         let s = 0.03 * o.aggro + (o.contact ? 0.03 : 0) + (o.atWar ? 0.08 : 0);
         if (o.yourForce > o.myForce) s *= 1.5; // a threat
+        if (o.aggro && o.contact && !o.atWar) s += 0.05 * o.aggro * clamp(1 - o.ratio / (2.4 - 0.65 * o.aggro), 0, 1); // an aggressive neighbour that touches you and is far behind your defences keeps arming until it is within reach (up to 0.1 more at Ruthless), instead of staying too small to ever attack
         return Math.min(s, 0.25);
     }
 };
