@@ -21,6 +21,7 @@ If you change rules or balance on purpose, the hashes will differ; run `node tes
 - `perf.js`: the caches that keep the game fast (the owned-tile list, the per-tile terrain rule behind canPlace) never change an answer. A test that edits `S.own` by hand must call `ownChanged(S)` or `rebuildWorld(S)` afterwards.
 - `sea.js`: the sea war (sea control from fleets, blockade of the colony haul link, raids on the coast, peace lifting it all).
 - `stats.js`: the stats history (army and war columns, an older history kept when columns are added), the war records written for stats.html, and the war cards.
+- `slots.js`: policy slots (culture opens more per group, a full group gives up its weakest, automation fills free slots), the `minEra` unlock gate, era-gated needs and event era limits.
 - `repeat.js`: repeatable technologies (levels stack, each costs more, costs are capped at what a stockpile holds, max levels, old numbered tech ids become levels on load) and the student reserve job.
 - `towns.js`: the Town Hall (a second town: depot, housing, 12-tile spacing, never built by automation), founding a town by sea, and transport boats carrying goods home from colony land.
 - `waterclaim.js`: the on-foot limit on claiming water in a row (2 tiles, 4 with Seafaring; straits can be crossed, oceans cannot).

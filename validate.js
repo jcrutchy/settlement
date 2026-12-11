@@ -98,6 +98,14 @@
             walk(j.requires, w);
         });
 
+        // eras: the settlement's stages, each starting at a population; minEra and maxEra on items and events refer to their index
+        const eras = G.eras !== undefined ? (Array.isArray(G.eras) ? G.eras : (err("eras", "must be an array"), [])) : [];
+        eras.forEach((x, i) => {
+            const w = `era ${i} "${x.id || ""}"`;
+            if (!x.id || !x.name) err(w, "needs an id and a name");
+            if (!(isNum(x.pop, 0))) err(w, "pop must be a number (the population that starts the era)"); else if (i === 0 && x.pop !== 0) err(w, "the first era must start at pop 0"); else if (i > 0 && eras[i - 1] && !(x.pop > eras[i - 1].pop)) err(w, "pop must be higher than the era before");
+        });
+        const eraOk = (x, w) => ["minEra", "maxEra"].forEach(k => { if (x[k] === undefined) return; if (!Number.isInteger(x[k]) || x[k] < 0 || (eras.length && x[k] >= eras.length)) err(w, `${k} must be a whole number from 0 to ${Math.max(0, eras.length - 1)} (an index into eras)`); else if (!eras.length) err(w, `${k} needs eras in the data`); });
         // population tiers: goods beyond bare survival
         const tiers = G.pop && G.pop.tiers !== undefined ? (Array.isArray(G.pop.tiers) ? G.pop.tiers : (err("pop", "tiers must be an array"), [])) : [];
         const tierIds = new Set();
@@ -105,7 +113,7 @@
             const w = `tier "${t.id || i}"`;
             if (!t.id || tierIds.has(t.id)) err(w, "missing or duplicate id"); else tierIds.add(t.id);
             if (!t.name) warn(w, "missing name");
-            walk(t.requires, w);
+            walk(t.requires, w); eraOk(t, w);
             if (!t.needs || !Object.keys(t.needs).length) err(w, "needs must name at least one resource"); else checkMap(t.needs, w, "needs");
             ["effects", "lack"].forEach(f => Object.keys(t[f] || {}).forEach(k => {
                 if (k !== "growth" && k !== "output") err(w, `${f} key \"${k}\" is not supported (growth, output)`);
@@ -116,6 +124,14 @@
         if (G.upkeep !== undefined) ["decay", "repair"].forEach(k => { if (!isNum(G.upkeep[k], 1e-12)) err("upkeep", `${k} must be a positive number`); });
         if (G.upkeep !== undefined && !(isNum(G.upkeep.floor) && G.upkeep.floor <= 1)) err("upkeep", "floor must be a number from 0 to 1");
 
+        if (G.policySlots !== undefined) {
+            const P = G.policySlots;
+            if (!P || typeof P !== "object" || Array.isArray(P)) err("policySlots", "must be an object { base, culture: [thresholds] }");
+            else {
+                if (P.base !== undefined && !(Number.isInteger(P.base) && P.base >= 1)) err("policySlots", "base must be a whole number, at least 1");
+                if (P.culture !== undefined && (!Array.isArray(P.culture) || P.culture.some(t => !isNum(t, 0) || t > 1))) err("policySlots", "culture must be a list of gauge thresholds from 0 to 1, each opening one more slot in every group");
+            }
+        }
         // gauges: slow values fed by village signals, with growth/output effects at the low and high ends
         const gauges = G.gauges !== undefined ? (Array.isArray(G.gauges) ? G.gauges : (err("gauges", "must be an array"), [])) : [], gaugeIds = new Set(), SIGNALS = ["food", "housing", "tiers", "wear"];
         gauges.forEach((g, i) => {
@@ -124,6 +140,7 @@
             if (!g.name) warn(w, "missing name");
             if (!(isNum(g.start, 0) && g.start <= 1)) err(w, "start must be a number from 0 to 1");
             if (typeof g.base !== "number" || !isFinite(g.base)) err(w, "base must be a number");
+            ["expect", "expectPop"].forEach(k => { if (g[k] !== undefined && !isNum(g[k], 0)) err(w, `${k} must be a number from 0 up (what the gauge loses per era, or per 1000 settlers beyond the first era)`); });
             if (!isNum(g.speed, 1e-9)) err(w, "speed must be a positive number (change per second)");
             Object.keys(g.terms || {}).forEach(k => { if (!SIGNALS.includes(k)) err(w, `terms key "${k}" is not a signal (${SIGNALS.join(", ")})`); else if (typeof g.terms[k] !== "number" || !isFinite(g.terms[k])) err(w, `terms.${k} must be a number`); });
             if (!g.low) err(w, "low is required: { at, growth, output }");
@@ -171,13 +188,13 @@
         }
         const groups = Array.isArray(G.policyGroups) ? G.policyGroups : [], groupIds = new Set(groups.map(g => g.id)), policies = Array.isArray(G.policies) ? G.policies : [], polIds = new Set();
         if (G.policies !== undefined && !Array.isArray(G.policies)) err("policies", "must be an array");
-        groups.forEach(g => { if (!g.id || !g.name) err("policyGroups", "each group needs an id and a name"); });
+        groups.forEach(g => { if (!g.id || !g.name) err("policyGroups", "each group needs an id and a name"); if (g.slots !== undefined && !(Number.isInteger(g.slots) && g.slots >= 1)) err(`policy group "${g.id}"`, "slots must be a whole number, at least 1"); });
         policies.forEach((p, i) => {
             const w = `policy "${p.id || i}"`;
             if (!p.id || polIds.has(p.id)) err(w, "missing or duplicate id"); else polIds.add(p.id);
             if (!p.name) warn(w, "missing name");
             if (!groupIds.has(p.group)) err(w, `group "${p.group}" is not in policyGroups`);
-            walk(p.requires, w); checkMap(p.cost, w, "cost"); if (p.upkeep !== undefined) checkMap(p.upkeep, w, "upkeep (per settler per second)");
+            walk(p.requires, w); eraOk(p, w); checkMap(p.cost, w, "cost"); if (p.upkeep !== undefined) checkMap(p.upkeep, w, "upkeep (per settler per second)");
             checkMod(p.effects, w);
             if (p.rank !== undefined && typeof p.rank !== "number") err(w, "rank must be a number (automation adopts higher ranks first; 0 or less is never automatic)");
         });
@@ -194,7 +211,8 @@
             if (!e.name || !e.text) warn(w, "needs a name and a text line for the log");
             if (e.weight !== undefined && !isNum(e.weight, 1e-9)) err(w, "weight must be a positive number");
             if (e.cooldown !== undefined && !isNum(e.cooldown, 0)) err(w, "cooldown must be a number of seconds");
-            walk(e.requires, w);
+            walk(e.requires, w); eraOk(e, w);
+            if (e.minEra !== undefined && e.maxEra !== undefined && e.maxEra < e.minEra) err(w, "maxEra is below minEra, so the event could never happen");
             (e.risk || []).forEach(r => { if (!gaugeIds.has(r.gauge)) err(w, `risk references unknown gauge "${r.gauge}"`); if (typeof r.k !== "number") err(w, "risk.k must be a number"); });
             (e.shield || []).forEach(sh => {
                 const f = typeof sh.factor === "number" && sh.factor >= 0 && sh.factor <= 1;

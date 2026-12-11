@@ -46,12 +46,12 @@ function sanity(S) { // a cheap live check for numbers that have gone bad (NaN, 
     return n;
 }
 
-function checkUnlocks(S, silent) {
+function checkUnlocks(S, silent) { // an item with minEra does not unlock before the settlement reaches that era
     let changed = false;
     [["res", G.resources, "Discovered resource"], ["job", G.jobs, "New role available"], ["bld", G.buildings, "New structure unlocked"], ["tech", G.techs, "Technology available"], ["tier", G.pop.tiers || [], "New need"], ["pol", G.policies || [], "Policy available"]].forEach(([k, list, msg]) => {
         list.forEach(x => {
             const key = k + ":" + x.id;
-            if (!S.unlocked[key] && met(S, x.requires)) { S.unlocked[key] = true; changed = true; if (!silent) log(S, `${msg}: ${x.name}.`); }
+            if (!S.unlocked[key] && (S.era || 0) >= (x.minEra || 0) && met(S, x.requires)) { S.unlocked[key] = true; changed = true; if (!silent) log(S, `${msg}: ${x.name}.`); }
         });
     });
     return changed;
@@ -71,6 +71,18 @@ function gaugeSignals(S, fl) { // what the gauges feed on, each from 0 (bad) to 
 }
 
 function gaugeTarget(S, g, sig) { let t = g.base || 0; for (const k in g.terms || {}) t += g.terms[k] * (sig[k] ?? 0); return clamp01(t - (g.expect || 0) * (S.era || 0) - (g.expectPop || 0) * Math.max(0, S.pop - eraStart(1)) / 1000 + eff(S, "gauge", g.id)); } // what people expect rises with the settlement: g.expect per era, g.expectPop per 1000 settlers beyond the first era, so a gauge that is full in the hamlet needs more to stay full in the city
+
+function groupSlots(S, gid) { // how many policies a group may hold: G.policySlots.base (one if absent), plus one for each culture threshold the gauge has reached; a group can set its own `slots` instead of the base
+    const P = G.policySlots || {}, g = (G.policyGroups || []).find(x => x.id === gid) || {}, cu = S.gauge ? S.gauge.culture : undefined;
+    let n = g.slots ?? P.base ?? 1; if (Number.isFinite(cu)) (P.culture || []).forEach(t => { if (cu >= t) n++; });
+    return Math.max(1, n);
+}
+const groupPols = (S, gid) => Object.keys(S.pol).map(polOf).filter(p => p && p.group === gid); // adopted ones, oldest first
+const groupFull = (S, gid) => groupPols(S, gid).length >= groupSlots(S, gid);
+function replaceTarget(S, gid) { // the policy a full group gives up for a new one: the lowest rank, the oldest of equals (null when there is a free slot)
+    if (!groupFull(S, gid)) return null;
+    return groupPols(S, gid).reduce((a, p) => (!a || (p.rank || 0) < (a.rank || 0) ? p : a), null);
+}
 
 const eraStart = i => (G.eras && G.eras[i] ? G.eras[i].pop : 0);
 
@@ -253,7 +265,7 @@ function updateEra(S) { // the settlement's era (G.eras, each with the populatio
     const E = G.eras; if (!E || !E.length) return;
     let e = S.era || 0; while (e + 1 < E.length && S.pop >= E[e + 1].pop) e++;
     if (e === (S.era || 0)) return;
-    S.era = e; S.rev++; log(S, `${E[e].icon || "📜"} A new era: the ${E[e].name}. ${E[e].text || ""}`);
+    S.era = e; S.rev++; log(S, `${E[e].icon || "📜"} A new era: the ${E[e].name}. ${E[e].text || ""}`); checkUnlocks(S); // an era can open needs and policies
 }
 
 function eventWeight(S, ev) { // base weight, raised by a poor gauge, lowered by the techs, buildings and policies that guard against it

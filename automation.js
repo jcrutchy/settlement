@@ -2,9 +2,8 @@
 // Automation: the planners a player can switch on, and what AI neighbours run all the time.
 let lastAuto = 0; // wall-clock pacing for the player's own automation
 
-function autoPolicy(S, R, rs) { // fill an empty policy group with the best-ranked policy that is affordable and sustainable; never replaces one you chose
-    const taken = new Set(Object.keys(S.pol).map(id => polOf(id).group));
-    const cands = (G.policies || []).filter(p => S.unlocked["pol:" + p.id] && !S.pol[p.id] && !taken.has(p.group) && (p.rank || 0) > 0).sort((a, b) => b.rank - a.rank);
+function autoPolicy(S, R, rs) { // fill a policy group that has a free slot with the best-ranked policy that is affordable and sustainable; never replaces one you chose
+    const cands = (G.policies || []).filter(p => S.unlocked["pol:" + p.id] && !S.pol[p.id] && !groupFull(S, p.group) && (p.rank || 0) > 0).sort((a, b) => b.rank - a.rank);
     for (const p of cands) {
         const ok = Object.keys(p.upkeep || {}).every(k => S.res[k] >= S.pop * p.upkeep[k] * 600 || netOf(R, k) > S.pop * p.upkeep[k]); // ten minutes of upkeep in hand, or income that covers it
         if (ok && afford1(S, p.cost, 1.1) && keeps(S, p.cost, rs)) { RUN(S).autoNote = true; adopt(S, p.id); RUN(S).autoNote = false; return !!S.pol[p.id]; }

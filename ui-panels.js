@@ -46,14 +46,15 @@ function renderPolicies() {
     $("policy-panel").classList.toggle("hidden", !list.length);
     setHTML("policy-list", (G.policyGroups || []).map(g => {
         const ps = list.filter(p => p.group === g.id); if (!ps.length) return "";
-        return `<h3 class="muted" style="margin:10px 0 4px;">${esc(g.name)}</h3>` + ps.map(p => `<div class="row-item has-help">${helpBtn("pol:" + p.id)}<div class="row-info"><strong>${esc(p.icon + " " + p.name)}</strong><span id="pol-desc-${p.id}"></span></div><button id="pol-btn-${p.id}" ${actAttr("togglePolicy", p.id)}>Adopt</button></div>`).join("");
+        return `<h3 class="muted" style="margin:10px 0 4px;">${esc(g.name)} <small id="pol-slots-${g.id}"></small></h3>` + ps.map(p => `<div class="row-item has-help">${helpBtn("pol:" + p.id)}<div class="row-info"><strong>${esc(p.icon + " " + p.name)}</strong><span id="pol-desc-${p.id}"></span></div><button id="pol-btn-${p.id}" ${actAttr("togglePolicy", p.id)}>Adopt</button></div>`).join("");
     }).join(""));
 }
 
 function updatePolicies() {
+    (G.policyGroups || []).forEach(g => { const el = $("pol-slots-" + g.id); if (el) el.textContent = `${groupPols(S, g.id).length}/${groupSlots(S, g.id)} slots`; });
     (G.policies || []).forEach(p => {
         const d = $("pol-desc-" + p.id); if (!d) return;
-        const on = S.pol[p.id], other = (G.policies || []).some(o => o.group === p.group && o.id !== p.id && S.pol[o.id]);
+        const on = S.pol[p.id], other = !on && groupFull(S, p.group);
         d.textContent = `${p.desc} (${effText(p.effects)}) · Cost: ${costStr(p.cost)}${p.upkeep ? " · Upkeep: " + upkeepStr(p.upkeep) : ""}${on && on.str < 0.99 ? " · LAPSING " + Math.round(on.str * 100) + "%: upkeep unpaid" : ""}`;
         const b = $("pol-btn-" + p.id); b.textContent = on ? "Revoke" : other ? "Replace" : "Adopt"; b.disabled = !on && !afford(S, p.cost);
         b.className = on ? "btn-primary" : "";
@@ -185,7 +186,7 @@ Settlement.panel({
 
 Settlement.panel({
     id: "policy", order: 60, title: "Policies", col: "c", cls: "hidden", // hidden until the first policy unlocks (renderPolicies)
-    html: `<p class="hint">One per group. Adopting costs knowledge; running costs knowledge per settler, so a policy gets dearer as you grow. Unpaid, it fades.</p><div id="policy-list"></div>`,
+    html: `<p class="hint">Each group has a few slots (one to begin with; a high Culture opens more, and a full group gives up its weakest policy for a new one). Adopting costs knowledge; running costs knowledge per settler, so a policy gets dearer as you grow. Unpaid, it fades.</p><div id="policy-list"></div>`,
     build: renderPolicies, update: updatePolicies
 });
 

@@ -4,13 +4,13 @@
 
 | run | pop | idle | army (soldiers / ships, ready) | bldgs | techs | levels | techs done (50% / last) | longest stall | policies | happy | health | secure | culture |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| relaxed-1 | 3075 (was 2186) | 0% (was 47%) | 240 / 0, 100% | 610 | 82/82 (was 98) | 209 | 1h08 / 1h48 (was 4h24) | 0h05 at 7h49 | 6 (was 4) | 0.87 | 0.99 | 1.00 | 1.00 |
-| relaxed-2 | 2402 (was 2532) | 0% (was 38%) | 200 / 0, 100% | 511 | 82/82 (was 98) | 204 | 1h17 / 1h48 (was 3h53) | 0h06 at 0h11 | 6 | 0.95 | 0.95 | 1.00 | 1.00 |
-| relaxed-3 | 2270 (was 2612) | 0% (was 59%) | 194 / 0, 100% | 473 | 82/82 (was 98) | 202 | 1h09 / 1h45 (was 4h09) | 0h06 at 6h45 | 6 | 0.91 | 0.95 | 1.00 | 1.00 |
+| relaxed-1 | 3460 (was 3075) | 0% | 241 / 0, 100% | 610 | 81/81 (was 82) | 167 (was 209) | 1h08 / 1h45 (was 1h48) | 0h06 at 5h09 | 17 (was 6) | 0.87 | 0.80 | 0.97 | 0.60 |
+| relaxed-2 | 4088 (was 2402) | 0% | 332 / 0, 100% | 713 | 81/81 (was 82) | 173 (was 204) | 1h09 / 1h48 (was 1h48) | 0h01 at 0h01 | 17 (was 6) | 0.79 | 0.99 | 0.89 | 0.54 |
+| relaxed-3 | 3602 (was 2270) | 0% | 312 / 0, 100% | 664 | 82/82 | 178 (was 202) | 1h12 / 2h14 (was 1h45) | 0h07 at 7h51 | 17 (was 6) | 0.90 | 0.83 | 0.93 | 0.57 |
 
-**Often empty** (more than 25% of the time; runs affected of 3, average % of time): bronze 1/3 46%, copper 1/3 46%, sand 1/3 32%
+**Often empty** (more than 25% of the time; runs affected of 3, average % of time): sand 2/3 27%, silver 1/3 32%, jewellery 1/3 29%, coins 1/3 26%
 
-**Often at capacity**: food 3/3 51%, dye 1/3 28%
+**Often at capacity**: food 3/3 59%, dye 3/3 45%, nails 2/3 35%, limestone 1/3 39%, stone 1/3 36%, honey 1/3 34%, lead 1/3 29%
 
 **Flags**
 - none

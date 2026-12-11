@@ -93,10 +93,11 @@ function helpFacts(key, x) { // the numbers, as { label, parts }: a part is plai
     if (kind === "tech" || kind === "pol") if (x.effects && x.effects.length) F.push({ label: "Effects", parts: [T(effText(x.effects))] });
     if (kind === "pol") {
         const g = (G.policyGroups || []).find(p => p.id === x.group);
-        if (g) F.push({ label: "Group", parts: [T(g.name + " (one at a time)")] });
+        if (g) F.push({ label: "Group", parts: [T(g.name + " (a few slots; Culture opens more)")] });
         if (x.upkeep) F.push({ label: "Upkeep", parts: map(x.upkeep, v => +(v * 3600).toFixed(2) + "/hr per settler") });
     }
     if (kind === "tier") {
+        if (x.minEra) F.push({ label: "Appears in", parts: [T(((G.eras || [])[x.minEra] || { name: "era " + x.minEra }).name + " era")] });
         F.push({ label: "Each settler uses", parts: map(x.needs, v => +(v * 3600).toFixed(1) + "/hr") });
         if (x.effects) F.push({ label: "When supplied", parts: [T(fx(x.effects) || "no effect")] });
         if (x.lack) F.push({ label: "When short", parts: [T(fx(x.lack) || "no effect")] });

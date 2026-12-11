@@ -4,7 +4,7 @@
 function adopt(S, id) {
     const p = polOf(id);
     if (!p || S.pol[id] || !S.unlocked["pol:" + id] || !afford(S, p.cost)) return false;
-    (G.policies || []).forEach(o => { if (o.group === p.group && S.pol[o.id]) { delete S.pol[o.id]; log(S, `Revoked ${o.name}.`); } }); // one per group
+    for (let out; (out = replaceTarget(S, p.group)); ) { delete S.pol[out.id]; log(S, `Revoked ${out.name}.`); } // a full group gives up its weakest (oldest of equals); with one slot that is simply the one policy it holds
     spend(S, p.cost); S.pol[id] = { str: 1 }; S.rev++; log(S, `Adopted policy: ${p.name}.`); Settlement.emit("changed", S); return true;
 }
 
