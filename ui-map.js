@@ -46,6 +46,7 @@ function seaTown() { // send a colony boat to found a town on the selected shore
 }
 
 function renderMap() { // info line and buttons, then the canvas
+    invalidateMap(); // whatever just changed (a claim, a building, a tap) is picked up by the cached picture
     const cb = $("claim-tile-btn"), mb = $("move-btn"), db = $("demolish-btn"), mv = placing !== null;
     const xy = selTile ? selTile.split(",").map(Number) : null, t = selTile ? S.own[selTile] : null;
     const canEdit = !mv && t && t.b && t.b !== "center";
@@ -75,8 +76,23 @@ const WORLD = { // the read-only view of the game that renderers draw from
     tile: (x, y) => S.own[K(x, y)] || null, key: K, claimable: (x, y) => claimable(S, x, y), allowed: (b, x, y) => allowed(b, x, y),
     building: id => bOf(id), centerIcon: () => G.map.centerIcon, selected: () => selTile, moving: () => placing !== null ? bOf(S.own[placing].b) : null,
     foreign: (x, y) => foreignAt(S, x, y), // another settlement's tile: { name, color, icon, b } or null (renderers may ignore it)
-    owned: () => owned(S), isDepot: id => isDepot(id), deposits: () => G.deposits, depositsAt: (x, y) => G.deposits.filter(d => dterr(d).includes(terrainAt(x, y)))
+    owned: () => owned(S), isDepot: id => isDepot(id), deposits: () => G.deposits, depositsAt: (x, y) => G.deposits.filter(d => dterr(d).includes(terrainAt(x, y))),
+    // for fast renderers (all optional to use; a renderer may keep to terrainAt / tile / foreign):
+    terrainGrid: (x0, y0, w, h) => terrainGrid(x0, y0, w, h), // { ids, idx }: terrain ids in index order and a Uint8Array of indexes, row-major from (x0, y0)
+    foreignList: () => { const out = []; (S.rivals || []).forEach((r, i) => owned(r.st).forEach(t => out.push({ x: t.x, y: t.y, b: t.b, pid: i + 1, name: r.name, color: r.color, icon: r.icon }))); return out; }, // every tile another settlement holds
+    layer: (w, h) => mkLayer(w, h), // an offscreen canvas of w x h device pixels, or null where the page cannot make one
+    glyph: (text, size) => glyph(text, size) // a small cached bitmap { cv, w, h } of an emoji or letter (drawing text is much slower than drawing a bitmap), or null
 };
+
+const GLY = new Map();
+function glyph(text, size) {
+    size = Math.max(6, Math.round(size)); const dpr = window.devicePixelRatio || 1, k = text + "|" + size + "|" + dpr;
+    let g = GLY.get(k); if (g !== undefined) return g;
+    const w = Math.ceil(size * 1.5), h = Math.ceil(size * 1.5), cv = mkLayer(Math.round(w * dpr), Math.round(h * dpr));
+    if (cv) { const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.font = size + "px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(text, w / 2, h / 2); g = { cv, w, h }; } else g = null;
+    if (GLY.size > 600) GLY.clear();
+    GLY.set(k, g); return g;
+}
 
 const curRenderer = () => RENDERERS[SETTINGS.render.renderer];
 
@@ -144,33 +160,134 @@ function drawFlows(c, W, H) {
     c.restore();
 }
 
+// --- THE BASE LAYER (cached) AND THE LIVE OVERLAY ---
+// Terrain, buildings and territory only change when the player's or a neighbour's land or buildings change, or the camera does, yet a renderer repaints all of it. So the renderer's
+// picture is kept on an offscreen canvas that is a little bigger than the screen (a margin of a quarter of the screen on each side): dragging only moves that picture, and
+// the per-frame things (resource pulses, shore rings, the selection box) are drawn over it. The picture is repainted when the zoom settles, the margin runs out, the screen
+// size or the renderer's options change, or something the renderer draws changed (mapSig). A renderer with animated: true is never cached. Where no offscreen canvas can be made
+// (a test page) everything is drawn live as before.
+const BASE = { cv: null, S: null, key: "", cam: null, zoom: 0, Wp: 0, Hp: 0, mx: 0, my: 0, dpr: 1, timer: 0, force: false }, SIG = { at: -1e9, S: null, v: "" };
+const BASEWORLD = Object.create(WORLD); BASEWORLD.selected = () => null; // the world as the cached picture sees it (anything added to WORLD later shows through); the selection box is drawn over the picture, so a tap does not repaint it
+const ZOOM_SETTLE_MS = 140; // while the zoom is still changing the cached picture is scaled instead of repainted
+const perfT = (name, fn) => typeof PERF !== "undefined" ? PERF.t(name, fn) : fn(), perfN = name => { if (typeof PERF !== "undefined" && PERF.n) PERF.n(name); }; // the ?perf overlay (perf.js loads later than this file, and not at all in some tests)
+let MAPSEEN = ""; // the signature of what the map last showed
+
+function mkLayer(w, h) { // an offscreen canvas of w x h pixels, or null where the page cannot make one
+    try { const cv = document.createElement("canvas"); cv.width = w; cv.height = h; return cv && typeof cv.getContext === "function" && cv.getContext("2d") ? cv : null; } catch (e) { return null; }
+}
+
+function mapSig(force) { // a short string that changes whenever land, buildings, or who holds what, change (what the renderers draw); worked out at most every 750 ms, so a building finishing on its own cannot force repaints of the cached picture more than about once a second (renderMap, which every player action goes through, asks for it fresh)
+    const now = performance.now();
+    if (!force && SIG.S === S && now - SIG.at < 750) return SIG.v;
+    let h = 0, n = 0;
+    const tally = st => { const ts = owned(st); for (let i = 0; i < ts.length; i++) { const t = ts[i], b = t.b; n++; h = (Math.imul(h, 31) + t.x * 7919 + t.y * 104729 + (b ? b.length * 131 + b.charCodeAt(0) * 7 + b.charCodeAt(b.length - 1) * 3 : 0)) | 0; } };
+    tally(S); (S.rivals || []).forEach(r => tally(r.st));
+    SIG.S = S; SIG.at = now; return (SIG.v = `${n}:${h}:${waterMax(S)}:${WS.owner.size}`);
+}
+const invalidateMap = () => { SIG.at = -1e9; };
+
+function baseLayout(W, H, dpr) { // the cached picture's size: the screen plus a margin, kept under a pixel budget so a big, sharp screen falls back to a smaller margin
+    for (const f of [0.25, 0.12, 0]) {
+        const mx = Math.round(W * f), my = Math.round(H * f);
+        if ((W + 2 * mx) * dpr * (H + 2 * my) * dpr <= 24e6) return { mx, my, Wp: W + 2 * mx, Hp: H + 2 * my };
+    }
+    return { mx: 0, my: 0, Wp: W, Hp: H };
+}
+
+function paintBase(c, rd, W, H, dpr) { // draws the renderer's picture through the cache; false if there is no offscreen canvas (the caller then draws live)
+    const L = baseLayout(W, H, dpr), opts = optsOf(rd);
+    const key = [SETTINGS.render.renderer, JSON.stringify(opts), L.Wp, L.Hp, dpr, mapSig(), placing, WSEED, WMAPID, WWRAP ? 1 : 0].join("|");
+    const same = BASE.cv && BASE.S === S && BASE.dpr === dpr && BASE.Wp === L.Wp && BASE.Hp === L.Hp && BASE.key === key;
+    const inside = same && Math.abs(cam.x - BASE.cam.x) * zoom <= L.mx && Math.abs(cam.y - BASE.cam.y) * zoom <= L.my;
+    const hold = same && !BASE.force && BASE.zoom !== zoom && BASE.zoom / zoom < 2 && zoom / BASE.zoom < 2 && typeof setTimeout === "function"; // the zoom changed and nothing else did
+    if (same && BASE.zoom === zoom && inside) { /* still valid: just move it */ }
+    else if (hold) { // scale what is cached now, and repaint once the zoom has settled
+        if (BASE.timer) clearTimeout(BASE.timer);
+        BASE.timer = setTimeout(() => { BASE.timer = 0; BASE.force = true; drawMap(); }, ZOOM_SETTLE_MS);
+        const r = zoom / BASE.zoom;
+        c.imageSmoothingEnabled = true;
+        c.drawImage(BASE.cv, W / 2 - L.Wp / 2 * r + (BASE.cam.x - cam.x) * zoom, H / 2 - L.Hp / 2 * r + (BASE.cam.y - cam.y) * zoom, BASE.cv.width / dpr * r, BASE.cv.height / dpr * r);
+        return true;
+    } else {
+        const bw = Math.round(L.Wp * dpr), bh = Math.round(L.Hp * dpr);
+        if (!BASE.cv || BASE.cv.width !== bw || BASE.cv.height !== bh) { const cv = mkLayer(bw, bh); if (!cv) return false; BASE.cv = cv; }
+        if (BASE.timer) { clearTimeout(BASE.timer); BASE.timer = 0; }
+        const bc = BASE.cv.getContext("2d"); bc.setTransform(dpr, 0, 0, dpr, 0, 0);
+        perfN("mapBuild");
+        perfT("mapBase", () => rd.draw({ ctx: bc, W: L.Wp, H: L.Hp, cam: { x: cam.x, y: cam.y }, zoom, time: performance.now() / 1000, world: BASEWORLD, opts }));
+        Object.assign(BASE, { S, key, cam: { x: cam.x, y: cam.y }, zoom, Wp: L.Wp, Hp: L.Hp, mx: L.mx, my: L.my, dpr, force: false });
+    }
+    perfN("mapBlit");
+    // lay the picture over the screen, on whole device pixels so that it is never resampled
+    const ox = Math.round((W - BASE.cv.width / dpr) / 2 * dpr + (BASE.cam.x - cam.x) * zoom * dpr) / dpr, oy = Math.round((H - BASE.cv.height / dpr) / 2 * dpr + (BASE.cam.y - cam.y) * zoom * dpr) / dpr;
+    c.imageSmoothingEnabled = false; c.drawImage(BASE.cv, ox, oy, BASE.cv.width / dpr, BASE.cv.height / dpr);
+    return true;
+}
+
+function drawSelection(c, W, H) { // the selected tile's box (drawn here, over the cached picture, so renderers need not)
+    if (!selTile) return;
+    const p = selTile.split(","), z = zoom; c.strokeStyle = "#f1f5f9"; c.lineWidth = 2;
+    c.strokeRect((+p[0] - cam.x) * z + W / 2 + 1, (+p[1] - cam.y) * z + H / 2 + 1, z - 2, z - 2);
+}
+
 function drawMap() {
     const rd = curRenderer(), cv = $("map");
     if (!rd || !cv) return;
     const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, Hh = cv.clientHeight;
     if (!W) return;
-    const bw = Math.round(W * dpr), bh = Math.round(Hh * dpr);
-    if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; } // keep the bitmap in step with the displayed size, or tiles stretch
-    const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    zoom = clampZoom(zoom); // a smaller map, or the endless one, after a world view
-    if (zoom < ZFAR) { drawFar(c, W, Hh); return; }
-    rd.draw({ ctx: c, W, H: Hh, cam, zoom, time: performance.now() / 1000, world: WORLD, opts: optsOf(rd) });
-    if (flowsOn()) drawFlows(c, W, Hh);
-    drawSea(c, W, Hh);
-    syncAnim(); // starts or stops the per-frame repaint as the flow lines come into and out of view
+    perfT("mapDraw", () => {
+        const bw = Math.round(W * dpr), bh = Math.round(Hh * dpr);
+        if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; } // keep the bitmap in step with the displayed size, or tiles stretch
+        const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+        zoom = clampZoom(zoom); // a smaller map, or the endless one, after a world view
+        if (zoom < ZFAR) { drawFar(c, W, Hh); MAPSEEN = mapSig(); return; }
+        if (rd.animated || !paintBase(c, rd, W, Hh, dpr)) {
+            rd.draw({ ctx: c, W, H: Hh, cam, zoom, time: performance.now() / 1000, world: WORLD, opts: optsOf(rd) });
+            if (rd.animated) { /* the renderer draws the selection itself */ } else drawSelection(c, W, Hh);
+        } else drawSelection(c, W, Hh);
+        if (flowsOn()) drawFlows(c, W, Hh);
+        drawSea(c, W, Hh);
+        MAPSEEN = mapSig();
+        syncAnim(); // starts or stops the per-frame repaint as the flow lines come into and out of view
+    });
+}
+
+// --- THE FAR VIEW ---
+// Zoomed far out the renderers are bypassed: one flat colour per block of s x s tiles. The blocks are written as one pixel each into a small bitmap (the terrain never changes within a game, and the
+// bitmap does not depend on the zoom, only on the block size s), which is scaled up onto the screen in a single drawImage and reused until the view leaves it. Territory and towns are drawn live over it.
+const FAR = { cv: null, key: "", a0: 0, b0: 0, cols: 0, rows: 0 };
+const colorWord = hex => { const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || ""); return m ? (0xff000000 | (parseInt(m[3], 16) << 16) | (parseInt(m[2], 16) << 8) | parseInt(m[1], 16)) >>> 0 : null; }; // 0xAABBGGRR, as a little-endian Uint32Array sees RGBA bytes
+
+function farPick(s, x, y) { // the terrain a block shows: its centre tile, or once blocks are big, the commonest of four tiles in it (ties go to land), so coasts and islands don't flicker
+    if (s < 6) return terrainAt(x + (s >> 1), y + (s >> 1));
+    const q = s >> 2, ids = [terrainAt(x + q, y + q), terrainAt(x + s - q, y + q), terrainAt(x + q, y + s - q), terrainAt(x + s - q, y + s - q)]; let best = ids[0], bn = 0;
+    for (const id of ids) { let n = 0; for (const j of ids) if (j === id) n++; if (n > bn || (n === bn && TD[best].water && !TD[id].water)) { best = id; bn = n; } }
+    return best;
+}
+
+function farBitmap(s, va0, vb0, vx1, vy1) { // the cached block bitmap covering the visible blocks (va0..vx1, vb0..vy1), rebuilt with a margin when the view leaves it; null where it cannot be made
+    const key = `${s}|${WSEED}|${WMAPID}|${WWRAP ? 1 : 0}|${Object.keys(TD).length}`;
+    const covers = FAR.cv && FAR.key === key && va0 >= FAR.a0 && vb0 >= FAR.b0 && vx1 <= FAR.a0 + FAR.cols * s && vy1 <= FAR.b0 + FAR.rows * s;
+    if (covers) return FAR;
+    const vc = Math.ceil((vx1 - va0) / s) + 1, vr = Math.ceil((vy1 - vb0) / s) + 1, mc = Math.ceil(vc * 0.25), mr = Math.ceil(vr * 0.25);
+    const cols = vc + 2 * mc, rows = vr + 2 * mr; if (cols * rows > 900000) return null;
+    const words = {}; for (const id in TD) { const w = colorWord(TD[id].color); if (w === null) return null; words[id] = w; }
+    const cv = mkLayer(cols, rows); if (!cv) return null;
+    const g = cv.getContext("2d"), img = g.createImageData(cols, rows), px = new Uint32Array(img.data.buffer), a0 = va0 - mc * s, b0 = vb0 - mr * s;
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) px[j * cols + i] = words[farPick(s, a0 + i * s, b0 + j * s)];
+    g.putImageData(img, 0, 0);
+    return Object.assign(FAR, { cv, key, a0, b0, cols, rows });
 }
 
 function drawFar(c, W, H) { // zoomed far out: flat colour blocks (one per s x s tiles) instead of the renderer, so a screen of tens of thousands of tiles stays quick
     const z = zoom, s = Math.max(1, Math.ceil(4 / z)), PX = x => (x - cam.x) * z + W / 2, PY = y => (y - cam.y) * z + H / 2;
     const x1 = Math.ceil(cam.x + W / 2 / z), y1 = Math.ceil(cam.y + H / 2 / z), a0 = Math.floor((cam.x - W / 2 / z) / s) * s, b0 = Math.floor((cam.y - H / 2 / z) / s) * s; // blocks sit on a fixed grid, so they don't shimmer while panning
     c.fillStyle = "#0b0d10"; c.fillRect(0, 0, W, H);
-    const pick = (x, y) => { // the terrain a block shows: its centre tile, or once blocks are big, the commonest of four tiles in it (ties go to land), so coasts and islands don't flicker
-        if (s < 6) return terrainAt(x + (s >> 1), y + (s >> 1));
-        const q = s >> 2, ids = [terrainAt(x + q, y + q), terrainAt(x + s - q, y + q), terrainAt(x + q, y + s - q), terrainAt(x + s - q, y + s - q)]; let best = ids[0], bn = 0;
-        for (const id of ids) { let n = 0; for (const j of ids) if (j === id) n++; if (n > bn || (n === bn && TD[best].water && !TD[id].water)) { best = id; bn = n; } }
-        return best;
-    };
-    for (let y = b0; y <= y1; y += s) for (let x = a0; x <= x1; x += s) { c.fillStyle = TD[pick(x, y)].color; c.fillRect(PX(x), PY(y), s * z + 0.5, s * z + 0.5); }
+    const bm = farBitmap(s, a0, b0, x1, y1);
+    if (bm) { // one scaled bitmap; its edges snap to whole device pixels so neighbouring blocks never show gaps
+        const dpr = window.devicePixelRatio || 1, rx = v => Math.round(v * dpr) / dpr, dx0 = rx(PX(bm.a0)), dy0 = rx(PY(bm.b0)), dx1 = rx(PX(bm.a0 + bm.cols * s)), dy1 = rx(PY(bm.b0 + bm.rows * s));
+        c.imageSmoothingEnabled = false; c.drawImage(bm.cv, 0, 0, bm.cols, bm.rows, dx0, dy0, dx1 - dx0, dy1 - dy0);
+    } else for (let y = b0; y <= y1; y += s) for (let x = a0; x <= x1; x += s) { c.fillStyle = TD[farPick(s, x, y)].color; c.fillRect(PX(x), PY(y), s * z + 0.5, s * z + 0.5); }
     const copies = x => { if (!WWRAP) return [x]; const Wd = WMAP.w, out = []; for (let k = Math.ceil((cam.x - W / 2 / z - 1 - x) / Wd); x + k * Wd <= cam.x + W / 2 / z; k++) out.push(x + k * Wd); return out; }; // a wrapping world repeats: draw what you hold in every copy on screen
     const bz = Math.max(z + 0.5, 1.5); // territory stays visible as a speck however far out you are
     const mark = (st, color, alpha, dot) => { // territory tint, plus a dot on built tiles once they are big enough to see
@@ -256,7 +373,7 @@ Settlement.panel({
         set("land-counter", `${ownedCount(S)} tiles owned · ${freeTiles(S)} free`);
         set("seed-hint", `${mapName() ? mapName() + ", seed " + S.seed : "World seed " + S.seed}. Claim tiles next to your land (pricier as you grow) and build on them. Structures are placed automatically; select one on the map to move or demolish it. Depots near deposits cut hauling loss.`);
         $("claim-tile-btn").disabled = selTile === null || !afford(S, claimCost(S));
-        if (LINK.sat) drawMap(); // a second screen is sent a new state every second, and nothing else would repaint its map
+        if (LINK.sat || (!animOn && MAPSEEN && mapSig(true) !== MAPSEEN)) drawMap(); // a second screen is sent a new state every second, and nothing else would repaint its map; on this screen, repaint when a building or tile has changed since the picture was made
     }
 });
 

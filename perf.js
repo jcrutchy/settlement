@@ -4,12 +4,14 @@
 //   phases   how long each part of the one-second loop takes (last, average and worst of the last two minutes), and the whole tick
 //   late     how far behind the one-second timer runs: if this grows, the page is too busy to keep up (that is what lag feels like)
 //   fps      frames a second the browser actually draws; long tasks = stalls of 50 ms or more
+//   map      mapDraw is every repaint of the map canvas, mapBase only the repaints of the cached picture (see ui-map.js); the counters show how many
+//            frames rebuilt that picture and how many reused it (a healthy pan or flow-line animation is nearly all reuse)
 //   growth   DOM nodes, JS heap (Chrome only), localStorage size and the history rows, each with its change since the overlay started:
 //            anything that keeps rising with the length of a game is a leak or an ever-growing list
 // "Copy" puts the whole report on the clipboard as JSON, to paste into a chat.
 const PERF = (() => {
     const on = typeof location !== "undefined" && typeof performance !== "undefined" && new URLSearchParams(location.search).has("perf");
-    const KEEP = 120, ph = {}, base = {};
+    const KEEP = 120, ph = {}, base = {}, ctr = {};
     let box = null, text = null, last = 0, late = [], frames = 0, fps = 0, fpsT = 0, longN = 0, longMs = 0, started = 0, shown = 0;
 
     function t(name, fn) {
@@ -17,6 +19,8 @@ const PERF = (() => {
         const a = performance.now();
         try { return fn(); } finally { const d = performance.now() - a, L = ph[name] || (ph[name] = { n: 0, v: [] }); L.n++; L.v.push(d); if (L.v.length > KEEP) L.v.shift(); }
     }
+
+    const n = name => { if (on) ctr[name] = (ctr[name] || 0) + 1; }; // counts an event (the map's picture rebuilt or reused)
 
     const stat = L => { const v = L.v, s = v.reduce((a, x) => a + x, 0); return { n: L.n, last: v[v.length - 1], avg: s / v.length, max: Math.max(...v) }; };
 
@@ -46,7 +50,7 @@ const PERF = (() => {
         return { when: new Date().toISOString(), page: location.pathname, ua: navigator.userAgent, wallMin: Math.round((performance.now() - started) / 60000 * 10) / 10,
             gauges: g, growth: Object.fromEntries(Object.keys(g).filter(k => typeof g[k] === "number" && typeof base[k] === "number").map(k => [k, Math.round((g[k] - base[k]) * 10) / 10])),
             phasesMs: Object.fromEntries(Object.keys(p).map(k => [k, { n: p[k].n, last: +p[k].last.toFixed(2), avg: +p[k].avg.toFixed(2), max: +p[k].max.toFixed(2) }])),
-            timerLateMs: { avg: +la.toFixed(1), max: +lm.toFixed(1) }, fps, longTasks: longN, longTaskMs: Math.round(longMs), storageKeysKB: Object.fromEntries(Object.keys(st.keys).map(k => [k, Math.round(st.keys[k] / 1024)])) };
+            timerLateMs: { avg: +la.toFixed(1), max: +lm.toFixed(1) }, counts: { ...ctr }, fps, longTasks: longN, longTaskMs: Math.round(longMs), storageKeysKB: Object.fromEntries(Object.keys(st.keys).map(k => [k, Math.round(st.keys[k] / 1024)])) };
     }
 
     function draw() {
@@ -55,7 +59,7 @@ const PERF = (() => {
         });
         const gr = r.growth, gx = k => (gr[k] > 0 ? "+" : "") + (gr[k] ?? 0);
         text.textContent = [`perf  game ${r.gauges.gameMin} min, page ${r.wallMin} min`, ...rows,
-            `timer late ${r.timerLateMs.avg} avg ${r.timerLateMs.max} max ms`, `fps ${r.fps}  long tasks ${r.longTasks} (${r.longTaskMs} ms)`,
+            `timer late ${r.timerLateMs.avg} avg ${r.timerLateMs.max} max ms`, `fps ${r.fps}  long tasks ${r.longTasks} (${r.longTaskMs} ms)`, `map picture: ${r.counts.mapBuild || 0} rebuilt, ${r.counts.mapBlit || 0} reused`,
             `dom ${r.gauges.dom} (${gx("dom")})  heap ${r.gauges.heapMB ?? "n/a"} MB (${gx("heapMB")})`,
             `storage ${r.gauges.storageKB} KB (${gx("storageKB")})  history ${r.gauges.historyRows}`, `tiles ${r.gauges.tiles}  logs ${r.gauges.logs}  wars ${r.gauges.warLog}`].join("\n");
         return r;
@@ -67,7 +71,7 @@ const PERF = (() => {
         text = document.createElement("pre"); text.style.cssText = "margin:0;white-space:pre";
         const row = document.createElement("div"), btn = (label, fn) => { const b = document.createElement("button"); b.textContent = label; b.style.cssText = "margin:4px 4px 0 0;font:inherit;padding:2px 8px"; b.onclick = fn; row.append(b); };
         btn("Copy", async () => { const j = JSON.stringify(draw(), null, 1); try { await navigator.clipboard.writeText(j); } catch (e) { const a = document.createElement("textarea"); a.value = j; document.body.append(a); a.select(); document.execCommand("copy"); a.remove(); } });
-        btn("Reset", () => { for (const k in ph) delete ph[k]; late = []; longN = longMs = 0; Object.assign(base, gauges().g); });
+        btn("Reset", () => { for (const k in ph) delete ph[k]; for (const k in ctr) delete ctr[k]; late = []; longN = longMs = 0; Object.assign(base, gauges().g); });
         btn("Hide", () => { box.style.display = "none"; });
         box.append(text, row); document.body.append(box);
     }
@@ -87,5 +91,5 @@ const PERF = (() => {
         if (box && now - shown >= 2000) { shown = now; draw(); }
     }
 
-    return { on, t, start, tick, report };
+    return { on, t, n, start, tick, report };
 })();

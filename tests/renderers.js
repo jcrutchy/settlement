@@ -1,0 +1,35 @@
+// The two built-in renderers (Classic, Painted): they draw at every zoom, with neighbours on the map, on a generated and a real-Earth map, with their options on and off, and with and without
+// offscreen canvases, and never hand the canvas a NaN or an infinite number. Painted makes its ground and water bitmaps when it can. Uses the page layer with a recording canvas.
+const path = require("path"), fs = require("fs"), zlib = require("zlib"), root = path.join(__dirname, "..");
+const { loadNew } = require("./harness"), { pageFiles } = require("./files");
+let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
+(async () => {
+    const { ctx, run } = await loadNew(root, pageFiles(root), { ui: true });
+    for (const r of ["classic", "painted"]) require("vm").runInContext(fs.readFileSync(path.join(root, `render-${r}.js`), "utf8"), ctx);
+    const W = 360, H = 260; let layers = true, bad = 0, calls = 0, images = 0, clips = 0; const origEl = ctx.document.createElement;
+    const fake = (w, h) => { const cv = { width: w, height: h }, g = new Proxy({}, { get: (t, k) => k === "canvas" ? cv : k === "createImageData" ? (a, b) => ({ width: a, height: b, data: new Uint8ClampedArray(a * b * 4) }) : k === "putImageData" ? () => { images++; } : k === "clip" ? () => { clips++; } : typeof k === "string" ? (...a) => { calls++; for (const v of a) if (typeof v === "number" && !isFinite(v)) bad++; } : undefined, set: () => true }); cv.getContext = () => g; return cv; };
+    ctx.document.createElement = tag => tag === "canvas" && layers ? fake(1, 1) : origEl(tag);
+    const world = () => run("WORLD"), draw = (rid, z, o) => { ctx.__c = fake(W, H).getContext("2d"); run(`(() => { const rd = RENDERERS.${rid}; rd.draw({ ctx: __c, W: ${W}, H: ${H}, cam: { x: S.center.x + 0.5, y: S.center.y + 0.5 }, zoom: ${z}, time: 0, world: WORLD, opts: Object.assign(optsOf(rd), ${JSON.stringify(o || {})}) }); })()`); };
+    run(`S = startNew(26, null, { ...GP.newGame.presets.find(p => p.id === "neighbours").values })`);
+    for (const rid of ["classic", "painted"]) {
+        bad = 0; calls = 0; images = 0; for (const z of [6, 9, 12, 16, 24, 44, 96]) draw(rid, z);
+        ok(bad === 0 && calls > 500, `${rid}: draws at every zoom with neighbours on the map, no NaN or infinite coordinates (${calls} calls)`);
+        if (rid === "painted") ok(images >= 6, `painted: makes its ground bitmap (${images} bitmaps over 7 zooms)`);
+    }
+    for (const o of [{ scenery: false }, { shadows: false }, { texture: false }, { soft: false }, { territory: false }, { icons: false, outlines: false }]) { bad = 0; draw("painted", 20, o); draw("classic", 24, o); if (bad) break; }
+    ok(bad === 0, "every option, on and off, draws cleanly");
+    layers = false; bad = 0; images = 0; calls = 0; draw("painted", 20); draw("painted", 8); draw("classic", 24);
+    ok(bad === 0 && calls > 200 && images === 0, "with no offscreen canvas both renderers still draw (flat colours, text for emoji)");
+    layers = true;
+    // a selected tile and a pending move are drawn by the renderer when it is drawn live (the cached path draws the box itself)
+    run("selTile = K(S.center.x + 1, S.center.y)"); bad = 0; draw("painted", 24); draw("classic", 24); ok(bad === 0, "a selected tile is drawn without trouble when the renderer is called live");
+    run("selTile = null");
+    // real Earth: coasts, ice, desert, and a view that straddles the seam of a wrapping world
+    const meta = JSON.parse(fs.readFileSync(path.join(root, "maps/earth-mercator-10km.json"), "utf8")); ctx.__meta = meta; ctx.__bytes = zlib.gunzipSync(fs.readFileSync(path.join(root, "maps", meta.file))); run("registerMap(__meta, __bytes)");
+    run(`S = startNew(26, null, { ...GP.newGame.presets.find(p => p.id === "relaxed").values, map: "earth-mercator-10km", mapstart: "Loire", wrap: true })`);
+    bad = 0; for (const rid of ["classic", "painted"]) for (const z of [8, 20]) draw(rid, z);
+    ok(bad === 0, "both draw on the real Earth map");
+    run("cam = { x: 0, y: 0 }"); ctx.__c = fake(W, H).getContext("2d"); let threw = false; try { run(`RENDERERS.painted.draw({ ctx: __c, W: ${W}, H: ${H}, cam: { x: -3, y: 100 }, zoom: 14, time: 0, world: WORLD, opts: optsOf(RENDERERS.painted) })`); } catch (e) { threw = true; }
+    ok(!threw && bad === 0, "a view that crosses the seam of a wrapping world draws");
+    console.log(fails ? fails + " FAILED" : "all passed"); process.exit(fails ? 1 : 0);
+})().catch(e => { console.error("ERROR", e.stack || e); process.exit(2); });

@@ -15,6 +15,8 @@ If you change rules or balance on purpose, the hashes will differ; run `node tes
 - `earth.js`: the real-Earth maps, sinusoidal and Mercator (known places, start regions, save and load with neighbours, and east-west wrap-around on Mercator).
 - `expansion.js`: the automation expansion level (the default level is the old behaviour; higher levels hold more land). Takes about 40 s.
 - `zoom.js`: the zoomed-out world view (zoom limit from the map width, coarse blocks, wrapped copies of your town).
+- `mapcache.js`: the map's cached picture (drawn once and moved while you drag; repainted when the zoom settles, the margin runs out or something it shows changes; selection and flow lines drawn over it), the far view's block bitmap, the chunked terrain grid, and the fallbacks with no offscreen canvas.
+- `renderers.js`: Classic and Painted draw at every zoom, on generated and Earth maps, with every option on and off and with or without offscreen canvases, and never pass the canvas a NaN.
 - `colonyui.js`: the colony UI (panel, Settle by sea button, shore rings).
 - `pools.js`: the shared pool API (settlers and fleet pools answer poolInfo alike; reading settlers stores nothing; boats and transports berth, build and launch the same way).
 - `military.js`: soldiers and warships (berths, strength), automation of the military, transports and town founding, and which AI skill levels use them.

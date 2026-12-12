@@ -89,6 +89,27 @@ function terrainAt(x, y) {
     return t;
 }
 
+// The terrain of a block of tiles in one go, for the renderers: a typed array of indexes into G.map.terrain, read from 32 x 32 chunks that are generated once and kept (no string key per tile, and
+// they do not use TCACHE, which a big view would thrash). Chunks are dropped when the seed, the map or wrap-around changes.
+const TGC = new Map(); let TGKEY = "", TGIDS = null, TGIDX = null;
+function terrainGrid(x0, y0, w, h) { // returns { ids: terrain ids in index order, idx: Uint8Array(w * h), row-major from (x0, y0) }
+    const key = WSEED + "|" + WMAPID + "|" + (WWRAP ? 1 : 0) + "|" + G.map.terrain.length;
+    if (key !== TGKEY) { TGC.clear(); TGKEY = key; TGIDS = G.map.terrain.map(t => t.id); TGIDX = {}; TGIDS.forEach((id, i) => { TGIDX[id] = i; }); }
+    if (TGC.size > 6000) TGC.clear();
+    const out = new Uint8Array(w * h), C = 32, cx0 = Math.floor(x0 / C), cx1 = Math.floor((x0 + w - 1) / C), cy0 = Math.floor(y0 / C), cy1 = Math.floor((y0 + h - 1) / C);
+    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+        const ck = cx + "," + cy; let ch = TGC.get(ck);
+        if (!ch) {
+            ch = new Uint8Array(C * C);
+            for (let j = 0; j < C; j++) for (let i = 0; i < C; i++) { const x = cx * C + i, y = cy * C + j; ch[j * C + i] = TGIDX[WMAP ? mapTerrain(WMAP, WWRAP ? wrapX(x) : x, y, WSEED) : genTerrain(x, y, WSEED)]; }
+            TGC.set(ck, ch);
+        }
+        const ya = Math.max(y0, cy * C), yb = Math.min(y0 + h - 1, cy * C + C - 1), xa = Math.max(x0, cx * C), xb = Math.min(x0 + w - 1, cx * C + C - 1);
+        for (let y = ya; y <= yb; y++) for (let x = xa; x <= xb; x++) out[(y - y0) * w + (x - x0)] = ch[(y - cy * C) * C + (x - cx * C)];
+    }
+    return { ids: TGIDS, idx: out };
+}
+
 function findStart(ox = 0, oy = 0, ok = null) { // nearest spot (spiralling out from ox,oy) meeting the start rules, and ok(x,y) if given; relaxes the later rules if needed
     const st = G.map.start, has = (x, y, ids, r, n) => { let c = 0; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (ids.includes(terrainAt(x + dx, y + dy)) && ++c >= n) return true; return false; };
     for (const lim of WMAP ? [12, 60] : [60]) { // on a real map, settle for fewer rules nearby before travelling far from the region asked for
