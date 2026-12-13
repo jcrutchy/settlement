@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Settlement Tech Tree</title>
+    <meta name="description" content="Interactive zero-dependency explorer for the Settlement game's deposits, resources, jobs, buildings, technologies, policies, and population tiers.">
+    <link rel="stylesheet" href="tree.css">
+</head>
+<body>
+    <div class="app-shell">
+        <header class="topbar">
+            <span class="topbar-brand">Settlement Tech Tree</span>
+            <nav class="topbar-nav" aria-label="Primary navigation">
+                <a href="index.html" class="nav-link">Game</a>
+                <a href="builder.html" class="nav-link">Builder</a>
+                <button type="button" id="draft-btn" class="nav-link" hidden>Show builder draft</button>
+            </nav>
+            <div class="topbar-actions">
+                <button type="button" id="reset-view-btn" class="btn-primary">Reset View</button>
+            </div>
+        </header>
+
+        <section class="toolbar" aria-label="Graph filters and search">
+            <div class="toolbar-row">
+                <div class="search-wrap">
+                    <input
+                        type="search"
+                        id="search-input"
+                        class="search-input"
+                        placeholder="Search tech, resource, job, policy…"
+                        autocomplete="off"
+                        aria-label="Search nodes"
+                    >
+                    <button type="button" id="search-clear" class="search-clear" hidden aria-label="Clear search">×</button>
+                    <span class="search-kbd">/</span>
+                    <div id="search-results" class="search-results" hidden role="listbox"></div>
+                </div>
+
+                <div id="domain-tabs" class="segmented-group" role="tablist" aria-label="Filter by domain"></div>
+
+                <div class="toolbar-actions">
+                    <button type="button" id="isolate-btn" disabled>Isolate Chain</button>
+                    <button type="button" id="inspector-toggle">Hide Inspector</button>
+                </div>
+            </div>
+
+            <div class="filter-strip">
+                <div class="filter-group" id="lane-toggles" aria-label="Visible columns">
+                    <span class="filter-label">Lanes</span>
+                </div>
+                <div class="filter-group" id="edge-toggles" aria-label="Visible connection types">
+                    <span class="filter-label">Links</span>
+                </div>
+            </div>
+        </section>
+
+        <main class="workspace">
+            <div class="canvas-pane" id="canvas-pane">
+                <div id="canvas-banner" class="canvas-banner" hidden>
+                    <span id="banner-text"></span>
+                    <button type="button" id="banner-clear">Show Full Tree</button>
+                </div>
+
+                <svg id="tree-svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Settlement dependency graph"></svg>
+
+                <div class="canvas-status" id="canvas-status">Loading game data…</div>
+
+                <div class="zoom-hud" aria-label="Viewport zoom controls">
+                    <button type="button" id="zoom-out-btn" title="Zoom out (−)">−</button>
+                    <span class="zoom-pct" id="zoom-pct">100%</span>
+                    <button type="button" id="zoom-in-btn" title="Zoom in (+)">+</button>
+                    <button type="button" id="fit-btn" title="Fit graph to screen">Fit</button>
+                </div>
+
+                <div class="canvas-error" id="canvas-error" hidden>
+                    <h2>Unable to load game data</h2>
+                    <p id="error-msg">Could not read gamedata.json.</p>
+                    <button type="button" id="retry-btn" class="btn-primary">Retry</button>
+                </div>
+            </div>
+
+            <aside class="inspector" id="inspector" aria-label="Node details"></aside>
+        </main>
+    </div>
+
+    <script src="tree.js" defer></script>
+</body>
+</html>
