@@ -144,30 +144,27 @@
             const rpath = (x, y, sz, rr) => { c.moveTo(x + rr[0], y); c.arcTo(x + sz, y, x + sz, y + sz, rr[1]); c.arcTo(x + sz, y + sz, x, y + sz, rr[2]); c.arcTo(x, y + sz, x, y, rr[3]); c.arcTo(x, y, x + sz, y, rr[0]); c.closePath(); };
             const R = z * 0.5, pad = z * 0.14, rr = [0, 0, 0, 0];
             const radii = (tx, ty) => { const p = P(tx, ty), N = wp[p - pw], E = wp[p + 1], Sx = wp[p + pw], Wt = wp[p - 1]; rr[0] = !N && !Wt ? R : 0; rr[1] = !N && !E ? R : 0; rr[2] = !Sx && !E ? R : 0; rr[3] = !Sx && !Wt ? R : 0; return rr; };
-            c.globalAlpha = 0.9; c.fillStyle = SAND; c.beginPath();
-            for (let ty = 0; ty < h; ty++) {
-                let run = -1;
-                const flush = tx => { if (run >= 0) { c.rect(PX(x0 + run) - pad, PY(y0 + ty) - pad, (tx - run) * z + 2 * pad, z + 2 * pad); run = -1; } };
-                for (let tx = 0; tx < w; tx++) {
-                    if (!wp[P(tx, ty)]) { flush(tx); continue; }
-                    const q = radii(tx, ty);
-                    if (q[0] || q[1] || q[2] || q[3]) { flush(tx); rpath(PX(x0 + tx) - pad, PY(y0 + ty) - pad, z + 2 * pad, q.map(r => r ? r + pad : 0)); } else if (run < 0) run = tx;
-                }
-                flush(w);
-            }
-            c.fill(); c.globalAlpha = 1;
-            // the outline of the water, as one clip (runs of interior tiles are single rectangles)
+            // the outline of the water: its tiles (runs of interior tiles are single rectangles), each convex corner rounded off, and each concave one (a bank poking into the water) rounded by a small
+            // fillet cut from the land tile's corner. The sand band is that outline stroked, so it follows every curve; the water is then drawn clipped to the outline.
+            const fillet = (vx, vy, sx, sy) => { const r = R, cx = vx + sx * r, cy = vy + sy * r, p2x = vx, p2y = vy + sy * r, p1x = vx + sx * r, p1y = vy; c.moveTo(vx, vy); c.lineTo(p2x, p2y); c.arc(cx, cy, r, Math.atan2(p2y - cy, p2x - cx), Math.atan2(p1y - cy, p1x - cx), (p2x - cx) * (p1y - cy) - (p2y - cy) * (p1x - cx) < 0); c.closePath(); };
             c.save(); c.beginPath();
             for (let ty = 0; ty < h; ty++) {
                 let run = -1;
                 const flush = tx => { if (run >= 0) { c.rect(PX(x0 + run) - 0.3, PY(y0 + ty) - 0.3, (tx - run) * z + 0.6, z + 0.6); run = -1; } };
                 for (let tx = 0; tx < w; tx++) {
-                    if (!wp[P(tx, ty)]) { flush(tx); continue; }
+                    const p = P(tx, ty);
+                    if (!wp[p]) { // land: round any corner where water lies on both sides and on the diagonal
+                        flush(tx); const px = PX(x0 + tx), py = PY(y0 + ty), N = wp[p - pw], Sx = wp[p + pw], E = wp[p + 1], Wt = wp[p - 1];
+                        if (N && E && wp[p - pw + 1]) fillet(px + z, py, -1, 1); if (N && Wt && wp[p - pw - 1]) fillet(px, py, 1, 1);
+                        if (Sx && E && wp[p + pw + 1]) fillet(px + z, py + z, -1, -1); if (Sx && Wt && wp[p + pw - 1]) fillet(px, py + z, 1, -1);
+                        continue;
+                    }
                     const q = radii(tx, ty);
                     if (q[0] || q[1] || q[2] || q[3]) { flush(tx); rpath(PX(x0 + tx) - 0.3, PY(y0 + ty) - 0.3, z + 0.6, q); } else if (run < 0) run = tx;
                 }
                 flush(w);
             }
+            c.globalAlpha = 0.9; c.strokeStyle = SAND; c.lineWidth = pad * 2; c.lineJoin = "round"; c.stroke(); c.globalAlpha = 1; c.lineJoin = "miter";
             c.clip();
             // depth: 1 beside land, 2 one tile further out, 3 beyond; the colour deepens with it
             const dep = new Uint8Array(np), WR = new Float32Array(np), WG = new Float32Array(np), WB = new Float32Array(np), wOn = new Uint8Array(np);
