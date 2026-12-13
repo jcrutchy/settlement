@@ -254,8 +254,10 @@ function paintBase(c, rd, W, H, dpr) { // draws the renderer's picture through t
     if (fresh && BASE.sig !== sig) fresh = patchBase(rd, opts, dpr, sig);
     if (fresh) { /* still valid: just move it */ }
     else if (hold) { // scale what is cached now, and repaint once the zoom has settled; what the scaled picture does not reach is cleared, so older frames never show through
-        if (BASE.timer) clearTimeout(BASE.timer);
-        BASE.timer = setTimeout(() => { BASE.timer = 0; BASE.force = true; drawMap(); }, ZOOM_SETTLE_MS);
+        if (BASE.holdZoom !== zoom) { // re-arm only when the zoom itself moved: the flow-line loop calls drawMap every ~33 ms, and re-arming on every call meant the settle timer never fired, so the scaled picture stayed (and panning showed black past its edge)
+            BASE.holdZoom = zoom; if (BASE.timer) clearTimeout(BASE.timer);
+            BASE.timer = setTimeout(() => { BASE.timer = 0; BASE.force = true; drawMap(); }, ZOOM_SETTLE_MS);
+        }
         const r = zoom / BASE.zoom;
         c.fillStyle = "#0b0d10"; c.fillRect(0, 0, W, H);
         c.imageSmoothingEnabled = true;
@@ -268,7 +270,7 @@ function paintBase(c, rd, W, H, dpr) { // draws the renderer's picture through t
         const bc = BASE.cv.getContext("2d"); bc.setTransform(dpr, 0, 0, dpr, 0, 0);
         perfN("mapBuild");
         perfT("mapBase", () => rd.draw({ ctx: bc, W: L.Wp, H: L.Hp, cam: { x: cam.x, y: cam.y }, zoom, time: performance.now() / 1000, world: BASEWORLD, opts }));
-        Object.assign(BASE, { S, key, sig, snap: tileSnap(), cam: { x: cam.x, y: cam.y }, zoom, Wp: L.Wp, Hp: L.Hp, mx: L.mx, my: L.my, dpr, force: false });
+        Object.assign(BASE, { S, key, sig, snap: tileSnap(), cam: { x: cam.x, y: cam.y }, zoom, Wp: L.Wp, Hp: L.Hp, mx: L.mx, my: L.my, dpr, force: false, holdZoom: 0 });
     }
     perfN("mapBlit");
     // lay the picture over the screen, on whole device pixels so that it is never resampled
