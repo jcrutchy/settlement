@@ -5,7 +5,7 @@
 //   late     how far behind the one-second timer runs: if this grows, the page is too busy to keep up (that is what lag feels like)
 //   fps      frames a second the browser actually draws; long tasks = stalls of 50 ms or more
 //   map      mapDraw is every repaint of the map canvas, mapBase only the repaints of the cached picture (see ui-map.js); the counters show how many
-//            frames rebuilt that picture and how many reused it (a healthy pan or flow-line animation is nearly all reuse)
+//            frames rebuilt that picture whole, slid it (a drag past the margin repaints only the strip that came into view), patched it (a tile or building changed: only its area is repainted) and how many frames drew it (a healthy pan or flow-line animation is nearly all reuse)
 //   growth   DOM nodes, JS heap (Chrome only), localStorage size and the history rows, each with its change since the overlay started:
 //            anything that keeps rising with the length of a game is a leak or an ever-growing list
 // "Copy" puts the whole report on the clipboard as JSON, to paste into a chat.
@@ -59,7 +59,7 @@ const PERF = (() => {
         });
         const gr = r.growth, gx = k => (gr[k] > 0 ? "+" : "") + (gr[k] ?? 0);
         text.textContent = [`perf  game ${r.gauges.gameMin} min, page ${r.wallMin} min`, ...rows,
-            `timer late ${r.timerLateMs.avg} avg ${r.timerLateMs.max} max ms`, `fps ${r.fps}  long tasks ${r.longTasks} (${r.longTaskMs} ms)`, `map picture: ${r.counts.mapBuild || 0} rebuilt, ${r.counts.mapBlit || 0} reused`,
+            `timer late ${r.timerLateMs.avg} avg ${r.timerLateMs.max} max ms`, `fps ${r.fps}  long tasks ${r.longTasks} (${r.longTaskMs} ms)`, `map picture: ${r.counts.mapBuild || 0} rebuilt, ${r.counts.mapShift || 0} slid, ${r.counts.mapPatch || 0} patched, ${r.counts.mapBlit || 0} drawn`,
             `dom ${r.gauges.dom} (${gx("dom")})  heap ${r.gauges.heapMB ?? "n/a"} MB (${gx("heapMB")})`,
             `storage ${r.gauges.storageKB} KB (${gx("storageKB")})  history ${r.gauges.historyRows}`, `tiles ${r.gauges.tiles}  logs ${r.gauges.logs}  wars ${r.gauges.warLog}`].join("\n");
         return r;

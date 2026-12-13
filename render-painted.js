@@ -99,7 +99,7 @@
 
         // 1) ground
         const vary = opts.texture ? 0.12 : 0, grain = opts.texture ? 0.05 : 0;
-        let S = z >= 36 ? 6 : z >= 18 ? 4 : z >= 9 ? 3 : 2; while (S > 1 && n * S * S > 600000) S--;
+        let S = z >= 36 ? 6 : z >= 18 ? 4 : z >= 9 ? 3 : 2; while (S > 1 && n * S * S > 2500000) S--;
         let groundDone = false;
         if (opts.soft !== false && world.layer) {
             const R = new Float32Array(np), G = new Float32Array(np), B = new Float32Array(np), landOn = new Uint8Array(np);

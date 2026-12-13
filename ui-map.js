@@ -166,7 +166,7 @@ function drawFlows(c, W, H) {
 // the per-frame things (resource pulses, shore rings, the selection box) are drawn over it. The picture is repainted when the zoom settles, the margin runs out, the screen
 // size or the renderer's options change, or something the renderer draws changed (mapSig). A renderer with animated: true is never cached. Where no offscreen canvas can be made
 // (a test page) everything is drawn live as before.
-const BASE = { cv: null, S: null, key: "", cam: null, zoom: 0, Wp: 0, Hp: 0, mx: 0, my: 0, dpr: 1, timer: 0, force: false }, SIG = { at: -1e9, S: null, v: "" };
+const BASE = { cv: null, S: null, key: "", sig: "", snap: null, cam: null, zoom: 0, Wp: 0, Hp: 0, mx: 0, my: 0, dpr: 1, timer: 0, force: false }, SIG = { at: -1e9, S: null, v: "" };
 const BASEWORLD = Object.create(WORLD); BASEWORLD.selected = () => null; // the world as the cached picture sees it (anything added to WORLD later shows through); the selection box is drawn over the picture, so a tap does not repaint it
 const ZOOM_SETTLE_MS = 140; // while the zoom is still changing the cached picture is scaled instead of repainted
 const perfT = (name, fn) => typeof PERF !== "undefined" ? PERF.t(name, fn) : fn(), perfN = name => { if (typeof PERF !== "undefined" && PERF.n) PERF.n(name); }; // the ?perf overlay (perf.js loads later than this file, and not at all in some tests)
@@ -189,24 +189,77 @@ const invalidateMap = () => { SIG.at = -1e9; };
 function baseLayout(W, H, dpr) { // the cached picture's size: the screen plus a margin, kept under a pixel budget so a big, sharp screen falls back to a smaller margin
     for (const f of [0.25, 0.12, 0]) {
         const mx = Math.round(W * f), my = Math.round(H * f);
-        if ((W + 2 * mx) * dpr * (H + 2 * my) * dpr <= 24e6) return { mx, my, Wp: W + 2 * mx, Hp: H + 2 * my };
+        if ((W + 2 * mx) * dpr * (H + 2 * my) * dpr <= 12e6) return { mx, my, Wp: W + 2 * mx, Hp: H + 2 * my };
     }
     return { mx: 0, my: 0, Wp: W, Hp: H };
 }
 
+// Which tiles hold what, as a map from tile to a short tag (whose it is and its building): the picture's snapshot, to find which tiles changed since it was made.
+const tileKey = (x, y) => (x + 2000000) * 4000003 + (y + 2000000);
+function tileSnap() { const m = new Map(), add = (st, tag) => { for (const t of owned(st)) m.set(tileKey(t.x, t.y), tag + (t.b || "")); }; add(S, "0"); (S.rivals || []).forEach((r, i) => add(r.st, String(i + 1))); return m; }
+const STRIP = { cv: null };
+
+// Repaints one rectangle of the cached picture (device pixels, in the picture's own pixels) by having the renderer draw it on a small canvas, a few tiles larger on every side so that blends,
+// shorelines and trees reaching in from outside come out right, and copying the middle of that over the picture. false if the small canvas cannot be made.
+function repaintRegion(rd, opts, dpr, x0d, y0d, x1d, y1d) {
+    const bw = BASE.cv.width, bh = BASE.cv.height; x0d = Math.max(0, x0d); y0d = Math.max(0, y0d); x1d = Math.min(bw, x1d); y1d = Math.min(bh, y1d);
+    if (x1d <= x0d || y1d <= y0d) return true;
+    const Od = Math.ceil(2 * zoom * dpr), sx = x0d - Od, sy = y0d - Od, wd = x1d - x0d + 2 * Od, hd = y1d - y0d + 2 * Od;
+    if (!STRIP.cv || STRIP.cv.width !== wd || STRIP.cv.height !== hd) { const cv = mkLayer(wd, hd); if (!cv) return false; STRIP.cv = cv; }
+    const sc = STRIP.cv.getContext("2d"), Ws = wd / dpr, Hs = hd / dpr; sc.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // the camera that puts every tile on the small canvas exactly where it is on the picture
+    const scam = { x: BASE.cam.x + (sx / dpr + Ws / 2 - BASE.Wp / 2) / zoom, y: BASE.cam.y + (sy / dpr + Hs / 2 - BASE.Hp / 2) / zoom };
+    perfT("mapBase", () => rd.draw({ ctx: sc, W: Ws, H: Hs, cam: scam, zoom, time: performance.now() / 1000, world: BASEWORLD, opts }));
+    const bc = BASE.cv.getContext("2d"); bc.setTransform(1, 0, 0, 1, 0, 0); bc.imageSmoothingEnabled = false;
+    bc.drawImage(STRIP.cv, Od, Od, x1d - x0d, y1d - y0d, x0d, y0d, x1d - x0d, y1d - y0d);
+    bc.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return true;
+}
+
+function shiftBase(rd, opts, dpr) { // the camera has left the margin: slide the picture to be centred on it again and repaint only the strips that slid into view
+    const bw = BASE.cv.width, bh = BASE.cv.height, dx = Math.round((cam.x - BASE.cam.x) * zoom * dpr), dy = Math.round((cam.y - BASE.cam.y) * zoom * dpr);
+    if (Math.abs(dx) > bw * 0.6 || Math.abs(dy) > bh * 0.6) return false; // a big jump: start again
+    const bc = BASE.cv.getContext("2d"); bc.setTransform(1, 0, 0, 1, 0, 0); bc.imageSmoothingEnabled = false; bc.drawImage(BASE.cv, -dx, -dy); bc.setTransform(dpr, 0, 0, dpr, 0, 0);
+    BASE.cam = { x: BASE.cam.x + dx / dpr / zoom, y: BASE.cam.y + dy / dpr / zoom }; // moved by whole device pixels, so nothing is resampled
+    perfN("mapShift");
+    let ok = true;
+    if (dx > 0) ok = repaintRegion(rd, opts, dpr, bw - dx, 0, bw, bh); else if (dx < 0) ok = repaintRegion(rd, opts, dpr, 0, 0, -dx, bh);
+    if (ok && dy > 0) ok = repaintRegion(rd, opts, dpr, 0, bh - dy, bw, bh); else if (ok && dy < 0) ok = repaintRegion(rd, opts, dpr, 0, 0, bw, -dy);
+    return ok;
+}
+
+function patchBase(rd, opts, dpr, sig) { // tiles or buildings changed: repaint just the area around them
+    const snap = tileSnap(), old = BASE.snap; if (!old) return false;
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, n = 0;
+    const note = k => { const y = k % 4000003 - 2000000, x = (k - (y + 2000000)) / 4000003 - 2000000; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; n++; };
+    for (const [k, v] of snap) if (old.get(k) !== v) note(k);
+    for (const k of old.keys()) if (!snap.has(k)) note(k);
+    BASE.snap = snap; BASE.sig = sig;
+    if (!n) return true;
+    perfN("mapPatch");
+    const z = zoom, px = x => ((x - BASE.cam.x) * z + BASE.Wp / 2) * dpr, py = y => ((y - BASE.cam.y) * z + BASE.Hp / 2) * dpr, pad = 2 * z * dpr; // buildings, trees and borders reach out of their tile
+    const rx0 = Math.floor(px(x0) - pad), rx1 = Math.ceil(px(x1 + 1) + pad), ry0 = Math.floor(py(y0) - pad), ry1 = Math.ceil(py(y1 + 1) + pad);
+    if (rx1 < 0 || ry1 < 0 || rx0 > BASE.cv.width || ry0 > BASE.cv.height) return true; // all of it off the picture
+    if ((rx1 - rx0) * (ry1 - ry0) > BASE.cv.width * BASE.cv.height * 0.5) return false; // more than half: repaint it all
+    return repaintRegion(rd, opts, dpr, rx0, ry0, rx1, ry1);
+}
+
 function paintBase(c, rd, W, H, dpr) { // draws the renderer's picture through the cache; false if there is no offscreen canvas (the caller then draws live)
-    const L = baseLayout(W, H, dpr), opts = optsOf(rd);
-    const key = [SETTINGS.render.renderer, JSON.stringify(opts), L.Wp, L.Hp, dpr, mapSig(), placing, WSEED, WMAPID, WWRAP ? 1 : 0].join("|");
+    const L = baseLayout(W, H, dpr), opts = optsOf(rd), sig = mapSig();
+    const key = [SETTINGS.render.renderer, JSON.stringify(opts), L.Wp, L.Hp, dpr, placing, WSEED, WMAPID, WWRAP ? 1 : 0, waterMax(S)].join("|"); // everything but the tiles and the camera
     const same = BASE.cv && BASE.S === S && BASE.dpr === dpr && BASE.Wp === L.Wp && BASE.Hp === L.Hp && BASE.key === key;
-    const inside = same && Math.abs(cam.x - BASE.cam.x) * zoom <= L.mx && Math.abs(cam.y - BASE.cam.y) * zoom <= L.my;
     const hold = same && !BASE.force && BASE.zoom !== zoom && BASE.zoom / zoom < 2 && zoom / BASE.zoom < 2 && typeof setTimeout === "function"; // the zoom changed and nothing else did
-    if (same && BASE.zoom === zoom && inside) { /* still valid: just move it */ }
-    else if (hold) { // scale what is cached now, and repaint once the zoom has settled
+    let fresh = same && BASE.zoom === zoom; // can the cached picture be brought up to date without repainting it all?
+    if (fresh && (Math.abs(cam.x - BASE.cam.x) * zoom > L.mx * 0.5 || Math.abs(cam.y - BASE.cam.y) * zoom > L.my * 0.5)) fresh = shiftBase(rd, opts, dpr); // slide at half the margin: smaller strips, and a drag never reaches the edge of the picture
+    if (fresh && BASE.sig !== sig) fresh = patchBase(rd, opts, dpr, sig);
+    if (fresh) { /* still valid: just move it */ }
+    else if (hold) { // scale what is cached now, and repaint once the zoom has settled; what the scaled picture does not reach is cleared, so older frames never show through
         if (BASE.timer) clearTimeout(BASE.timer);
         BASE.timer = setTimeout(() => { BASE.timer = 0; BASE.force = true; drawMap(); }, ZOOM_SETTLE_MS);
         const r = zoom / BASE.zoom;
+        c.fillStyle = "#0b0d10"; c.fillRect(0, 0, W, H);
         c.imageSmoothingEnabled = true;
-        c.drawImage(BASE.cv, W / 2 - L.Wp / 2 * r + (BASE.cam.x - cam.x) * zoom, H / 2 - L.Hp / 2 * r + (BASE.cam.y - cam.y) * zoom, BASE.cv.width / dpr * r, BASE.cv.height / dpr * r);
+        c.drawImage(BASE.cv, W / 2 - BASE.Wp / 2 * r + (BASE.cam.x - cam.x) * zoom, H / 2 - BASE.Hp / 2 * r + (BASE.cam.y - cam.y) * zoom, BASE.cv.width / dpr * r, BASE.cv.height / dpr * r);
         return true;
     } else {
         const bw = Math.round(L.Wp * dpr), bh = Math.round(L.Hp * dpr);
@@ -215,11 +268,11 @@ function paintBase(c, rd, W, H, dpr) { // draws the renderer's picture through t
         const bc = BASE.cv.getContext("2d"); bc.setTransform(dpr, 0, 0, dpr, 0, 0);
         perfN("mapBuild");
         perfT("mapBase", () => rd.draw({ ctx: bc, W: L.Wp, H: L.Hp, cam: { x: cam.x, y: cam.y }, zoom, time: performance.now() / 1000, world: BASEWORLD, opts }));
-        Object.assign(BASE, { S, key, cam: { x: cam.x, y: cam.y }, zoom, Wp: L.Wp, Hp: L.Hp, mx: L.mx, my: L.my, dpr, force: false });
+        Object.assign(BASE, { S, key, sig, snap: tileSnap(), cam: { x: cam.x, y: cam.y }, zoom, Wp: L.Wp, Hp: L.Hp, mx: L.mx, my: L.my, dpr, force: false });
     }
     perfN("mapBlit");
     // lay the picture over the screen, on whole device pixels so that it is never resampled
-    const ox = Math.round((W - BASE.cv.width / dpr) / 2 * dpr + (BASE.cam.x - cam.x) * zoom * dpr) / dpr, oy = Math.round((H - BASE.cv.height / dpr) / 2 * dpr + (BASE.cam.y - cam.y) * zoom * dpr) / dpr;
+    const ox = Math.round(((W - BASE.Wp) / 2 + (BASE.cam.x - cam.x) * zoom) * dpr) / dpr, oy = Math.round(((H - BASE.Hp) / 2 + (BASE.cam.y - cam.y) * zoom) * dpr) / dpr;
     c.imageSmoothingEnabled = false; c.drawImage(BASE.cv, ox, oy, BASE.cv.width / dpr, BASE.cv.height / dpr);
     return true;
 }

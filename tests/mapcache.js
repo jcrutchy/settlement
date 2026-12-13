@@ -23,7 +23,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); 
     const timers = []; ctx.setTimeout = f => { timers.push(f); return timers.length; }; ctx.clearTimeout = id => { if (id) timers[id - 1] = null; };
     const flush = () => timers.splice(0).forEach(f => f && f());
     ctx.__draws = 0;
-    run(`RENDERERS.counting = { name: "Counting", animated: false, options: [], draw() { __draws++; } }; RENDERERS.moving = { name: "Moving", animated: true, options: [], draw() { __draws++; } };`);
+    run(`RENDERERS.counting = { name: "Counting", animated: false, options: [], draw(v) { __draws++; __last = { W: v.W, H: v.H, cam: { x: v.cam.x, y: v.cam.y } }; } }; RENDERERS.moving = { name: "Moving", animated: true, options: [], draw() { __draws++; } };`);
     run(`S = startNew(26, null, { ...GP.newGame.presets.find(p => p.id === "relaxed").values }); SETTINGS.render.renderer = "counting"; SETTINGS.layout.flows = false; zoom = 20; cam = { x: S.center.x + 0.5, y: S.center.y + 0.5 }; selTile = null; placing = null;`);
     const draws = () => ctx.__draws, blits = () => main.calls.drawImage || 0;
 
@@ -31,23 +31,28 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); 
     run("drawMap()"); ok(draws() === 1 && blits() === 1, "the first draw paints the renderer's picture once and puts it on screen");
     run("drawMap()"); run("drawMap()"); ok(draws() === 1 && blits() === 3, "drawing again with nothing changed reuses the picture (the renderer is not called)");
     const margin = W * 0.25 / 20; // tiles of margin to the left and right at zoom 20
-    run(`cam.x += ${margin * 0.8}; drawMap()`); ok(draws() === 1, "dragging within the margin only moves the picture");
-    run(`cam.x += ${margin * 0.5}; drawMap()`); ok(draws() === 2, "dragging past the margin repaints it, centred on the new place");
+    run(`cam.x += ${margin * 0.4}; drawMap()`); ok(draws() === 1, "dragging less than half the margin only moves the picture");
+    const full = { W: run("BASE.Wp"), H: run("BASE.Hp") };
+    run(`cam.x += ${margin * 0.5}; drawMap()`); ok(draws() === 2 && ctx.__last.W < full.W / 2 && ctx.__last.H >= full.H, "dragging further slides the picture and repaints only the strip that came into view");
+    ok(Math.abs(run("BASE.cam.x") - run("cam.x")) < 1 / 20, "after the slide the picture is centred on the camera again");
     run(`cam.y += 0.3; cam.x -= 0.2; drawMap()`); ok(draws() === 2, "small drags after that are free again");
+    const d0 = draws(); run(`cam.x += ${W * 3 / 20}; drawMap()`); ok(draws() === d0 + 1 && ctx.__last.W === full.W, "a jump of most of a screen repaints the whole picture instead");
+    run("cam = { x: S.center.x + 0.5, y: S.center.y + 0.5 }; drawMap()"); const dj = draws();
 
     // ---- the selection and other things drawn over it
     const strokes = main.calls.strokeRect || 0; run(`selTile = K(S.center.x + 1, S.center.y); drawMap()`);
-    ok(draws() === 2 && (main.calls.strokeRect || 0) === strokes + 1, "selecting a tile draws the box over the picture without repainting it");
+    ok(draws() === dj && (main.calls.strokeRect || 0) === strokes + 1, "selecting a tile draws the box over the picture without repainting it");
     run("selTile = null; drawMap()");
     run("SETTINGS.layout.flows = undefined"); const dr = draws(); for (let i = 0; i < 5; i++) run("drawMap()");
     ok(draws() === dr, "frames of a flow-line animation reuse the picture");
 
     // ---- what makes it repaint
-    run("owned(S).find(t => !t.b).b = \"hut\"; invalidateMap(); drawMap()"); ok(draws() === dr + 1, "a building appearing repaints it");
+    run("owned(S).find(t => !t.b && Math.abs(t.x - cam.x) < 4 && Math.abs(t.y - cam.y) < 4).b = \"hut\"; invalidateMap(); drawMap()"); ok(draws() === dr + 1 && ctx.__last.W * ctx.__last.H < full.W * full.H * 0.3, "a building appearing repaints just the area around it");
     run("drawMap()"); ok(draws() === dr + 1, "and only once");
+    { const before = main.calls.fillRect || 0, n = draws(); run("zoom = 21; drawMap()"); ok(main.calls.fillRect > before, "a scaled picture is drawn over a cleared screen (older frames cannot show through at its edges)"); run("zoom = 20; drawMap()"); flush(); }
     const s1 = run("mapSig(true)"); run("owned(S).find(t => !t.b).b = \"farm\""); ok(run("mapSig(true)") !== s1, "the change signature moves when a building is added");
     run("drawMap()");
-    run(`placing = "move:hut"; drawMap()`); ok(draws() === dr + 3, "starting to move a building repaints it (its target highlights are part of the picture)"); run("placing = null; drawMap()");
+    run(`placing = "move:hut"; drawMap()`); ok(draws() === dr + 3 && ctx.__last.W === full.W, "starting to move a building repaints the whole picture (its target highlights are part of it)"); run("placing = null; drawMap()");
     const d2 = draws(); run(`SETTINGS.render.renderer = "moving"; drawMap(); drawMap()`); ok(draws() === d2 + 2, "an animated renderer is never cached"); run(`SETTINGS.render.renderer = "counting"`);
     run("drawMap()");
     const d3 = draws(); run("zoom = 21; drawMap()"); ok(draws() === d3 && timers.some(f => f), "a small zoom change scales the picture for now and schedules a repaint");
