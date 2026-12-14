@@ -15,6 +15,7 @@
 //   "demolished"(S, tile)           a building was removed
 //   "newgame"   (S, options, val)   a fresh run was set up (val(option) gives the chosen value)
 //   "load"      (S)                 a saved settlement was loaded and brought up to date
+//   "beforeStep"(S, dt)             just before any settlement's simulation step (yours or a neighbour's); "afterStep" (S, dt) just after it
 // Settlement.panel({...}) (added by ui-core.js) registers a panel for the page; see the header of ui-core.js.
 // Mods add scripts after the core ones in modules.json ("mods"); a mod typically calls Settlement.mod({...}) and Settlement.on(...).
 const Settlement = (() => {
@@ -24,6 +25,21 @@ const Settlement = (() => {
         on(ev, fn) { (hooks[ev] = hooks[ev] || []).push(fn); return fn; },
         off(ev, fn) { hooks[ev] = (hooks[ev] || []).filter(f => f !== fn); },
         emit(ev, ...args) { for (const fn of (hooks[ev] || []).slice()) { try { fn(...args); } catch (e) { console.error(`Settlement: a "${ev}" listener failed`, e); } } },
+        // Overrides: a mod can replace or wrap a piece of the simulation. Settlement.override("step", (S, dt, next) => {...}) wraps the built-in step (the override registered last is the outermost): call next(S, dt) to run
+        // what was there before (the built-in step, or the override registered earlier), or leave it out to replace it. The engine reaches the overridable pieces through
+        // Settlement.run(name, base, ...args); the names are "step" (one simulation step of any settlement) and "flows" (what a settlement makes and uses per second).
+        // An override that throws is logged and skipped (the previous layer runs instead, unless it already ran).
+        overrides: {},
+        override(name, fn) { (this.overrides[name] = this.overrides[name] || []).push(fn); return fn; },
+        unoverride(name, fn) { this.overrides[name] = (this.overrides[name] || []).filter(f => f !== fn); },
+        run(name, base, ...args) {
+            const list = this.overrides[name]; if (!list || !list.length) return base(...args);
+            const at = i => i < 0 ? base : (...a) => {
+                let ran = false; const next = (...b) => { ran = true; return at(i - 1)(...b); };
+                try { return list[i](...a, next); } catch (e) { console.error(`Settlement: an override of "${name}" failed`, e); return ran ? undefined : at(i - 1)(...a); }
+            };
+            return at(list.length - 1)(...args);
+        },
         mods: [], // what each loaded mod registered through Settlement.mod
         mod(info) { this.mods.push(info); return info; },
         start: null // set by main.js; the loader calls it once every script and mod is in

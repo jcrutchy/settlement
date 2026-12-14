@@ -12,6 +12,7 @@
 //   build()   called by renderAll: the structure (lists whose rows change when something unlocks)
 //   update(r) called by renderDynamic every second with the result of flows(S, 1): numbers, disabled states
 //   primaryOnly  true for a panel that cannot live in a second-screen window (none of the built-in ones now)
+//   when()    optional: the panel is on the page only while this returns true (the Indicators panel: only when a pack draws charts)
 //   ctl       true for a headless panel that should still get the fold and open-in-own-window buttons (the resource bar)
 // Only panels that are on screen are built and updated; the rest wait in the hidden "limbo" element, still in the page so their ids resolve.
 
@@ -73,12 +74,14 @@ Settlement.panel = def => { // registering an id again replaces the earlier pane
     return def;
 };
 
-const panelOf = id => PANELS.find(p => p.id === id);
+const panelOn = p => (!p.when || p.when()) && (!Settlement.feature || Settlement.feature("panel." + p.id) !== false); // a pack can take a panel off the page (features: { "panel.war": false })
+
+const panelOf = id => PANELS.find(p => p.id === id && panelOn(p));
 
 function layoutCols() { // { a: [ids], b: [...], c: [...], x: [...], h: [...] }: the saved arrangement, with any panel it doesn't know yet (a new version, a mod) in its own default column
     const saved = SETTINGS.layout.cols || {}, seen = new Set(), out = {};
     PCOLS.forEach(c => { out[c] = (Array.isArray(saved[c]) ? saved[c] : []).filter(id => { const ok = panelOf(id) && !seen.has(id); if (ok) seen.add(id); return ok; }); });
-    [...PANELS].sort((p, q) => (p.order ?? 50) - (q.order ?? 50)).forEach(p => { if (!seen.has(p.id)) out[PCOLS.includes(p.col) ? p.col : "c"].push(p.id); });
+    [...PANELS].sort((p, q) => (p.order ?? 50) - (q.order ?? 50)).forEach(p => { if (!seen.has(p.id) && panelOn(p)) out[PCOLS.includes(p.col) ? p.col : "c"].push(p.id); });
     return out;
 }
 

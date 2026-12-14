@@ -308,3 +308,7 @@ body { font-variant-numeric: tabular-nums; }
 body.resbar-mode .p-resbar .resbar-items, body.satellite .p-resbar .resbar-items { padding-right: 52px; }
 .p-resbar.folded .resbar-items, .p-resbar.folded .resbar-row { display: none; }
 .p-resbar.folded::before { content: "Resources"; font-size: 0.75rem; color: var(--muted); }
+
+/* Indicators panel (mods-ui.js): charts of what a pack's model records, against its reference trends */
+.ind-chart { margin-bottom: 0.8rem; }
+.ind-title { font-weight: 600; font-size: 0.85rem; margin-bottom: 0.2rem; }

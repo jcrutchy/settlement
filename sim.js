@@ -145,7 +145,11 @@ function surplusFloor(S) { // what a surplus-only job (a trader) leaves alone: w
 }
 const jobStock = (S, j, k, flo) => j.surplusOnly ? Math.max(0, S.res[k] - (flo[k] || 0)) : S.res[k]; // how much of input k job j may use (flo: surplusFloor)
 
-function flows(S, dt) { // production/consumption per second for the next dt seconds
+function flows(S, dt) { // what a settlement makes and uses per second; a mod can wrap or replace it (Settlement.override("flows", ...))
+    return Settlement.run("flows", baseFlows, S, dt);
+}
+
+function baseFlows(S, dt) { // production/consumption per second for the next dt seconds
     const R = {}, harvest = {}, paid = {}, T = {}, hv = {}; // hv: what deposit jobs take out, per resource, for step() to cut back when the store is full
     let sfl = null; // surplusFloor, worked out only if a surplus-only job has workers
     let gMult = 0, oMult = 0, satSum = 0, satN = 0;
@@ -221,7 +225,11 @@ function trimJobs(S) {
     }
 }
 
-function step(S, dt) {
+function step(S, dt) { // one simulation step of any settlement; a mod can wrap or replace it (Settlement.override("step", ...)) and listen with "beforeStep" / "afterStep"
+    Settlement.emit("beforeStep", S, dt); const r = Settlement.run("step", baseStep, S, dt); Settlement.emit("afterStep", S, dt); return r;
+}
+
+function baseStep(S, dt) {
     const { R, harvest, hv, paid, paidP, gMult, mood } = flows(S, dt);
     for (const k in hv) { // a deposit must not be worked down for output the store has no room for: whatever the stockpile cannot take this step is left in the ground (the deposit's share first; farms and the like keep theirs)
         const tot = hv[k].reduce((a, e) => a + e[2], 0); if (!(tot > 0)) continue;

@@ -1,0 +1,102 @@
+{
+ "api": 1,
+ "id": "macro",
+ "name": "World economy (crude demo)",
+ "version": "0.1",
+ "description": "A small growth model of the world economy from 1960, pushed by dated shocks, drawn against a reference trend. Non-interactive: it replaces the village game's rules and runs by itself. A starting point for tuning a model against history.",
+ "data": {
+  "mode": "replace",
+  "files": [
+   "data.json"
+  ]
+ },
+ "scripts": [
+  "macro.js"
+ ],
+ "styles": [
+  "macro.css"
+ ],
+ "time": {
+  "start": 1960,
+  "secondsPerYear": 20
+ },
+ "features": {
+  "panel.resbar": false,
+  "panel.log": false,
+  "panel.stock": false,
+  "panel.pop": false,
+  "panel.goals": false,
+  "panel.research": false,
+  "panel.policy": false,
+  "panel.build": false,
+  "panel.land": false,
+  "panel.deposits": false,
+  "panel.neighbours": false,
+  "panel.colony": false,
+  "panel.automation": false,
+  "hide": [
+   "#toggle-auto-btn"
+  ]
+ },
+ "params": {
+  "alpha": {
+   "value": 0.35,
+   "min": 0.2,
+   "max": 0.6,
+   "help": "capital's share of output"
+  },
+  "saving": {
+   "value": 0.24,
+   "min": 0.1,
+   "max": 0.4,
+   "help": "share of output saved and invested"
+  },
+  "depreciation": {
+   "value": 0.05,
+   "min": 0.02,
+   "max": 0.1,
+   "help": "share of capital worn out per year"
+  },
+  "labourGrowth": {
+   "value": 0.019,
+   "min": 0.0,
+   "max": 0.04,
+   "help": "growth of the labour force in 1960, per year"
+  },
+  "labourDecay": {
+   "value": 0.018,
+   "min": 0.0,
+   "max": 0.05,
+   "help": "how fast that growth fades, per year"
+  },
+  "tfpGrowth": {
+   "value": 0.017,
+   "min": 0.0,
+   "max": 0.04,
+   "help": "productivity growth in quiet years, per year"
+  }
+ },
+ "reference": [
+  {
+   "id": "world_gdp_index",
+   "file": "reference/world_gdp_index.csv",
+   "name": "World GDP, 1960 = 100 (placeholder shape)",
+   "unit": "index",
+   "source": "none: a made-up smooth trend, to be replaced with real data",
+   "placeholder": true
+  }
+ ],
+ "scenario": "scenario.json",
+ "charts": [
+  {
+   "key": "gdp",
+   "title": "World GDP (1960 = 100)",
+   "ref": "world_gdp_index",
+   "log": true
+  },
+  {
+   "key": "growth",
+   "title": "GDP growth (% a year)"
+  }
+ ]
+}

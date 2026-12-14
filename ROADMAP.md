@@ -24,6 +24,15 @@ The goal: use the engine as a general simulator, and in particular to **rebuild 
 
 Open questions: how an economy with real prices fits a game whose trade is barter at stock-dependent prices (a price model may be the first pack-sized piece of work); whether individual settlers (age, skill) are ever needed, or pools and cohorts are enough; and how much of the automation's behaviour should be a fitted parameter (the planner constants are now in one table, `AUTO_TUNE`, so they can be searched).
 
+## Done: packs and the first macro model (Dec 2026)
+
+Steps 2 to 6 of the plan above, in a first form. `mods.js` reads a pack's `mod.json` (rules that replace or extend `gamedata.json`, scripts, styles, panel and selector switches, a calendar, bounded params, static reference trends, dated events, charts), `Settlement.override("step" | "flows", ...)` lets a script wrap or replace the simulation, `Settlement.observe` and `fitError` record and score a model against a reference, and `tools/runmod.js` runs a pack headless and tunes its params with a held-out period. `mods/macro/` shows it all with a crude growth model of the world economy. What it does not do yet:
+- **No real data.** The reference trend is a placeholder; real series (World Bank, IMF, Maddison) have to be supplied, with sources and units, and more than one indicator before the model means anything.
+- **The macro model is one aggregate** (no regions, trade, prices, inflation or unemployment) and the shocks' sizes are assumptions. The search in `runmod.js` is a plain random search over a handful of params; with so few shocks and params it overfits easily, which the held-out error shows.
+- **No forward projection yet.** The model runs past the end of the reference, but there is no band from many seeds (the macro model has no randomness yet) and no stored scenario variants for "what if".
+- **Map features** cannot yet be switched individually (only whole panels, or anything a CSS selector names); a layer registry in `ui-map.js` would do it.
+- **Mod scripts run with full access** in the shared global scope: fine for your own, not for untrusted ones.
+
 ## Done: realism pass 1 (Dec 2026)
 
 - **Deposits are not worked into a full store.** `flows()` records what each deposit job takes out and `step()` leaves in the ground whatever the stockpile cannot hold (the deposit's share first). Before, a miner at a full stone store still drained the quarry (145 stone a minute in a test, 985 sand for the sand pit), which fed the sand, silver and bronze shortages. 2 h soaks, seeds 1 to 3, share of the deposit left: sand pit 16, 3, 4% before and 54, 52, 21% after; population and tech levels within a few percent.

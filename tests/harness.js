@@ -5,7 +5,7 @@ function stubEl() {
     const store = { style: {}, dataset: {} }, cl = { toggle() {}, add() {}, remove() {}, contains() { return false; } };
     return new Proxy(function () {}, { get: (t, k) => k === "classList" ? cl : k === "clientWidth" || k === "clientHeight" ? 0 : k in store ? store[k] : k === "value" ? "" : k === Symbol.toPrimitive ? () => "" : () => undefined, set: (t, k, v) => { store[k] = v; return true; }, apply: () => undefined });
 }
-async function loadNew(root, files, { ui = false } = {}) {
+async function loadNew(root, files, { ui = false, mods = [] } = {}) {
     const clock = { now: 1_700_000_000_000 };
     class FakeDate extends Date { constructor(...a) { a.length ? super(...a) : super(clock.now); } static now() { return clock.now; } }
     const ls = new Map(), els = {};
@@ -20,7 +20,12 @@ async function loadNew(root, files, { ui = false } = {}) {
     vm.createContext(ctx);
     const run = code => vm.runInContext(code, ctx);
     for (const f of files) vm.runInContext(fs.readFileSync(path.join(root, f), "utf8"), ctx, { filename: f });
-    run(`loadData(${JSON.stringify(fs.readFileSync(path.join(root, "gamedata.json"), "utf8"))})`);
+    for (const id of mods) { // packs, as the page loader does: the manifest and its files first, then its scripts
+        const pk = require("../tools/modhost").readPack(root, id), r = run(`Settlement.addMod(${JSON.stringify(pk.manifest)}, ${JSON.stringify(pk.got)})`);
+        if (!r.ok) throw new Error(`pack ${id}: ${r.errors.join("; ")}`);
+        pk.scripts.forEach(sc => vm.runInContext(sc.text, ctx, { filename: sc.name }));
+    }
+    run(`loadData(${mods.length ? "Settlement.modData(" : "("}${JSON.stringify(fs.readFileSync(path.join(root, "gamedata.json"), "utf8"))}))`);
     return { ctx, clock, run };
 }
 module.exports = { loadNew };

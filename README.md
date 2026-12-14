@@ -39,13 +39,15 @@ The token and gist ID are stored only in that browser's local storage. Each save
 | --- | --- |
 | `index.html`, `ui.html`, `style.css` | Loader shell, game markup and styling |
 | `modules.json` | The scripts to load, in order: the core modules, then any mods (see *Modules and mods*) |
-| `kernel.js`, `rules.js`, `map.js`, `sim.js`, `actions.js` | The engine: rules and costs, the map and tile ownership, state and simulation, player actions. No page code at all |
+| `kernel.js`, `mods.js`, `rules.js`, `map.js`, `sim.js`, `actions.js` | The engine (`mods.js`: packs, see *Modules and mods*): rules and costs, the map and tile ownership, state and simulation, player actions. No page code at all |
 | `automation.js`, `world.js` | The automation planners, and AI neighbours with trade |
 | `pools.js`, `colony.js` | Pools (kinds of unit capped by building capacity: settlers, colony boats, transport boats; any pool with a built supply is a *fleet pool* with a role of colonise, haul or war), and colony boats with ports, berths and sea expeditions |
 | `ui-core.js`, `ui-map.js`, `ui-panels.js`, `ui-world.js`, `ui-setup.js` | The page: helpers, settings and the panel registry with its layout and `act()` (core); the map, renderers and flow lines (map); the game panels and top bar (panels); neighbours and colonies (world); new game, automation and display screens (setup) |
+| `mods-ui.js` | The page side of packs: their styles and the Indicators panel (model against reference trends) |
 | `history.js`, `link.js` | Stats history sampling; second-screen windows (see *Panels and second screens*) |
 | `save.js`, `main.js` | Saving and gist sync; startup |
-| `mods/` | Optional extra scripts (one example) |
+| `mods/` | Optional mods: single scripts (`milestones.js`) and packs, folders with a `mod.json` (`macro/`) |
+| `tools/` | Command-line tools (`runmod.js`: run and tune a pack headless) |
 | `maps/`, `tools/mkearth.py` | The real-Earth maps (raster and meta files, sinusoidal and Mercator) and the tool that builds them |
 | `tests/` | Optional layered tests (Node, no dependencies): `node tests/run.js` (about 3 min) or `node tests/run.js --quick` (about 40 s) |
 | `docs/` | Preview images (zoomed-out map, flow lines, sea reach) |
@@ -164,6 +166,14 @@ The scripts are plain classic scripts loaded in the order of `modules.json`; the
 - **Time is passed in.** `advance(S, now)` takes the clock as an argument (default `Date.now()`), which is what makes a run reproducible.
 
 **Changing the game from a panel**: every button in a panel names an action (`data-act`), and `act(name, ...args)` in `ui-core.js` runs it (in a second-screen window it is sent to the main window instead). Only the names in `ACTIONS` are accepted. That one door is what makes second screens possible, so new panel buttons should go through it too.
+
+**Packs.** A mod can also be a folder, `mods/<id>/`, with a `mod.json` that names what it carries; list the folder's name under `"mods"` in `modules.json` (a name ending in `.js` is still a single script). The fields are documented at the top of `mods.js`:
+- **Rules.** `data.mode` is `"replace"` (the pack's JSON files become the game's rules, so a pack can be a completely different, even non-interactive, simulation) or `"extend"` (they are merged into `gamedata.json`: lists of things with an `id` merge by id, objects by key, `"$replace": true` swaps an item whole, `"$remove": { "buildings": ["id"] }` deletes).
+- **Scripts and styles.** `scripts` and `styles` are added after the core ones. A save records the packs it was made with and will not load under different ones.
+- **Features.** `"features": { "panel.war": false, "hide": ["#toggle-auto-btn"] }` takes panels off the page and hides anything a CSS selector names.
+- **Hooks into the simulation.** `Settlement.override("step", (S, dt, next) => ...)` wraps or replaces the engine's step for any settlement (`next(S, dt)` runs what was there; leave it out to replace it); `"flows"` (what a settlement makes and uses per second) can be wrapped the same way; `"beforeStep"` and `"afterStep"` events surround each step. The last override registered is the outermost, and one that throws is skipped.
+- **Time, parameters, reference trends, events.** `time` maps game seconds to years (`Settlement.year(S)`); `params` are numbers with bounds that a script reads with `Settlement.param(id, name)` and a tuning run can change; `reference` lists static trends (`.csv` of `year,value`, or JSON) read with `Settlement.refAt(id, year)`; `scenario` is a list of dated events whose pushes a script reads with `Settlement.shockAt(year, key)`. A script records what it makes with `Settlement.observe(S, key, value)` (kept on the state, saved with it), `Settlement.fitError(S, key, refId, { from, to })` measures the distance to a reference, and `charts` lists what the Indicators panel draws.
+- **`mods/macro/`** is the worked example: a small growth model of the world economy (capital, labour and productivity, with dated shocks for the oil crises, 2008 and the pandemic) that replaces the village rules, hides the village panels and draws GDP and growth against a reference trend. **Its reference trend is a placeholder** (rounded rates from memory, marked as such on the chart): put a real series in `reference/world_gdp_index.csv` and set `"placeholder": false`. `node tools/runmod.js macro` runs it headless and prints the fit; `--fit 300 --holdout 2000` tunes the params on the years before 2000 and reports the error on the years after, which is the number to trust.
 
 **A mod** is one script listed under `"mods"` in `modules.json` (see `mods/milestones.js`). It loads after the core modules, can call any engine function, and subscribes with `Settlement.on(event, fn)` (for example `"tick"` to add a mechanic, `"newgame"` to set up extra state, `"built"` to react to a building). It can also keep its own fields on the state, which are saved and synced with the rest. A mod that fails to load is skipped; a listener that throws is logged and skipped. New content (resources, buildings, techs, events) doesn't need a mod at all: it is just `gamedata.json`.
 

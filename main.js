@@ -51,11 +51,11 @@ const pageParams = () => typeof location !== "undefined" && typeof URLSearchPara
 
 async function init() {
     const q = pageParams(); if (q.has("screen") || q.has("panels")) return startSatellite(); // a second-screen window: shows a copy of the game, never runs it
-    loadData(await (await fetchFresh("gamedata.json")).text()); await loadMapList();
+    { const base = await (await fetchFresh("gamedata.json")).text(); loadData(Settlement.modData ? Settlement.modData(base) : base); } if (Settlement.injectStyles) Settlement.injectStyles(); await loadMapList();
     document.title = G.meta.title; $("game-h1").textContent = G.meta.title;
     S = loadLocal();
     if (S && S.map) await ensureMap(S.map); // a failure here stops the start-up with a message and leaves the save untouched
-    if (S) { try { loadState(S); recenter(); } catch (e) { console.error(e); saveProblem = "Your saved game could not be loaded (" + e.message + ")."; S = null; try { localStorage.setItem(KEY + "_unusable", localStorage.getItem(KEY)); } catch (e2) { /* no room to keep a copy */ } } }
+    if (S) { try { const pc = Settlement.packCheck && Settlement.packCheck(S); if (pc) throw new Error(pc); loadState(S); recenter(); } catch (e) { console.error(e); saveProblem = "Your saved game could not be loaded (" + e.message + ")."; S = null; try { localStorage.setItem(KEY + "_unusable", localStorage.getItem(KEY)); } catch (e2) { /* no room to keep a copy */ } } }
     if (!S) newRun(randSeed());
     await loadSettings(); mountPanels(); applyLayout(); window.addEventListener("resize", applyLayout); await useRenderer(); renderDisplayUI();
     loadCredsUI(); syncUI(); bindEvents(); bindDelegates(); startLinkMain();

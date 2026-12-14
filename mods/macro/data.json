@@ -1,0 +1,616 @@
+{
+ "meta": {
+  "title": "World economy",
+  "autoSaveMs": 30000,
+  "liveStepSec": 1,
+  "offlineStepSec": 5,
+  "maxOfflineSec": 28800
+ },
+ "pop": {
+  "needs": {
+   "food": 0.5
+  },
+  "growthRate": 0.08,
+  "birthRate": 0.0006,
+  "deathRate": 0.00015,
+  "deathHealth": 2,
+  "fedMin": 2,
+  "fedFull": 15,
+  "growthFoodMin": 10,
+  "starveRate": 0.05,
+  "overcrowdRate": 0.02,
+  "tiers": []
+ },
+ "newGame": {
+  "presets": [
+   {
+    "id": "standard",
+    "name": "Standard",
+    "desc": "The model starts in 1960 and runs by itself.",
+    "values": {}
+   }
+  ],
+  "options": []
+ },
+ "automation": {
+  "order": [
+   "food",
+   "storage",
+   "research",
+   "production",
+   "housing",
+   "welfare",
+   "policy",
+   "sea",
+   "land",
+   "military"
+  ],
+  "towns": {
+   "max": 2,
+   "minPop": 40
+  },
+  "military": {
+   "keepIdle": 3,
+   "warShare": 0.15,
+   "soldiersPerPop": 0.08,
+   "shipsBase": 1,
+   "shipsPerColony": 1
+  },
+  "claimMaxMult": 12,
+  "storageWantMult": 3,
+  "expansion": {
+   "default": 1,
+   "levels": [
+    {
+     "name": "Cautious",
+     "price": 0.5,
+     "payback": 0.5,
+     "spare": 1,
+     "margin": 2.0,
+     "desc": "Claims only when building space runs out, and only while land is cheap or pays for itself within a few minutes."
+    },
+    {
+     "name": "Normal",
+     "price": 1,
+     "payback": 1,
+     "spare": 2,
+     "margin": 1.5,
+     "desc": "Claims when building space runs out, and while the land pays for itself within about 10 minutes."
+    },
+    {
+     "name": "Expansive",
+     "price": 2.5,
+     "payback": 2,
+     "spare": 4,
+     "margin": 1.2,
+     "desc": "Keeps a few spare tiles ready and accepts dearer land, up to about 20 minutes to pay itself off."
+    },
+    {
+     "name": "Land-hungry",
+     "price": 8,
+     "payback": 4.5,
+     "spare": 8,
+     "margin": 1.1,
+     "desc": "Claims steadily, well ahead of need, even at high prices. Can starve other purchases of wood and stone."
+    }
+   ]
+  }
+ },
+ "ai": {
+  "defaultLevel": 1,
+  "levels": [
+   {
+    "name": "Easy",
+    "aggro": 0,
+    "expand": 0,
+    "every": 6,
+    "contest": 0,
+    "off": [
+     "welfare",
+     "policy",
+     "sea",
+     "military"
+    ],
+    "desc": "Slow to act, claims land cautiously, never goes out of its way to crowd you and skips wells, shrines, policies, colonies by sea and any army."
+   },
+   {
+    "name": "Normal",
+    "aggro": 0,
+    "expand": 1,
+    "every": 3,
+    "contest": 1,
+    "off": [
+     "military"
+    ],
+    "desc": "A steady neighbour: uses every automation but the military, and claims land at the normal rate."
+   },
+   {
+    "name": "Sharp",
+    "aggro": 1,
+    "expand": 2,
+    "every": 2,
+    "contest": 1.5,
+    "off": [],
+    "desc": "Acts more often, keeps spare land ready, takes land beside yours more eagerly and will attack you when it is clearly stronger."
+   },
+   {
+    "name": "Ruthless",
+    "aggro": 2,
+    "expand": 3,
+    "every": 1.5,
+    "contest": 3,
+    "off": [],
+    "desc": "Acts very often, claims land far ahead of need, races to box you in and attacks as soon as it can beat your defences."
+   }
+  ],
+  "defaultSpread": 1,
+  "spreads": [
+   {
+    "name": "Close",
+    "scale": 0.6,
+    "desc": "Neighbours settle right next door, about 15 to 25 tiles away."
+   },
+   {
+    "name": "Normal",
+    "scale": 1,
+    "desc": "A neighbour a day's walk off, about 25 to 40 tiles away."
+   },
+   {
+    "name": "Far",
+    "scale": 2.7,
+    "desc": "Neighbours settle 70 to 100 tiles away: room to grow before you meet."
+   },
+   {
+    "name": "Remote",
+    "scale": 8,
+    "desc": "Neighbours settle 200 tiles or more away, often on another landmass."
+   },
+   {
+    "name": "Scattered",
+    "scale": 8,
+    "world": true,
+    "desc": "On a real-world map each new neighbour settles at the named start region farthest from everyone so far, so other continents come first. On the endless map it is the same as Remote."
+   }
+  ],
+  "spacing": 26,
+  "max": 1,
+  "minFrontier": 12,
+  "awayStepSec": 15,
+  "awayMaxSec": 1200,
+  "tradeEverySec": 90,
+  "offerEverySec": 240,
+  "offerTtl": 300,
+  "names": [
+   "Aldermere",
+   "Brackenfold",
+   "Corvale",
+   "Dunmoor",
+   "Eastwick",
+   "Fenhallow",
+   "Greywater",
+   "Harrowgate"
+  ],
+  "start": {},
+  "personalities": [
+   {
+    "id": "steady",
+    "name": "Steady",
+    "desc": "(unused: this pack has no neighbours)",
+    "focus": {
+     "food": 1
+    },
+    "order": []
+   }
+  ]
+ },
+ "trade": {
+  "spread": 0.15,
+  "scarce": 1.6,
+  "glut": 0.5,
+  "keep": 0.25,
+  "reserveSec": 600
+ },
+ "war": {
+  "defence": 1.5,
+  "militia": 0.04,
+  "speed": 0.02,
+  "attrition": 0.0005,
+  "grace": 5400,
+  "truce": 900,
+  "weary": 1200,
+  "dipEvery": 5,
+  "minArmy": 20,
+  "protect": [
+   "center"
+  ],
+  "sea": {
+   "speed": 0.015,
+   "attrition": 4e-05,
+   "blockade": 0.6,
+   "raidEvery": 240,
+   "raidMin": 0.5,
+   "loot": 0.02
+  }
+ },
+ "land": {
+  "cost": {
+   "food": 20
+  },
+  "growth": {
+   "type": "linear",
+   "rate": 0.25
+  },
+  "water": {
+   "base": 2
+  },
+  "link": {
+   "base": 0.2,
+   "perBoat": 0.4,
+   "maxBoats": 2
+  }
+ },
+ "map": {
+  "startRadius": 1,
+  "freeRadius": 1,
+  "distancePenalty": 0.08,
+  "minEfficiency": 0.25,
+  "centerIcon": "\ud83c\udfd5\ufe0f",
+  "start": {
+   "center": "plain",
+   "need": [
+    {
+     "terrain": [
+      "forest"
+     ],
+     "radius": 1
+    },
+    {
+     "terrain": [
+      "plain"
+     ],
+     "radius": 1,
+     "count": 4
+    },
+    {
+     "terrain": [
+      "hills"
+     ],
+     "radius": 4
+    },
+    {
+     "terrain": [
+      "lake",
+      "river",
+      "ocean"
+     ],
+     "radius": 7
+    },
+    {
+     "terrain": [
+      "claybank"
+     ],
+     "radius": 10
+    },
+    {
+     "terrain": [
+      "orebed"
+     ],
+     "radius": 14
+    }
+   ]
+  },
+  "terrain": [
+   {
+    "id": "ocean",
+    "icon": "\ud83c\udf0a",
+    "color": "#1d4e89",
+    "buildable": false,
+    "water": true,
+    "naval": true,
+    "gen": {
+     "elev": [
+      0,
+      0.37
+     ],
+     "cont": [
+      0,
+      0.45
+     ]
+    }
+   },
+   {
+    "id": "lake",
+    "icon": "\ud83d\udca7",
+    "color": "#2b6cb0",
+    "buildable": false,
+    "water": true,
+    "naval": true,
+    "gen": {
+     "elev": [
+      0,
+      0.37
+     ]
+    }
+   },
+   {
+    "id": "river",
+    "icon": "\u3030\ufe0f",
+    "color": "#3b82c4",
+    "buildable": false,
+    "water": true,
+    "gen": {
+     "ridge": {
+      "scale": 28,
+      "width": 0.007
+     }
+    }
+   },
+   {
+    "id": "orebed",
+    "icon": "\ud83d\udd36",
+    "color": "#7c4a1e",
+    "gen": {
+     "elev": [
+      0.6,
+      1
+     ],
+     "blob": {
+      "scale": 5,
+      "min": 0.66
+     }
+    }
+   },
+   {
+    "id": "hills",
+    "icon": "\u26f0\ufe0f",
+    "color": "#6b7280",
+    "gen": {
+     "elev": [
+      0.6,
+      1
+     ]
+    }
+   },
+   {
+    "id": "claybank",
+    "icon": "\ud83d\udfeb",
+    "color": "#a0623a",
+    "gen": {
+     "elev": [
+      0.37,
+      0.45
+     ],
+     "blob": {
+      "scale": 4,
+      "min": 0.62
+     }
+    }
+   },
+   {
+    "id": "forest",
+    "icon": "\ud83c\udf32",
+    "color": "#1f5a2e",
+    "gen": {
+     "moist": [
+      0.52,
+      1
+     ]
+    }
+   },
+   {
+    "id": "desert",
+    "icon": "\ud83c\udfdc\ufe0f",
+    "color": "#c2a45a",
+    "gen": {
+     "source": true
+    }
+   },
+   {
+    "id": "ice",
+    "icon": "\ud83e\uddca",
+    "color": "#e5eef5",
+    "buildable": false,
+    "gen": {
+     "source": true
+    }
+   },
+   {
+    "id": "plain",
+    "icon": "\ud83d\udfe9",
+    "color": "#4d7c3a"
+   }
+  ]
+ },
+ "upkeep": {
+  "decay": 0.002,
+  "repair": 0.01,
+  "floor": 0.5
+ },
+ "eventTiming": {
+  "min": 240,
+  "max": 600,
+  "grace": 600,
+  "minPop": 15
+ },
+ "policySlots": {
+  "base": 1,
+  "culture": [
+   0.4,
+   0.65
+  ]
+ },
+ "pools": [],
+ "deposits": [],
+ "resources": [
+  {
+   "id": "food",
+   "name": "Food",
+   "icon": "\ud83c\udf3e",
+   "value": 1,
+   "initial": 30,
+   "cap": 100,
+   "spoil": 0.003,
+   "manual": true
+  }
+ ],
+ "jobs": [],
+ "buildings": [
+  {
+   "id": "hut",
+   "name": "Timber Hut",
+   "icon": "\ud83d\uded6",
+   "desc": "+2 housing",
+   "cost": {
+    "food": 10
+   },
+   "uses": 1,
+   "effects": [
+    {
+     "type": "housing",
+     "value": 2
+    }
+   ]
+  }
+ ],
+ "techs": [],
+ "gauges": [
+  {
+   "id": "happiness",
+   "name": "Contentment",
+   "icon": "\ud83d\ude0a",
+   "start": 0.7,
+   "base": 0,
+   "speed": 0.004,
+   "warn": 0.6,
+   "expect": 0.05,
+   "expectPop": 0.03,
+   "terms": {
+    "food": 0.35,
+    "housing": 0.15,
+    "tiers": 0.15,
+    "wear": 0.1
+   },
+   "low": {
+    "at": 0.5,
+    "growth": -0.4,
+    "output": -0.15
+   },
+   "high": {
+    "at": 0.8,
+    "growth": 0.1,
+    "output": 0.1
+   }
+  },
+  {
+   "id": "health",
+   "name": "Health",
+   "icon": "\u2764\ufe0f",
+   "start": 0.6,
+   "base": 0,
+   "speed": 0.003,
+   "warn": 0.5,
+   "expect": 0.04,
+   "expectPop": 0.03,
+   "terms": {
+    "food": 0.35,
+    "housing": 0.25
+   },
+   "low": {
+    "at": 0.4,
+    "growth": -0.3,
+    "output": -0.1
+   },
+   "high": {
+    "at": 0.7,
+    "growth": 0.1,
+    "output": 0.03
+   }
+  },
+  {
+   "id": "security",
+   "name": "Security",
+   "icon": "\ud83d\udee1\ufe0f",
+   "start": 0.4,
+   "base": 0.35,
+   "speed": 0.003,
+   "warn": 0.7,
+   "expect": 0.2,
+   "expectPop": 0.15,
+   "terms": {},
+   "low": {
+    "at": 0.25,
+    "growth": -0.1,
+    "output": -0.06
+   },
+   "high": {
+    "at": 0.7,
+    "growth": 0.05,
+    "output": 0.02
+   }
+  },
+  {
+   "id": "culture",
+   "name": "Culture",
+   "icon": "\ud83c\udfad",
+   "start": 0.1,
+   "base": 0.1,
+   "speed": 0.003,
+   "warn": 0.5,
+   "expect": 0.22,
+   "expectPop": 0.1,
+   "terms": {
+    "tiers": 0.15
+   },
+   "low": {
+    "at": 0.05,
+    "growth": 0,
+    "output": -0.01
+   },
+   "high": {
+    "at": 0.5,
+    "growth": 0.1,
+    "output": 0.06
+   }
+  }
+ ],
+ "eras": [
+  {
+   "id": "hamlet",
+   "name": "Hamlet",
+   "icon": "\ud83c\udfd5\ufe0f",
+   "pop": 0,
+   "text": ""
+  },
+  {
+   "id": "village",
+   "name": "Village",
+   "icon": "\ud83c\udfe1",
+   "pop": 60,
+   "text": "People begin to expect more than a roof and a meal."
+  },
+  {
+   "id": "town",
+   "name": "Town",
+   "icon": "\ud83c\udfd8\ufe0f",
+   "pop": 250,
+   "text": "Crowds bring sickness, quarrels and ambition."
+  },
+  {
+   "id": "city",
+   "name": "City",
+   "icon": "\ud83c\udfd9\ufe0f",
+   "pop": 800,
+   "text": "Rivals and pretenders take notice of your wealth."
+  },
+  {
+   "id": "realm",
+   "name": "Realm",
+   "icon": "\ud83d\udc51",
+   "pop": 2000,
+   "text": "Great numbers expect great things."
+  }
+ ],
+ "policyGroups": [],
+ "policies": [],
+ "events": []
+}
