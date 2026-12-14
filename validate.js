@@ -274,7 +274,12 @@
 
         // population + land
         if (!G.pop || !G.pop.needs) err("pop", "missing pop.needs"); else checkMap(G.pop.needs, "pop", "needs");
-        if (G.pop) ["growthRate", "growthFoodMin", "starveRate", "overcrowdRate"].forEach(k => { if (!isNum(G.pop[k])) err("pop", `${k} must be a number`); });
+                const tuneOk = (o, where) => { for (const k in o || {}) { if (typeof AUTO_TUNE === "undefined") break; if (AUTO_TUNE[k] === undefined) err(where, `unknown planner setting "${k}"`); else if (!isNum(o[k], -1e9)) err(where, `${k} must be a number`); } };
+        if (G.automation && G.automation.tune) tuneOk(G.automation.tune, "automation.tune");
+        ((G.ai && G.ai.personalities) || []).forEach(p => { if (p.tune) tuneOk(p.tune, `ai.personalities ${p.id}.tune`); });
+if (G.pop) ["growthRate", "growthFoodMin", "starveRate", "overcrowdRate"].forEach(k => { if (!isNum(G.pop[k])) err("pop", `${k} must be a number`); });
+        if (G.pop) ["birthRate", "deathRate", "deathHealth", "fedMin", "fedFull"].forEach(k => { if (G.pop[k] !== undefined && (!isNum(G.pop[k]) || G.pop[k] < 0)) err("pop", `${k} must be a number of 0 or more`); }); // optional: the demographic part of the population model (births, deaths, and how much food in store growth wants)
+        if (G.pop && G.pop.fedFull !== undefined && G.pop.fedFull <= (G.pop.fedMin || 0)) err("pop", "fedFull must be more than fedMin");
         const L = G.land;
         if (!L) err("land", "missing land block"); else {
             checkMap(L.cost, "land", "cost"); checkGrowth(L.growth, "land");

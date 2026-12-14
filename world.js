@@ -75,6 +75,7 @@ function addRival(S) { // settles a new AI neighbour roughly ai.spacing tiles fr
     applyAiLevel(S, st);
     st.autoOrder = (pers.order || []).slice(); st.autoFocus = {};
     for (const k in pers.focus || {}) if (RES[k]) st.autoFocus[k] = pers.focus[k];
+    if (pers.tune) { st.tune = {}; for (const k in pers.tune) if (AUTO_TUNE[k] !== undefined && Number.isFinite(pers.tune[k])) st.tune[k] = pers.tune[k]; } // a temperament can also change how the planners weigh things (see AUTO_TUNE in automation.js)
     const rv = { id: pid, name: A.names[idx % A.names.length] + (idx >= A.names.length ? " " + (Math.floor(idx / A.names.length) + 1) : ""), icon: pers.icon, color: RIVAL_COLORS[idx % RIVAL_COLORS.length], pers: pers.id, persName: pers.name, deals: 0, st };
     S.rivals.push(rv);
     const opts = (GP.newGame && GP.newGame.options) || [], val = o => A.start[o.id] !== undefined ? A.start[o.id] : optDefault(o);

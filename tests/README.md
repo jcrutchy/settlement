@@ -25,6 +25,8 @@ If you change rules or balance on purpose, the hashes will differ; run `node tes
 - `stats.js`: the stats history (army and war columns, an older history kept when columns are added), the war records written for stats.html, and the war cards.
 - `slots.js`: policy slots (culture opens more per group, a full group gives up its weakest, automation fills free slots), the `minEra` unlock gate, era-gated needs and event era limits.
 - `repeat.js`: repeatable technologies (levels stack, each costs more, costs are capped at what a stockpile holds, max levels, old numbered tech ids become levels on load) and the student reserve job.
+- `popmodel.js`: the population model (births in proportion to the people, deaths that rise as health falls, growth held back by a thin food store) and the cap on working a deposit when the store is full.
+- `tune.js`: the planners' tuning table (`AUTO_TUNE`): built-in values, overrides from game data and per settlement, and AI personalities carrying their own.
 - `towns.js`: the Town Hall (a second town: depot, housing, 12-tile spacing, never built by automation), founding a town by sea, and transport boats carrying goods home from colony land.
 - `waterclaim.js`: the on-foot limit on claiming water in a row (2 tiles, 4 with Seafaring; straits can be crossed, oceans cannot).
 - `save.js`: saves of another version, damaged or foreign files are refused with a reason; the unusable save is kept; JSON import replaces the game only when valid.

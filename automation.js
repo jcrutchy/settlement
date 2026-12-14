@@ -2,11 +2,49 @@
 // Automation: the planners a player can switch on, and what AI neighbours run all the time.
 let lastAuto = 0; // wall-clock pacing for the player's own automation
 
+// THE TUNING TABLE. Every threshold, cushion and weight the planners below use, in one place, with the value they have always had. A game can override any of them
+// in gamedata.json under automation.tune, and one settlement can override them again in S.tune (an AI personality's "tune" in ai.personalities is copied there), so
+// planners can differ by temperament, and a calibration or evolution run has one flat set of numbers to search. AT(S, "name") reads one.
+const AUTO_TUNE = {
+    cushion: 1.1,           // spend only with this much of the price in hand (a building, a technology, a policy, housing)
+    policyCoverSec: 600,    // a policy's upkeep must be covered for this many seconds from stock, or by income
+    fullAt: 0.98,           // a stockpile at this share of its capacity counts as full
+    slackNorm: 0.5, slackThin: 0.05, // surplus a full job must show before workers are released from it (slackThin: nobody idle and something is short)
+    surplusFrac: 0.15,      // ...and the share of consumption that surplus must also exceed
+    trimEvery: 10,          // seconds between releases from one job
+    trimDiv: 20,            // a job gives up 1/trimDiv of its workers when its products are full
+    releaseDiv: 3,          // a job starved of an input, or on an exhausted deposit, gives up 1/releaseDiv of its workers
+    thinFrac: 0.25,         // a regrowing deposit below this share of its capacity is running thin
+    assignBatch: 12,        // idle settlers are placed in batches of 1/assignBatch of those idle
+    inputMin: 5,            // a job needs this much of each input in stock to take workers
+    inputCapFrac: 0.5, inputCoverSec: 300, // a falling input below this share of capacity, and under this many seconds of work, is a shortage
+    horizonSec: 15,         // how far ahead a shortfall is looked at when placing workers
+    goalMult: 1.5,          // a purchase's wanted stock is this many times its price
+    needWeight: 3, shortBonus: 0.5, // how strongly a falling essential need pulls workers
+    trickleScore: 0.05,     // pull of a job making something nothing is asking for
+    assignOutputBonus: 0.5, // how much a bigger output counts in a job's score
+    feedLow: 0.3,           // an essential need is "running low" below this share of capacity (when also falling)
+    tierAskSec: 300, tierAskCap: 0.5, tierAskMax: 600, // stock asked for a need that is open: seconds of it, capped by share of capacity and an absolute amount
+    chainAskSec: 300, chainAskCap: 0.5, // stock asked for what a wanted good's jobs feed on
+    storageFull: 0.97,      // a stockpile this full and still gaining wants more room
+    depotMinEff: 0.75, depotMinGain: 0.05, // hauling efficiency below which a depot is looked at, and the gain it must give
+    housingFoodMin: 40,     // housing waits while food is falling and under this much
+    idleHold: 1, idleHoldMin: 1e9, // housing waits while this share of the settlement (and at least this many people) has nothing to do. Off as shipped: it cut idle hands but cost population early and gained nothing in 2 h soaks
+    produceHardIdle: 2,     // with this many times the usual idle count, a wanted good that is short but rising still gets another workplace
+    claimLand: 1, claimWater: -3, claimTownDist: 0.3, claimTownDistAI: 0.1, claimRoom: 0.25, claimContested: 1.5, claimMissingDeposit: 1.5, // weights of a tile when claiming
+    claimGoalNear: 4, claimGoalReach: 3, claimGoalFall: 0.4, claimShore: 6, claimShoreFall: 0.4, aggroPull: 0.06,
+    researchRefW: 3, researchCostDiv: 200, reachFrac: 0.3, // a technology's score is (refW x things it unlocks + its effects) / (1 + cost / costDiv); within reach means this share of each cost in hand
+    produceIdleFrac: 0.05, produceIdleMin: 5, produceWantMult: 1.5, produceNetMin: 0.05, // idle hands that call for another workplace: this share of settlers (at least this many), a good below this multiple of what is wanted, and not gaining faster than this
+    flowMin: 0.01,          // a production under this is none at all
+    welfareCostDiv: 200, capacityCostDiv: 100 // how cost discounts a building's score
+};
+const AT = (S, k) => { const t = S && S.tune; if (t && t[k] !== undefined) return t[k]; const a = G.automation && G.automation.tune; return a && a[k] !== undefined ? a[k] : AUTO_TUNE[k]; };
+
 function autoPolicy(S, R, rs) { // fill a policy group that has a free slot with the best-ranked policy that is affordable and sustainable; never replaces one you chose
     const cands = (G.policies || []).filter(p => S.unlocked["pol:" + p.id] && !S.pol[p.id] && !groupFull(S, p.group) && (p.rank || 0) > 0).sort((a, b) => b.rank - a.rank);
     for (const p of cands) {
-        const ok = Object.keys(p.upkeep || {}).every(k => S.res[k] >= S.pop * p.upkeep[k] * 600 || netOf(R, k) > S.pop * p.upkeep[k]); // ten minutes of upkeep in hand, or income that covers it
-        if (ok && afford1(S, p.cost, 1.1) && keeps(S, p.cost, rs)) { RUN(S).autoNote = true; adopt(S, p.id); RUN(S).autoNote = false; return !!S.pol[p.id]; }
+        const ok = Object.keys(p.upkeep || {}).every(k => S.res[k] >= S.pop * p.upkeep[k] * AT(S, "policyCoverSec") || netOf(R, k) > S.pop * p.upkeep[k]); // ten minutes of upkeep in hand, or income that covers it
+        if (ok && afford1(S, p.cost, AT(S, "cushion")) && keeps(S, p.cost, rs)) { RUN(S).autoNote = true; adopt(S, p.id); RUN(S).autoNote = false; return !!S.pol[p.id]; }
     }
     return false;
 }
@@ -31,26 +69,26 @@ function autoTrim(S) { // release a worker from an input-starved job or an over-
     for (const d of G.deposits) { // finite deposit used up: its workers produce nothing
         if (d.regrow || S.dep[d.id].amt >= 1) continue;
         const j = G.jobs.find(x => x.deposit === d.id && S.jobs[x.id] > 0);
-        if (j) { const n = Math.ceil(S.jobs[j.id] / 3); S.jobs[j.id] -= n; S.rev++; RUN(S).autoNote = true; log(S, `released ${n} ${j.name}${n > 1 ? "s" : ""}: ${d.name} is exhausted.`); RUN(S).autoNote = false; return true; }
+        if (j) { const n = Math.ceil(S.jobs[j.id] / AT(S, "releaseDiv")); S.jobs[j.id] -= n; S.rev++; RUN(S).autoNote = true; log(S, `released ${n} ${j.name}${n > 1 ? "s" : ""}: ${d.name} is exhausted.`); RUN(S).autoNote = false; return true; }
     }
     const R = flows(S, 1).R, flo = surplusFloor(S);
     // with nobody idle and something wanted still short, workers parked on full stockpiles are the only ones to move, so accept a thin surplus
-    const slack = getIdle(S) === 0 && Object.entries(wants(S)).some(([k, v]) => S.res[k] < v && netOf(R, k) < 0.3) ? 0.05 : 0.5;
+    const slack = getIdle(S) === 0 && Object.entries(wants(S)).some(([k, v]) => S.res[k] < v && netOf(R, k) < 0.3) ? AT(S, "slackThin") : AT(S, "slackNorm");
     for (const j of G.jobs) { // everything this job makes is full and in surplus: let a twentieth of them go, at most every ten seconds, so a full stockpile that is about to be spent does not empty the job and refill it in a loop
         const ks = Object.keys(j.outputs);
         // a processing job with everything it makes full has stopped (see flows), so it shows no surplus; with nobody idle it is just parked workers
-        const parked = slack < 0.5 && j.inputs && ks.every(k => S.res[k] >= capOf(S, k) * 0.98);
-        if (S.jobs[j.id] > 1 && S.time - ((RUN(S).trimAt || {})[j.id] ?? -1e9) >= 10 && (parked || ks.every(k => S.res[k] >= capOf(S, k) * 0.98 && netOf(R, k) > 0.15 * R[k].c + slack))) { const n = Math.ceil(S.jobs[j.id] / 20); (RUN(S).trimAt || (RUN(S).trimAt = {}))[j.id] = S.time; S.jobs[j.id] -= n; S.rev++; RUN(S).autoNote = true; log(S, `released ${n} ${j.name}${n > 1 ? "s" : ""}: ${ks.map(k => RES[k].name).join("/")} is full.`); RUN(S).autoNote = false; return true; }
+        const parked = slack < AT(S, "slackNorm") && j.inputs && ks.every(k => S.res[k] >= capOf(S, k) * AT(S, "fullAt"));
+        if (S.jobs[j.id] > 1 && S.time - ((RUN(S).trimAt || {})[j.id] ?? -1e9) >= AT(S, "trimEvery") && (parked || ks.every(k => S.res[k] >= capOf(S, k) * AT(S, "fullAt") && netOf(R, k) > AT(S, "surplusFrac") * R[k].c + slack))) { const n = Math.ceil(S.jobs[j.id] / AT(S, "trimDiv")); (RUN(S).trimAt || (RUN(S).trimAt = {}))[j.id] = S.time; S.jobs[j.id] -= n; S.rev++; RUN(S).autoNote = true; log(S, `released ${n} ${j.name}${n > 1 ? "s" : ""}: ${ks.map(k => RES[k].name).join("/")} is full.`); RUN(S).autoNote = false; return true; }
     }
     for (const j of G.jobs) {
         if (S.jobs[j.id] > 0 && Object.keys(j.inputs || {}).some(k => jobStock(S, j, k, flo) < 1 && netOf(R, k) <= 0)) { // starved of an input: release a third at once (min 1), not one per tick
-            const n = Math.max(1, Math.ceil(S.jobs[j.id] / 3)); S.jobs[j.id] -= n; S.rev++; RUN(S).autoNote = true;
+            const n = Math.max(1, Math.ceil(S.jobs[j.id] / AT(S, "releaseDiv"))); S.jobs[j.id] -= n; S.rev++; RUN(S).autoNote = true;
             log(S, `released ${n > 1 ? n : "a"} ${j.name}${n > 1 ? "s" : ""}: out of ${Object.keys(j.inputs).filter(k => jobStock(S, j, k, flo) < 1 && netOf(R, k) <= 0).map(k => RES[k].name).join("/")}.`); RUN(S).autoNote = false; return true;
         }
     }
     for (const d of G.deposits) {
         const n = workersOn(S, d); if (!d.regrow || n < 2) continue;
-        const s0 = S.dep[d.id], thin = s0.cap > 0 && s0.amt / s0.cap < 0.25;
+        const s0 = S.dep[d.id], thin = s0.cap > 0 && s0.amt / s0.cap < AT(S, "thinFrac");
         if (n <= sustain(S, d) + 1 && !thin) continue;
         const j = G.jobs.filter(x => x.deposit === d.id && S.jobs[x.id] > 0).sort((a, b) => S.jobs[b.id] - S.jobs[a.id])[0];
         S.jobs[j.id]--; S.rev++; RUN(S).autoNote = true; log(S, `released a ${j.name}: ${d.name} is running thin.`); RUN(S).autoNote = false; return true;
@@ -67,17 +105,17 @@ function autoAssign(S) { // put idle settlers where something is actually needed
             if (!S.unlocked["job:" + j.id] || S.jobs[j.id] >= slotCap(S, j)) return;
             if (j.deposit && !(S.dep[j.deposit].cap > 0 && S.dep[j.deposit].amt > 1)) return;
             if (j.deposit && DEP[j.deposit].regrow && workersOn(S, DEP[j.deposit]) >= sustain(S, DEP[j.deposit])) return; // more hands would only strip the deposit
-            if (Object.keys(j.inputs || {}).some(k => jobStock(S, j, k, flo) < 5 || (netOf(R, k) < 0 && S.res[k] < 0.5 * capOf(S, k) && S.res[k] < 300 * j.inputs[k] * (S.jobs[j.id] + 1)))) return; // would stand idle, or deepen a shortage of its input (a stock that covers five minutes of work is fine)
+            if (Object.keys(j.inputs || {}).some(k => jobStock(S, j, k, flo) < AT(S, "inputMin") || (netOf(R, k) < 0 && S.res[k] < AT(S, "inputCapFrac") * capOf(S, k) && S.res[k] < AT(S, "inputCoverSec") * j.inputs[k] * (S.jobs[j.id] + 1)))) return; // would stand idle, or deepen a shortage of its input (a stock that covers five minutes of work is fine)
             let score = 0, need = Infinity;
             Object.keys(j.outputs).forEach(k => {
                 let w, nd = Infinity;
-                if (G.pop.needs[k]) { const lvl = Math.min(1, S.res[k] / capOf(S, k)); w = ((1 - lvl) + (netOf(R, k) < 0 ? 0.5 : 0)) * 3; if (lvl >= 0.98) w = 0; }
+                if (G.pop.needs[k]) { const lvl = Math.min(1, S.res[k] / capOf(S, k)); w = ((1 - lvl) + (netOf(R, k) < 0 ? AT(S, "shortBonus") : 0)) * AT(S, "needWeight"); if (lvl >= AT(S, "fullAt")) w = 0; }
                 else {
-                    const goal = (want[k] || 0) * 1.5, gap = goal - S.res[k] - 15 * netOf(R, k); // what is still missing 15 s from now at the present rate
-                    w = goal > 0 ? Math.max(0, gap / goal) : 0.05; if (S.res[k] >= capOf(S, k) * 0.98) w = 0;
-                    if (goal > 0) nd = Math.ceil(Math.max(0, gap) / (15 * j.outputs[k] * Math.max(0.05, yieldOf(S, j))));
+                    const goal = (want[k] || 0) * AT(S, "goalMult"), gap = goal - S.res[k] - AT(S, "horizonSec") * netOf(R, k); // what is still missing 15 s from now at the present rate
+                    w = goal > 0 ? Math.max(0, gap / goal) : AT(S, "trickleScore"); if (S.res[k] >= capOf(S, k) * AT(S, "fullAt")) w = 0;
+                    if (goal > 0) nd = Math.ceil(Math.max(0, gap) / (AT(S, "horizonSec") * j.outputs[k] * Math.max(0.05, yieldOf(S, j))));
                 }
-                const sc = w * fmul(S, k) * (1 + 0.5 * j.outputs[k] * yieldOf(S, j) * (j.deposit ? haul(S, j.deposit).eff : 1));
+                const sc = w * fmul(S, k) * (1 + AT(S, "assignOutputBonus") * j.outputs[k] * yieldOf(S, j) * (j.deposit ? haul(S, j.deposit).eff : 1));
                 if (sc > score) { score = sc; need = nd; }
             });
             if (score > top) { top = score; best = j; bestNeed = need; }
@@ -85,8 +123,8 @@ function autoAssign(S) { // put idle settlers where something is actually needed
         if (!best) break;
         let room = slotCap(S, best) - S.jobs[best.id];
         if (best.deposit && DEP[best.deposit].regrow) room = Math.min(room, sustain(S, DEP[best.deposit]) - workersOn(S, DEP[best.deposit]));
-        for (const k in best.inputs || {}) room = Math.min(room, Math.max(1, Math.floor(S.res[k] / (300 * best.inputs[k])) - S.jobs[best.id])); // inputs that cover five minutes of work
-        const k = Math.max(1, Math.min(idle, room, bestNeed, Math.ceil(idle / 12))); // never more hands than the shortfall needs
+        for (const k in best.inputs || {}) room = Math.min(room, Math.max(1, Math.floor(S.res[k] / (AT(S, "inputCoverSec") * best.inputs[k])) - S.jobs[best.id])); // inputs that cover five minutes of work
+        const k = Math.max(1, Math.min(idle, room, bestNeed, Math.ceil(idle / AT(S, "assignBatch")))); // never more hands than the shortfall needs
         S.jobs[best.id] += k; idle -= k; did = true;
     }
     if (did) S.rev++;
@@ -96,18 +134,18 @@ function autoAssign(S) { // put idle settlers where something is actually needed
 const netOf = (R, k) => R[k].p - R[k].c;
 
 // affordable with a spending cushion of f times the price, but never asking for more than the stockpile can hold
-const afford1 = (S, c, f) => Object.entries(c).every(([k, v]) => S.res[k] >= v && S.res[k] >= Math.min(v * f, capOf(S, k) * 0.98));
+const afford1 = (S, c, f) => Object.entries(c).every(([k, v]) => S.res[k] >= v && S.res[k] >= Math.min(v * f, capOf(S, k) * AT(S, "fullAt")));
 
 const keeps = (S, c, reserve) => Object.entries(c).every(([k, v]) => S.res[k] - v >= (reserve[k] || 0));
 
 function addReserve(S, reserve, c, R) { // earmark a pending purchase, unless it is out of reach (then don't stall everything else)
-    if (!Object.keys(c).every(k => S.res[k] >= c[k] * 0.3 || netOf(R, k) > 0.01)) return;
+    if (!Object.keys(c).every(k => S.res[k] >= c[k] * AT(S, "reachFrac") || netOf(R, k) > AT(S, "flowMin"))) return;
     for (const k in c) reserve[k] = Math.max(reserve[k] || 0, c[k]);
 }
 
 function autoFeed(S, R) { // an essential need is draining: move a worker from the biggest unrelated job to a job that makes it
     for (const k of Object.keys(G.pop.needs)) {
-        if (netOf(R, k) >= 0 || S.res[k] > 0.3 * capOf(S, k)) continue;
+        if (netOf(R, k) >= 0 || S.res[k] > AT(S, "feedLow") * capOf(S, k)) continue;
         const gain = j => j.outputs[k] * (j.deposit ? haul(S, j.deposit).eff : 1);
         const makers = G.jobs.filter(j => j.outputs[k] && S.unlocked["job:" + j.id] && S.jobs[j.id] < slotCap(S, j) && (!j.deposit || (S.dep[j.deposit].cap > 0 && S.dep[j.deposit].amt > 1))).sort((a, b) => gain(b) - gain(a));
         const from = G.jobs.filter(j => !j.outputs[k] && S.jobs[j.id] > 0).sort((a, b) => S.jobs[b.id] - S.jobs[a.id])[0];
@@ -120,7 +158,7 @@ function autoFeed(S, R) { // an essential need is draining: move a worker from t
 
 function foodPlan(S, R) { // food is draining and no job has a free slot: the cheapest building that adds slots for a job making it
     for (const k of Object.keys(G.pop.needs)) {
-        if (netOf(R, k) >= 0 || S.res[k] > 0.3 * capOf(S, k)) continue;
+        if (netOf(R, k) >= 0 || S.res[k] > AT(S, "feedLow") * capOf(S, k)) continue;
         const slotted = G.jobs.filter(j => j.slots && j.outputs[k]);
         if (slotted.some(j => S.unlocked["job:" + j.id] && S.jobs[j.id] < slotCap(S, j))) continue;
         const cand = G.buildings.filter(b => b.auto !== false && S.unlocked["bld:" + b.id] && canPlace(S, b) && slotted.some(j => j.slots.building === b.id && (!j.deposit || S.dep[j.deposit].cap > 0))).sort((x, y) => sum(costOf(S, x)) - sum(costOf(S, y)));
@@ -157,27 +195,27 @@ function wants(S) { // the biggest single purchase of each resource that is curr
     G.techs.forEach(q => { if (!S.unlocked["tech:" + q.id] && !techDone(S, q)) req(q.requires); }); // e.g. hides for a technology that is still locked: without this, nothing ever builds the trapper's hut
     (G.pop.tiers || []).forEach(t => { // a need that is open is something settlers will eat: ask for a few minutes of it, so idle hands go and make what the settlement lives on
         if (!S.unlocked["tier:" + t.id]) { req(t.requires); return; } // a need still locked: ask for what unlocks it, so nothing waits for a bakery or a chandler no plan will ever build
-        for (const k in t.needs || {}) m[k] = Math.max(m[k] || 0, Math.min(S.pop * t.needs[k] * 300, capOf(S, k) * 0.5, 600));
+        for (const k in t.needs || {}) m[k] = Math.max(m[k] || 0, Math.min(S.pop * t.needs[k] * AT(S, "tierAskSec"), capOf(S, k) * AT(S, "tierAskCap"), AT(S, "tierAskMax")));
     });
     for (let pass = 0; pass < 3; pass++) G.jobs.forEach(j => { // and whatever the jobs that make a wanted good feed on
         if (!j.inputs || !S.unlocked["job:" + j.id] || !Object.keys(j.outputs).some(k => m[k] > 0)) return;
-        for (const k in j.inputs) m[k] = Math.max(m[k] || 0, Math.min(j.inputs[k] * 300, capOf(S, k) * 0.5));
+        for (const k in j.inputs) m[k] = Math.max(m[k] || 0, Math.min(j.inputs[k] * AT(S, "chainAskSec"), capOf(S, k) * AT(S, "chainAskCap")));
     });
     return m;
 }
 
 function storageNeeds(S, R) { // stockpiles that are full and wasting while still small next to what is being bought, or too small for the next claim
     const w = wants(S), need = new Set();
-    G.resources.forEach(r => { const k = r.id; if (S.unlocked["res:" + k] && w[k] && capOf(S, k) < ((G.automation && G.automation.storageWantMult) || 3) * w[k] && S.res[k] >= capOf(S, k) * 0.97 && netOf(R, k) > 0.01) need.add(k); });
+    G.resources.forEach(r => { const k = r.id; if (S.unlocked["res:" + k] && w[k] && capOf(S, k) < ((G.automation && G.automation.storageWantMult) || 3) * w[k] && S.res[k] >= capOf(S, k) * AT(S, "storageFull") && netOf(R, k) > AT(S, "flowMin")) need.add(k); });
     if ((S.auto || {}).claim && claimOk(S)) { const cc = claimCost(S); for (const k in cc) if (cc[k] > capOf(S, k)) need.add(k); }
     return need;
 }
 
 function depotPlan(S) { // workers are hauling over long distances: a depot building that clearly improves it
     const workers = d => G.jobs.reduce((w, j) => w + (j.deposit === d.id ? S.jobs[j.id] : 0), 0);
-    if (!G.deposits.some(d => workers(d) > 0 && haul(S, d.id).eff < 0.75)) return null;
+    if (!G.deposits.some(d => workers(d) > 0 && haul(S, d.id).eff < AT(S, "depotMinEff"))) return null;
     const score = () => G.deposits.reduce((a, d) => a + haul(S, d.id).eff * (1 + workers(d)), 0);
-    let best = null, topGain = 0.05;
+    let best = null, topGain = AT(S, "depotMinGain");
     G.buildings.filter(b => b.auto !== false && S.unlocked["bld:" + b.id] && b.effects.some(e => e.type === "depot")).forEach(b => {
         const t = bestTile(S, b.id); if (!t) return;
         const before = score(); t.b = b.id; RUN(S).hc = null; const gain = score() - before; t.b = null; RUN(S).hc = null;
@@ -197,20 +235,21 @@ function capacityPlan(S, R) { // the best capacity building for the stockpiles t
         if (b.auto === false || !S.unlocked["bld:" + b.id]) return;
         const val = b.effects.filter(e => e.type === "capacity" && (e.resource === "*" || need.has(e.resource))).reduce((a, e) => a + e.value * (e.resource === "*" ? need.size : 1), 0);
         if (!val) return;
-        const sc = val / (1 + sum(costOf(S, b)) / 100); if (sc > top) { top = sc; best = b; }
+        const sc = val / (1 + sum(costOf(S, b)) / AT(S, "capacityCostDiv")); if (sc > top) { top = sc; best = b; }
     });
     return best;
 }
 
 function autoHousing(S, reserve) { // build the best affordable housing when the village is full and food can support growth
     if (S.pop < housing(S) || S.res.food < G.pop.growthFoodMin) return false;
-    const f = flows(S, 1).R.food; if (f.p - f.c < 0 && S.res.food < 40) return false;
+    if (getIdle(S) > Math.max(AT(S, "idleHoldMin"), S.pop * AT(S, "idleHold"))) return false; // people with nothing to do: workplaces (and land for them) come before more houses
+    const f = flows(S, 1).R.food; if (f.p - f.c < 0 && S.res.food < AT(S, "housingFoodMin")) return false;
     const gain = b => b.effects.filter(e => e.type === "housing").reduce((a, e) => a + e.value, 0);
     let best = null, top = 0;
     G.buildings.forEach(b => {
         if (b.auto === false || !S.unlocked["bld:" + b.id] || !gain(b) || !canPlace(S, b)) return;
-        const c = costOf(S, b); if (!afford1(S, c, 1.1) || !keeps(S, c, reserve)) return;
-        const sc = gain(b) / (1 + sum(c) / 100); if (sc > top) { top = sc; best = b; }
+        const c = costOf(S, b); if (!afford1(S, c, AT(S, "cushion")) || !keeps(S, c, reserve)) return;
+        const sc = gain(b) / (1 + sum(c) / AT(S, "capacityCostDiv")); if (sc > top) { top = sc; best = b; }
     });
     return best ? autoDo(S, () => build(S, best.id)) : false;
 }
@@ -247,8 +286,8 @@ function autoClaim(S, force, reserve) { // when building space runs out, or a wa
         const tid = terrainAt(x, y), td = TD[tid], d0 = toward(x, y);
         let room = 0, contested = 0; // AI only: unclaimed land beyond this tile, and whether someone else already holds a neighbour of it
         if (ai) { for (let ey = -1; ey <= 1; ey++) for (let ex = -1; ex <= 1; ex++) if (ex || ey) { const k2 = K(x + ex, y + ey); if (!WS.owner.has(k2) && !TD[terrainAt(x + ex, y + ey)].water) room++; } nb4.forEach(([ex, ey]) => { const o = WS.owner.get(K(x + ex, y + ey)); if (o && o.pid !== S.pid) contested = 1; }); }
-        const ap = ai && S.view && S.aiP && S.aiP.aggro && S.time > ((G.war || {}).grace ?? 5400) / 2 ? S.aiP.aggro * 0.06 * (Math.abs(x - S.view.tx) + Math.abs(y - S.view.ty)) : 0; // an aggressive neighbour grows towards you, once the early game is past
-        const sc = (td.water ? -3 : 1) - ap - townDist(tw, { x, y }) * (ai ? 0.1 : 0.3) + room * 0.25 + contested * 1.5 * ((S.aiP && S.aiP.contest) ?? 1) + (G.deposits.some(d => dterr(d).includes(tid) && S.dep[d.id].cap === 0) ? 1.5 : 0) + (d0 === 0 ? 4 : Math.max(0, 3 - 0.4 * d0)) + (shore ? Math.max(0, 6 - 0.4 * dist({ x, y }, shore)) : 0);
+        const ap = ai && S.view && S.aiP && S.aiP.aggro && S.time > ((G.war || {}).grace ?? 5400) / 2 ? S.aiP.aggro * AT(S, "aggroPull") * (Math.abs(x - S.view.tx) + Math.abs(y - S.view.ty)) : 0; // an aggressive neighbour grows towards you, once the early game is past
+        const sc = (td.water ? AT(S, "claimWater") : AT(S, "claimLand")) - ap - townDist(tw, { x, y }) * (ai ? AT(S, "claimTownDistAI") : AT(S, "claimTownDist")) + room * AT(S, "claimRoom") + contested * AT(S, "claimContested") * ((S.aiP && S.aiP.contest) ?? 1) + (G.deposits.some(d => dterr(d).includes(tid) && S.dep[d.id].cap === 0) ? AT(S, "claimMissingDeposit") : 0) + (d0 === 0 ? AT(S, "claimGoalNear") : Math.max(0, AT(S, "claimGoalReach") - AT(S, "claimGoalFall") * d0)) + (shore ? Math.max(0, AT(S, "claimShore") - AT(S, "claimShoreFall") * dist({ x, y }, shore)) : 0);
         if (sc > top) { top = sc; best = [x, y]; }
     }));
     if (!best) return false;
@@ -263,10 +302,10 @@ function autoResearch(S, R, reserve) { // research the affordable technology tha
         [["bld:", G.buildings], ["job:", G.jobs], ["res:", G.resources], ["tech:", G.techs]].forEach(([p, list]) => list.forEach(x => { if (has(x.requires) && !(p === "tech:" ? techLvl(S, x.id) : S.unlocked[p + x.id])) n++; }));
         return n;
     };
-    const cands = G.techs.filter(q => S.unlocked["tech:" + q.id] && !techDone(S, q)).map(q => ({ q, cost: techCost(S, q) })).map(({ q, cost }) => ({ q, cost, sc: (refs(q.id) * 3 + (q.effects || []).length) / (1 + sum(cost) / 200) })).sort((a, b) => b.sc - a.sc);
+    const cands = G.techs.filter(q => S.unlocked["tech:" + q.id] && !techDone(S, q)).map(q => ({ q, cost: techCost(S, q) })).map(({ q, cost }) => ({ q, cost, sc: (refs(q.id) * AT(S, "researchRefW") + (q.effects || []).length) / (1 + sum(cost) / AT(S, "researchCostDiv")) })).sort((a, b) => b.sc - a.sc);
     for (const { q, cost } of cands) { // best first; one that is out of reach (a cost nothing is producing) must not block the cheaper ones behind it
-        if (afford1(S, cost, 1.1) && keeps(S, cost, reserve)) { const was = techLvl(S, q.id); RUN(S).autoNote = true; research(S, q.id); RUN(S).autoNote = false; return techLvl(S, q.id) > was; }
-        if (!q.repeat && Object.keys(cost).every(k => S.res[k] >= cost[k] * 0.3 || netOf(R, k) > 0.01)) { addReserve(S, reserve, cost, R); return false; } // within reach: save up for it (a repeatable tech only ever takes what is spare)
+        if (afford1(S, cost, AT(S, "cushion")) && keeps(S, cost, reserve)) { const was = techLvl(S, q.id); RUN(S).autoNote = true; research(S, q.id); RUN(S).autoNote = false; return techLvl(S, q.id) > was; }
+        if (!q.repeat && Object.keys(cost).every(k => S.res[k] >= cost[k] * AT(S, "reachFrac") || netOf(R, k) > AT(S, "flowMin"))) { addReserve(S, reserve, cost, R); return false; } // within reach: save up for it (a repeatable tech only ever takes what is spare)
     }
     return false;
 }
@@ -278,7 +317,7 @@ function producePlan(S, R) { // build what a wanted resource, or a locked techno
         for (const j of G.jobs.filter(x => x.outputs[k])) {
             const bid = j.slots ? j.slots.building : (j.requires && j.requires.building) || null;
             if (bid && S.bld[bid] === 0) { if (S.unlocked["bld:" + bid] && canPlace(S, bOf(bid))) return bOf(bid); continue; }
-            for (const ki of Object.keys(j.inputs || {})) if (S.res[ki] < 5 && R[ki].p <= 0.01) { const r = plan(ki, depth + 1); if (r) return r; }
+            for (const ki of Object.keys(j.inputs || {})) if (S.res[ki] < AT(S, "inputMin") && R[ki].p <= AT(S, "flowMin")) { const r = plan(ki, depth + 1); if (r) return r; }
         }
         return null;
     };
@@ -286,17 +325,18 @@ function producePlan(S, R) { // build what a wanted resource, or a locked techno
         if (depth > 3) return null;
         const c = costOf(S, b);
         for (const k in c) {
-            if (S.res[k] >= c[k] || R[k].p > 0.01) continue;
+            if (S.res[k] >= c[k] || R[k].p > AT(S, "flowMin")) continue;
             const pb = plan(k, 0); return pb && pb.id !== b.id ? viable(pb, depth + 1) : null;
         }
         return b;
     };
-    for (const k of keys) { if (!R[k] || S.res[k] >= w[k] || R[k].p > 0.01) continue; const b = plan(k, 0), v = b && viable(b, 0); if (v) return { b: v }; }
+    for (const k of keys) { if (!R[k] || S.res[k] >= w[k] || R[k].p > AT(S, "flowMin")) continue; const b = plan(k, 0), v = b && viable(b, 0); if (v) return { b: v }; }
     // technologies still locked behind a building count (e.g. a second farm)
     const terms = c => !c ? [] : c.all || c.any ? (c.all || c.any).flatMap(terms) : c.building !== undefined && S.bld[c.building] < c.gte ? [c.building] : [];
     for (const q of G.techs) { if (S.unlocked["tech:" + q.id]) continue; for (const bid of terms(q.requires)) if (S.unlocked["bld:" + bid] && canPlace(S, bOf(bid))) { const v = viable(bOf(bid), 0); if (v) return { b: v }; } }
-    if (getIdle(S) > Math.max(5, S.pop * 0.05) && !((S.auto || {}).claim && claimOk(S) && (expandOf(S).spare ?? 2) >= 4)) for (const k of keys) { // (an Expansive or Land-hungry settlement spends on land first) hands with nothing to do and a wanted good still short: the job that makes it is out of slots, so build another of its building
-        if (!R[k] || S.res[k] >= w[k] * 1.5 || netOf(R, k) > 0.05) continue;
+    const idleCall = Math.max(AT(S, "produceIdleMin"), S.pop * AT(S, "produceIdleFrac")), hardIdle = getIdle(S) > idleCall * AT(S, "produceHardIdle");
+    if (getIdle(S) > idleCall && !((S.auto || {}).claim && claimOk(S) && (expandOf(S).spare ?? 2) >= 4)) for (const k of keys) { // (an Expansive or Land-hungry settlement spends on land first) hands with nothing to do and a wanted good still short: the job that makes it is out of slots, so build another of its building
+        if (!R[k] || S.res[k] >= w[k] * AT(S, "produceWantMult") || (netOf(R, k) > AT(S, "produceNetMin") && !hardIdle)) continue;
         for (const j of G.jobs) {
             if (!j.outputs[k] || !j.slots || !S.unlocked["job:" + j.id] || S.jobs[j.id] < slotCap(S, j)) continue;
             if (Object.keys(j.inputs || {}).some(ki => S.res[ki] < 5)) continue; // starved of an input: more slots would not help
@@ -309,7 +349,7 @@ function producePlan(S, R) { // build what a wanted resource, or a locked techno
 
 function buyBuilding(S, b, reserve, R) { // build it if affordable, otherwise earmark its cost so lower priorities do not spend it
     const c = costOf(S, b);
-    if (afford1(S, c, 1.1) && keeps(S, c, reserve)) return autoDo(S, () => build(S, b.id));
+    if (afford1(S, c, AT(S, "cushion")) && keeps(S, c, reserve)) return autoDo(S, () => build(S, b.id));
     addReserve(S, reserve, c, R); return false;
 }
 
@@ -320,7 +360,7 @@ function welfarePlan(S) { // the building that best lifts the gauge whose target
     if (!gauge) return null;
     let best = null, top = 0;
     G.buildings.filter(b => b.auto !== false && S.unlocked["bld:" + b.id] && canPlace(S, b)).forEach(b => {
-        const gain = b.effects.reduce((a, e) => a + (e.type === "gauge" && e.resource === gauge.id ? e.value : 0), 0), sc = gain / (1 + sum(costOf(S, b)) / 200);
+        const gain = b.effects.reduce((a, e) => a + (e.type === "gauge" && e.resource === gauge.id ? e.value : 0), 0), sc = gain / (1 + sum(costOf(S, b)) / AT(S, "welfareCostDiv"));
         if (sc > top) { top = sc; best = b; }
     });
     return best;
@@ -433,7 +473,7 @@ function autoSea(S, R, rs) { // colonise by sea: build the first port when it is
     const X = expandOf(S), d = poolDef(colonyPool()), pi = poolInfo(S, colonyPool()), m = X.margin ?? 1.5;
     if (pi.free > 0) { // a boat is waiting: sail if the price is covered, otherwise save up for it (within reach), so land on foot does not spend it first
         if (afford1(S, tg.cost, m) && keeps(S, tg.cost, rs)) return expedition(S, tg.x, tg.y, tg.town);
-        if (Object.keys(tg.cost).every(k => S.res[k] >= tg.cost[k] * 0.3 || netOf(R, k) > 0.01)) addReserve(S, rs, tg.cost, R);
+        if (Object.keys(tg.cost).every(k => S.res[k] >= tg.cost[k] * AT(S, "reachFrac") || netOf(R, k) > AT(S, "flowMin"))) addReserve(S, rs, tg.cost, R);
         return false;
     }
     return pi.queued === 0 && pi.n < pi.cap && afford1(S, d.supply.cost, m) && keeps(S, d.supply.cost, rs) ? buildBoat(S) : false;

@@ -146,7 +146,7 @@ function surplusFloor(S) { // what a surplus-only job (a trader) leaves alone: w
 const jobStock = (S, j, k, flo) => j.surplusOnly ? Math.max(0, S.res[k] - (flo[k] || 0)) : S.res[k]; // how much of input k job j may use (flo: surplusFloor)
 
 function flows(S, dt) { // production/consumption per second for the next dt seconds
-    const R = {}, harvest = {}, paid = {}, T = {};
+    const R = {}, harvest = {}, paid = {}, T = {}, hv = {}; // hv: what deposit jobs take out, per resource, for step() to cut back when the store is full
     let sfl = null; // surplusFloor, worked out only if a surplus-only job has workers
     let gMult = 0, oMult = 0, satSum = 0, satN = 0;
     G.resources.forEach(r => R[r.id] = { p: 0, c: 0 });
@@ -197,12 +197,20 @@ function flows(S, dt) { // production/consumption per second for the next dt sec
         for (const k in j.outputs) {
             let o = n * j.outputs[k] * e * (1 + eff(S, "outputMult", k)) * om * wear;
             let kept = 1;
-            if (d) { const dens = DEP[j.deposit].regrow ? (d.cap > 0 ? d.amt / d.cap : 0) : (d.amt > 0 ? 1 : 0); o = d.cap > 0 ? Math.min(o * dens, d.amt / dt) : 0; harvest[j.deposit] = (harvest[j.deposit] || 0) + o; kept = haul(S, j.deposit).eff; }
+            if (d) { const dens = DEP[j.deposit].regrow ? (d.cap > 0 ? d.amt / d.cap : 0) : (d.amt > 0 ? 1 : 0); o = d.cap > 0 ? Math.min(o * dens, d.amt / dt) : 0; harvest[j.deposit] = (harvest[j.deposit] || 0) + o; kept = haul(S, j.deposit).eff; (hv[k] = hv[k] || []).push([j.deposit, o, o * kept]); }
             R[k].p += o * kept;
         }
         for (const k in j.inputs || {}) R[k].c += n * j.inputs[k] * e;
     });
-    return { R, harvest, paid, paidP, T, gMult, oMult, mood: satN ? satSum / satN : 1 };
+    return { R, harvest, hv, paid, paidP, T, gMult, oMult, mood: satN ? satSum / satN : 1 };
+}
+
+function foodFactor(S, R) { // how freely a settlement grows, 0 to 1: the food in store as seconds of what settlers eat (pop.fedFull seconds or more is full growth, pop.fedMin or fewer none), halved while food is being used faster than it is made
+    const P = G.pop, need = S.pop * (P.needs.food || 0); if (!(need > 0)) return 1;
+    const lo = P.fedMin ?? 0, hi = P.fedFull ?? 0; if (!(hi > lo)) return 1;
+    let f = clamp01((S.res.food / need - lo) / (hi - lo));
+    if (R && R.food && R.food.p - R.food.c < 0) f *= 0.5;
+    return f;
 }
 
 function trimJobs(S) {
@@ -214,7 +222,12 @@ function trimJobs(S) {
 }
 
 function step(S, dt) {
-    const { R, harvest, paid, paidP, gMult, mood } = flows(S, dt);
+    const { R, harvest, hv, paid, paidP, gMult, mood } = flows(S, dt);
+    for (const k in hv) { // a deposit must not be worked down for output the store has no room for: whatever the stockpile cannot take this step is left in the ground (the deposit's share first; farms and the like keep theirs)
+        const tot = hv[k].reduce((a, e) => a + e[2], 0); if (!(tot > 0)) continue;
+        const ex = (R[k].p - R[k].c) - (capOf(S, k) - S.res[k]) / dt; if (ex <= 1e-9) continue;
+        const keep = Math.max(0, 1 - ex / tot); hv[k].forEach(([d, h]) => { harvest[d] = Math.max(0, harvest[d] - h * (1 - keep)); });
+    }
     G.resources.forEach(r => { const x = R[r.id]; S.res[r.id] = Math.max(0, Math.min(S.res[r.id] + (x.p - x.c) * dt, capOf(S, r.id))); });
     const U = G.upkeep || { decay: 0.002, repair: 0.01 };
     G.buildings.forEach(b => { // unpaid upkeep wears a building type down; paid upkeep repairs it
@@ -247,8 +260,12 @@ function step(S, dt) {
     } else {
         S.starve = 0;
         if (S.pop < housing(S) && S.res.food >= G.pop.growthFoodMin) {
-            S.growth += G.pop.growthRate * dt * Math.max(0, 1 + gMult);
+            S.growth += (G.pop.growthRate + (G.pop.birthRate || 0) * S.pop) * foodFactor(S, R) * dt * Math.max(0, 1 + gMult); // newcomers (growthRate) plus births in proportion to the people already here (birthRate), both held back by a thin food store
             if (S.growth >= 1) { S.growth -= 1; S.pop++; log(S, "A new settler arrived at your camp.", true); }
+        }
+        if (G.pop.deathRate && S.pop > 1) { // natural deaths in proportion to the population, more of them when health is poor; deterministic like starvation
+            S.dying = (S.dying || 0) + G.pop.deathRate * S.pop * (1 + (G.pop.deathHealth || 0) * (1 - clamp01(S.gauge && Number.isFinite(S.gauge.health) ? S.gauge.health : 1))) * dt;
+            if (S.dying >= 1) { S.dying -= 1; if (S.pop > RUN(S).popFloor) { S.pop--; trimJobs(S); S.deaths = (S.deaths || 0) + 1; } }
         }
     }
 }
