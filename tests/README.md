@@ -29,6 +29,8 @@ If you change rules or balance on purpose, the hashes will differ; run `node tes
 - `tune.js`: the planners' tuning table (`AUTO_TUNE`): built-in values, overrides from game data and per settlement, and AI personalities carrying their own.
 - `packs.js`: packs (`mods.js`): manifest checks, merging data, overrides and the before/after events, params, the calendar, dated shocks, observing and fit error, and the macro pack run end to end.
 - `packpage.js`: the macro pack in the whole stub page (replaced rules, hidden panels, the Indicators panel, a save that records the pack).
+- `urlmods.js`: choosing mods from the address (`?mods=a,b`, `?mod=a&mod=b`, `?mods=` for none): the pure rule, refusal of anything but plain names, and the real page loader booting with and without them, with saves kept apart.
+- `importseries.js`: `tools/importseries.js`, a World Bank indicator CSV turned into a reference trend (row by code, missing years, `--rebase`, `--from`, refusals).
 - `towns.js`: the Town Hall (a second town: depot, housing, 12-tile spacing, never built by automation), founding a town by sea, and transport boats carrying goods home from colony land.
 - `waterclaim.js`: the on-foot limit on claiming water in a row (2 tiles, 4 with Seafaring; straits can be crossed, oceans cannot).
 - `save.js`: saves of another version, damaged or foreign files are refused with a reason; the unusable save is kept; JSON import replaces the game only when valid.

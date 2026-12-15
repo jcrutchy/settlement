@@ -22,26 +22,27 @@
             const app = document.getElementById("app");
             try {
                 const [css, ui, manifest] = await Promise.all(["style.css", "ui.html", "modules.json"].map(get));
-                const M = JSON.parse(manifest), core = M.core || [], mods = M.mods || [], isPack = m => !/\.js$/.test(m); // a mod is a script (one file) or a pack (a folder with a mod.json)
-                const jsMods = mods.filter(m => !isPack(m));
-                const code = await Promise.all([...core.map(get), ...jsMods.map(u => get(u).catch(e => { console.warn("mod not loaded: " + u + " (" + e.message + ")"); return null; }))]);
-                const text = {}; [...core, ...jsMods].forEach((n, i) => { text[n] = code[i]; });
+                const M = JSON.parse(manifest), core = M.core || [];
+                const code = await Promise.all(core.map(get));
                 const st = document.createElement("style"); st.textContent = css; document.head.append(st);
                 app.innerHTML = ui;
                 const run = (name, src) => { const sc = document.createElement("script"); sc.textContent = src + "\n//# sourceURL=" + name; document.body.append(sc); };
-                // classic scripts in manifest order, sharing one global scope: core modules first, then mods (a mod that fails to load is skipped)
-                core.forEach(n => run(n, text[n]));
+                // classic scripts in manifest order, sharing one global scope: the core modules first
+                core.forEach((n, i) => run(n, code[i]));
+                // then the mods: those listed under "mods" in modules.json, or, when the address has ?mods=a,b (or ?mod=a&mod=b), only those. A mod is a pack (a folder with a mod.json) or a script (name.js)
+                const pick = Settlement.pickMods(M.mods || [], typeof location !== "undefined" ? location.search : "");
+                Settlement.picked = pick; // (a second-screen window opened from this page is given the same ?mods=)
+                pick.rejected.forEach(n => console.warn("mod not loaded: " + n + " (a mod name is lower-case letters, digits, - or _, with .js for a single script)"));
                 const loadPack = async m => { // the manifest first, then every file it names; the pack's data and settings are registered before any of its scripts run
                     const url = m.endsWith("/mod.json") ? m : "mods/" + m.replace(/\/+$/, "") + "/mod.json", dir = url.slice(0, url.lastIndexOf("/") + 1), mf = JSON.parse(await get(url)), F = Settlement.packFiles(mf);
                     const all = fs => Promise.all(fs.map(f => get(dir + f))), got = { data: await all(F.data), styles: await all(F.styles), reference: {} };
-                    (await all(F.reference)).forEach((t, i) => { got.reference[F.reference[i]] = t; });
+                    (await Promise.all(F.reference.map(f => get(dir + f).catch(e => F.referenceOptional.includes(f) ? null : Promise.reject(e))))).forEach((t, i) => { if (t !== null) got.reference[F.reference[i]] = t; }); // an optional reference that is not there is left out
                     if (F.scenario.length) got.scenario = (await all(F.scenario))[0];
                     const scripts = await all(F.scripts), r = Settlement.addMod(mf, got); if (!r.ok) throw new Error(r.errors.join("; "));
                     F.scripts.forEach((f, i) => run(dir + f, scripts[i]));
                 };
-                for (const m of mods) {
-                    if (!isPack(m)) { if (text[m] !== null) run(m, text[m]); continue; }
-                    try { await loadPack(m); } catch (e) { console.warn("mod not loaded: " + m + " (" + e.message + ")"); }
+                for (const m of pick.list) {
+                    try { if (/\.js$/.test(m)) run(m, await get(m)); else await loadPack(m); } catch (e) { console.warn("mod not loaded: " + m + " (" + e.message + ")"); }
                 }
                 await Settlement.start();
             } catch (e) { app.textContent = "Could not load the game: " + e.message; }

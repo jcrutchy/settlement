@@ -116,7 +116,7 @@ function layoutEditor() { // where each panel sits: a column, the second screen,
 // --- NEW RUNS AND ENGINE EVENTS ---
 
 function newRun(seed, vals) { // a fresh run replaces the current one; the stats history starts again
-    H = null; localStorage.removeItem(HKEY); localStorage.removeItem(HKEY0); placing = selTile = null;
+    H = null; if (!(Settlement.activeIds && Settlement.activeIds().length)) { localStorage.removeItem(HKEY); localStorage.removeItem(HKEY0); } placing = selTile = null; // (a run with mods has no history of its own to clear)
     S = startNew(seed, S, vals); recenter();
 }
 Settlement.on("log", st => { if (st === S) renderLogs(); });

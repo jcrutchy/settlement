@@ -1,6 +1,6 @@
 "use strict";
 // Packs: mods described by a manifest (mods/<id>/mod.json). No DOM and no file access here: the host (the page loader, or a Node script) reads the files and hands
-// their text to Settlement.addMod(manifest, files); this module checks them, keeps what they carry, and answers questions about it. See "Modules and mods" in README.md.
+// their text to Settlement.addMod(manifest, files) (which packs to load is Settlement.pickMods: modules.json, or the address's ?mods=a,b); this module checks them, keeps what they carry, and answers questions about it. See "Modules and mods" in README.md.
 //
 // mod.json (api 1):
 //   id, name, description, version
@@ -13,7 +13,7 @@
 //   time         { "start": 1960, "secondsPerYear": 30 }     maps game seconds to a calendar date
 //   params       { "alpha": { "value": 0.3, "min": 0.1, "max": 0.6, "help": "..." } }   numbers a script reads (and a calibration run may change) with Settlement.param("<id>", "alpha")
 //   reference    [ { "id": "gdp", "file": "ref/gdp.csv", "name": "...", "unit": "...", "source": "...", "placeholder": true } ]   static reference trends: .csv (year,value) or .json ([[year, value], ...] or { points })
-//   charts       [ { "key": "gdp", "title": "World GDP", "ref": "gdp_index", "log": true } ]   what the Indicators panel draws: the series a script records with Settlement.observe(S, key, value), against a reference trend
+//   charts       [ { "key": "gdp", "title": "World GDP", "ref": "gdp_index", "log": true, "band": true } ]   what the Indicators panel draws: the series a script records with Settlement.observe(S, key, value) (or "keys": [...] for several lines), against a reference trend, with a projection band when "band" is set (Settlement.setBand)
 //   scenario     "scenario.json"     { "events": [ { "id", "name", "year", "duration", "effects": { "key": number }, "profile": "step" | "decay" | "ramp" } ] }: dated events a script reads with Settlement.shockAt(year, key)
 (() => {
     const packs = [], PARAMS = {}; // PARAMS: values set from outside (a calibration run), by "<pack>.<name>"
@@ -64,22 +64,22 @@
         }
         if (m.params !== undefined) {
             if (!isObj(m.params)) e.push("params must be an object");
-            else for (const k in m.params) { const p = m.params[k]; if (!isObj(p) || !num(p.value) || (p.min !== undefined && !num(p.min)) || (p.max !== undefined && !num(p.max)) || (num(p.min) && p.value < p.min) || (num(p.max) && p.value > p.max)) e.push(`params.${k} needs a number value inside its min and max`); }
+            else for (const k in m.params) { const p = m.params[k]; if (!isObj(p) || !num(p.value) || (p.min !== undefined && !num(p.min)) || (p.max !== undefined && !num(p.max)) || (num(p.min) && p.value < p.min) || (num(p.max) && p.value > p.max) || (p.fit !== undefined && typeof p.fit !== "boolean")) e.push(`params.${k} needs a number value inside its min and max (and fit, if given, true or false)`); }
         }
         if (m.reference !== undefined) {
             if (!Array.isArray(m.reference)) e.push("reference must be a list");
-            else m.reference.forEach((r, i) => { if (!isObj(r) || typeof r.id !== "string" || typeof r.file !== "string") e.push(`reference[${i}] needs an id and a file`); });
+            else m.reference.forEach((r, i) => { if (!isObj(r) || typeof r.id !== "string" || typeof r.file !== "string") e.push(`reference[${i}] needs an id and a file`); else if (r.optional !== undefined && typeof r.optional !== "boolean") e.push(`reference[${i}].optional must be true or false`); });
         }
         if (m.scenario !== undefined && typeof m.scenario !== "string") e.push("scenario must be a file name");
         if (m.charts !== undefined) {
             if (!Array.isArray(m.charts)) e.push("charts must be a list");
-            else m.charts.forEach((c, i) => { if (!isObj(c) || typeof c.key !== "string") e.push(`charts[${i}] needs a key (the name the script observes under)`); });
+            else m.charts.forEach((c, i) => { if (!isObj(c) || (typeof c.key !== "string" && !(Array.isArray(c.keys) && c.keys.length && c.keys.every(k => typeof k === "string")))) e.push(`charts[${i}] needs a key (or a list of keys): the name the script observes under`); });
         }
         return e;
     }
 
     const files = m => ({ // the files a manifest names, for a host to fetch (paths relative to the manifest)
-        data: (m.data && m.data.files) || [], scripts: m.scripts || [], styles: m.styles || [], reference: (m.reference || []).map(r => r.file), scenario: m.scenario ? [m.scenario] : []
+        data: (m.data && m.data.files) || [], scripts: m.scripts || [], styles: m.styles || [], reference: (m.reference || []).map(r => r.file), referenceOptional: (m.reference || []).filter(r => r.optional).map(r => r.file), scenario: m.scenario ? [m.scenario] : []
     });
 
     function addMod(manifest, got) { // got: { data: [text], styles: [text], reference: { file: text }, scenario: text }; returns { ok, errors }
@@ -88,7 +88,7 @@
         const pack = { id: manifest.id, manifest, data: [], styles: got.styles || [], series: {}, events: [], mode: manifest.data ? manifest.data.mode : null };
         try {
             pack.data = (got.data || []).map((t, i) => { const j = JSON.parse(t); if (!isObj(j)) throw new Error(`${manifest.data.files[i]} is not an object`); return j; });
-            (manifest.reference || []).forEach(r => { const pts = parseSeries((got.reference || {})[r.file], r.file); pack.series[r.id] = { id: r.id, name: r.name || r.id, unit: r.unit || "", source: r.source || "", placeholder: !!r.placeholder, points: pts }; });
+            (manifest.reference || []).forEach(r => { const txt = (got.reference || {})[r.file]; if (txt === undefined || txt === null) { if (r.optional) return; throw new Error(`reference file ${r.file} is missing`); } const pts = parseSeries(txt, r.file); pack.series[r.id] = { id: r.id, name: r.name || r.id, unit: r.unit || "", source: r.source || "", placeholder: !!r.placeholder, points: pts }; });
             if (manifest.scenario) { const sc = JSON.parse(got.scenario); pack.events = (sc.events || []).map((ev, i) => { if (!isObj(ev) || !Number.isFinite(ev.year) || !isObj(ev.effects)) throw new Error(`scenario event ${i} needs a year and effects`); return { id: ev.id || "ev" + i, name: ev.name || ev.id || "event " + i, year: ev.year, duration: Number.isFinite(ev.duration) && ev.duration > 0 ? ev.duration : 1, effects: ev.effects, profile: ev.profile || "step" }; }); }
         } catch (e) { return { ok: false, errors: [e.message] }; }
         packs.push(pack);
@@ -108,6 +108,16 @@
     const S0 = Settlement;
     S0.packs = packs;
     S0.mergeData = mergeData; S0.checkPack = check; S0.packFiles = files; S0.addMod = addMod; S0.modData = modData; S0.parseSeries = parseSeries;
+    S0.pickMods = (listed, search) => { // which mods to load: those listed in modules.json, unless the address says ?mods=a,b (or ?mod=a&mod=b), which replaces that list (?mods= with nothing means none)
+        const q = []; String(search || "").replace(/^\?/, "").split("&").filter(Boolean).forEach(kv => { const i = kv.indexOf("="), dec = t => { try { return decodeURIComponent(t.replace(/\+/g, " ")); } catch (e) { return t; } }; q.push([dec(i < 0 ? kv : kv.slice(0, i)), i < 0 ? "" : dec(kv.slice(i + 1))]); });
+        if (!q.some(([k]) => k === "mods" || k === "mod")) return { list: listed, source: "modules.json", rejected: [] };
+        const list = [], rejected = [];
+        q.filter(([k]) => k === "mods" || k === "mod").flatMap(([, v]) => v.split(",")).map(t => t.trim()).filter(Boolean).forEach(n => { // only names under mods/: no paths, no other sites
+            if (!/^[a-z0-9_-]+(\.js)?$/.test(n)) rejected.push(n); else { const m = n.endsWith(".js") ? "mods/" + n : n; if (!list.includes(m)) list.push(m); }
+        });
+        return { list, source: "url", rejected };
+    };
+    S0.storageSuffix = () => packs.length ? "_" + packs.map(p => p.id).join("+") : ""; // saves and the like are kept apart per set of packs, so switching with ?mods= never overwrites another game
     S0.modOf = id => packs.find(p => p.id === id) || null;
     S0.activeIds = () => packs.map(p => p.id);
     S0.packCheck = S => { const a = JSON.stringify(S.packs || []), b = JSON.stringify(S0.activeIds()); return a === b ? null : (S.packs && S.packs.length ? `it was saved with the mods ${S.packs.join(", ")}` : "it was saved without mods") + (S0.activeIds().length ? `, and this page runs ${S0.activeIds().join(", ")}` : ", and this page runs none"); };
@@ -118,9 +128,9 @@
 
     // parameters: the manifest's value unless one was set from outside (a calibration run)
     S0.param = (id, name) => { const p = S0.modOf(id), d = p && p.manifest.params && p.manifest.params[name]; if (!d) return undefined; const o = PARAMS[id + "." + name]; return o !== undefined ? o : d.value; };
-    S0.paramList = id => { const p = S0.modOf(id), ps = (p && p.manifest.params) || {}; return Object.keys(ps).map(k => ({ name: k, value: S0.param(id, k), min: ps[k].min, max: ps[k].max, help: ps[k].help || "" })); };
-    S0.setParams = (id, o) => { for (const k in o) { const p = S0.modOf(id), d = p && p.manifest.params && p.manifest.params[k]; if (!d || !Number.isFinite(o[k])) continue; PARAMS[id + "." + k] = Math.max(d.min ?? -Infinity, Math.min(d.max ?? Infinity, o[k])); } };
-    S0.resetParams = id => { for (const k in PARAMS) if (!id || k.startsWith(id + ".")) delete PARAMS[k]; };
+    S0.paramList = id => { const p = S0.modOf(id), ps = (p && p.manifest.params) || {}; return Object.keys(ps).map(k => ({ name: k, value: S0.param(id, k), min: ps[k].min, max: ps[k].max, fit: ps[k].fit !== false, help: ps[k].help || "" })); }; // fit: false marks a param a tuning run should leave alone (a switch, not a quantity to fit)
+    S0.setParams = (id, o) => { S0.clearBands(); for (const k in o) { const p = S0.modOf(id), d = p && p.manifest.params && p.manifest.params[k]; if (!d || !Number.isFinite(o[k])) continue; PARAMS[id + "." + k] = Math.max(d.min ?? -Infinity, Math.min(d.max ?? Infinity, o[k])); } };
+    S0.resetParams = id => { S0.clearBands(); for (const k in PARAMS) if (!id || k.startsWith(id + ".")) delete PARAMS[k]; };
 
     // the calendar: game seconds to a date, by the last pack that declares a time
     S0.timeCfg = () => { let t = null; packs.forEach(p => { if (p.manifest.time) t = p.manifest.time; }); return t; };
@@ -130,6 +140,14 @@
     // reference trends
     S0.reference = id => { for (const p of packs) if (p.series[id]) return p.series[id]; return null; };
     S0.charts = () => packs.flatMap(p => p.manifest.charts || []);
+    // projection bands: what a script computed for the future, [[year, low, middle, high], ...] under a key (drawn by the Indicators panel; not saved, recomputed when needed)
+    const BANDS = {}; let BSRC = null, computing = false;
+    S0.setBand = (key, rows) => { if (rows) BANDS[key] = rows; else delete BANDS[key]; };
+    S0.bandSource = fn => { BSRC = fn; }; // a pack gives a function that works the bands out (by Settlement.setBand); it runs the first time one is asked for, so starting a game costs nothing
+    S0.clearBands = () => { for (const k in BANDS) delete BANDS[k]; }; // after a param changes or a game starts or loads, the bands are out of date
+    S0.bandOf = key => { if (!BANDS[key] && BSRC && !computing) { computing = true; try { BSRC(); } finally { computing = false; } } return BANDS[key] || null; };
+    // projectors: a pack registers Settlement.projector("<id>", fn) so a tool (tools/runmod.js --project) can ask it for an ensemble of runs without going through the page
+    const PROJ = {}; S0.projector = (id, fn) => { PROJ[id] = fn; }; S0.project = (id, o) => { if (!PROJ[id]) throw new Error(`pack ${id} has no projector`); return PROJ[id](o || {}); };
     S0.referenceIds = () => packs.flatMap(p => Object.keys(p.series));
     S0.refAt = (id, year) => { const r = S0.reference(id); if (!r || !r.points.length) return undefined; const a = r.points; if (year < a[0][0] || year > a[a.length - 1][0]) return undefined; let i = 0; while (i < a.length - 2 && a[i + 1][0] < year) i++; const [x0, y0] = a[i], [x1, y1] = a[Math.min(i + 1, a.length - 1)]; return x1 === x0 ? y0 : y0 + (y1 - y0) * (year - x0) / (x1 - x0); };
 

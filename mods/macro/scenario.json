@@ -1,22 +1,62 @@
 {
- "_note": "Dated shocks. The effect sizes are rough assumptions for the model to be calibrated against, not measurements. tfp: added to productivity growth per year; capital: share of the capital stock lost per year; labour: added to labour growth per year.",
+ "_note": "Dated shocks: assumptions for the model to be tuned against, not measurements. Keys: tfp (added to productivity growth per year), demand (pushes the output gap per year), inflation (added to inflation while it lasts), capital (share of capital lost per year), labour (added to labour growth per year); a ':adv', ':chn' or ':row' suffix aims one at a bloc, and a shock aimed at a bloc spills over to the others by the model's 'spill' param.",
  "events": [
+  {
+   "id": "glf1960",
+   "name": "Great Leap Forward famine (China)",
+   "year": 1960,
+   "duration": 2.5,
+   "effects": {
+    "demand:chn": -0.1,
+    "tfp:chn": -0.03
+   }
+  },
   {
    "id": "oil1973",
    "name": "Oil shock",
    "year": 1973.8,
    "duration": 2,
    "effects": {
-    "tfp": -0.02
+    "demand": -0.02,
+    "tfp": -0.008,
+    "inflation": 0.035
    }
   },
   {
    "id": "oil1979",
-   "name": "Second oil shock and tightening",
-   "year": 1979.5,
-   "duration": 3.5,
+   "name": "Second oil shock",
+   "year": 1979.3,
+   "duration": 2,
    "effects": {
-    "tfp": -0.012
+    "tfp": -0.004,
+    "inflation": 0.03
+   }
+  },
+  {
+   "id": "volcker",
+   "name": "Disinflation: tight money in the advanced economies",
+   "year": 1980.5,
+   "duration": 2.5,
+   "effects": {
+    "demand:adv": -0.025
+   }
+  },
+  {
+   "id": "chinareform",
+   "name": "China's reform and opening",
+   "year": 1978.5,
+   "duration": 38,
+   "effects": {
+    "tfp:chn": 0.02
+   }
+  },
+  {
+   "id": "ussr1991",
+   "name": "Collapse of the Soviet bloc",
+   "year": 1990.5,
+   "duration": 3,
+   "effects": {
+    "demand:row": -0.03
    }
   },
   {
@@ -25,7 +65,8 @@
    "year": 1997.5,
    "duration": 1.5,
    "effects": {
-    "tfp": -0.006
+    "demand:row": -0.02,
+    "demand:chn": -0.005
    }
   },
   {
@@ -34,16 +75,16 @@
    "year": 2001,
    "duration": 1.5,
    "effects": {
-    "tfp": -0.006
+    "demand:adv": -0.012
    }
   },
   {
-   "id": "boom2003",
-   "name": "Trade and emerging-market boom",
-   "year": 2003,
-   "duration": 5,
+   "id": "wto2001",
+   "name": "China joins the WTO",
+   "year": 2001.9,
+   "duration": 9,
    "effects": {
-    "tfp": 0.006
+    "tfp:chn": 0.006
    }
   },
   {
@@ -52,25 +93,35 @@
    "year": 2008.5,
    "duration": 1.5,
    "effects": {
-    "tfp": -0.035
+    "demand": -0.03,
+    "tfp": -0.004
    }
   },
   {
    "id": "covid2020",
-   "name": "Pandemic",
+   "name": "Pandemic lockdowns",
    "year": 2020.1,
-   "duration": 1,
+   "duration": 0.6,
    "effects": {
-    "tfp": -0.06
+    "demand": -0.12
    }
   },
   {
-   "id": "rebound2021",
+   "id": "rebound2020",
    "name": "Reopening rebound",
-   "year": 2021.1,
-   "duration": 1,
+   "year": 2020.7,
+   "duration": 0.8,
    "effects": {
-    "tfp": 0.05
+    "demand": 0.1
+   }
+  },
+  {
+   "id": "infl2021",
+   "name": "Post-pandemic inflation surge",
+   "year": 2021.5,
+   "duration": 2,
+   "effects": {
+    "inflation": 0.03
    }
   }
  ]

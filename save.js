@@ -1,7 +1,9 @@
 "use strict";
 // Saving and the secret-gist sync.
 
-const KEY = "settlement_save_v2", CREDS = "settlement_gist_creds", FILE = "settlement_save.json";
+const KEY0 = "settlement_save_v2", CREDS = "settlement_gist_creds", FILE0 = "settlement_save.json";
+let KEY = KEY0, FILE = FILE0;
+function useSaveKeys() { const sfx = Settlement.storageSuffix ? Settlement.storageSuffix() : ""; KEY = KEY0 + sfx; FILE = sfx ? FILE0.replace(/\.json$/, sfx + ".json") : FILE0; } // a game started with mods is kept (here and in the gist) apart from the plain game
 
 const creds = () => JSON.parse(localStorage.getItem(CREDS) || "{}");
 

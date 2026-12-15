@@ -74,6 +74,8 @@ Settlement.panel = def => { // registering an id again replaces the earlier pane
     return def;
 };
 
+const modsQuery = () => Settlement.picked && Settlement.picked.source === "url" ? "&mods=" + encodeURIComponent(Settlement.picked.list.join(",")) : ""; // a window opened from here runs the same mods when they were chosen in the address
+
 const panelOn = p => (!p.when || p.when()) && (!Settlement.feature || Settlement.feature("panel." + p.id) !== false); // a pack can take a panel off the page (features: { "panel.war": false })
 
 const panelOf = id => PANELS.find(p => p.id === id && panelOn(p));
@@ -136,12 +138,12 @@ function panelFold(id) {
 }
 
 function popOut(ids) { // a second window showing just these panels
-    const w = window.open(location.pathname + "?panels=" + ids.join(","), "settlement-" + ids.join("-"), "popup,width=460,height=760");
+    const w = window.open(location.pathname + "?panels=" + ids.join(",") + modsQuery(), "settlement-" + ids.join("-"), "popup,width=460,height=760");
     if (!w) log(S, "The browser blocked the new window. Allow pop-ups for this page and try again.");
 }
 
 function openSecondScreen() { // a second window showing everything placed on "Second screen"
-    const w = window.open(location.pathname + "?screen=2", "settlement-screen2", "popup,width=900,height=800");
+    const w = window.open(location.pathname + "?screen=2" + modsQuery(), "settlement-screen2", "popup,width=900,height=800");
     if (!w) log(S, "The browser blocked the new window. Allow pop-ups for this page and try again.");
 }
 

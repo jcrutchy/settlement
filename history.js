@@ -53,12 +53,14 @@ function warSample(S) { // the HWAR columns
 }
 
 function saveWars(S) { // the war records for the stats page; removed when there is nothing to show
+    if (Settlement.activeIds && Settlement.activeIds().length) return;
     const names = {}; (S.rivals || []).forEach((r, i) => names[i + 1] = r.name);
     const cur = Object.keys(S.war || {}).map(p => Object.assign({ pid: +p, name: names[p] || "a neighbour" }, S.war[p])), log = S.warLog || [];
     try { if (cur.length || log.length) localStorage.setItem(WKEY, JSON.stringify({ seed: S.seed, game: Math.round(S.time), cur, log })); else localStorage.removeItem(WKEY); } catch (e) { /* storage full */ }
 }
 
 function sampleHist(force) {
+    if (Settlement.activeIds && Settlement.activeIds().length) return; // the stats page shows the plain game; a run with mods leaves its history alone
     const now = Date.now();
     if (!force && now - lastSample < HSTEP) return;
     lastSample = now; ensureHist();

@@ -51,7 +51,7 @@ const pageParams = () => typeof location !== "undefined" && typeof URLSearchPara
 
 async function init() {
     const q = pageParams(); if (q.has("screen") || q.has("panels")) return startSatellite(); // a second-screen window: shows a copy of the game, never runs it
-    { const base = await (await fetchFresh("gamedata.json")).text(); loadData(Settlement.modData ? Settlement.modData(base) : base); } if (Settlement.injectStyles) Settlement.injectStyles(); await loadMapList();
+    { const base = await (await fetchFresh("gamedata.json")).text(); loadData(Settlement.modData ? Settlement.modData(base) : base); } if (Settlement.injectStyles) Settlement.injectStyles(); useSaveKeys(); await loadMapList();
     document.title = G.meta.title; $("game-h1").textContent = G.meta.title;
     S = loadLocal();
     if (S && S.map) await ensureMap(S.map); // a failure here stops the start-up with a message and leaves the save untouched

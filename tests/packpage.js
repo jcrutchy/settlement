@@ -13,6 +13,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); 
     ok(run("Settlement.year(S)") > 1979.9, "the page loop runs the model by itself (" + run("Settlement.year(S).toFixed(1)") + ")");
     const svg = run("document.getElementById('ind-body').innerHTML");
     ok(/<svg/.test(svg) && /polyline/.test(svg) && /placeholder data/.test(svg), "the Indicators panel draws the model against the reference and says the reference is a placeholder");
+    ok(/<polygon/.test(svg) && /shaded: 10th to 90th percentile/.test(svg), "it draws the projection band and says what the shading is");
+    ok((svg.match(/<svg/g) || []).length === 5 && /Advanced/.test(svg) && /China/.test(svg), "it draws all five charts, the shares chart with a legend");
     ok(run("Settlement.styleTexts().some(t => /#toggle-auto-btn/.test(t)) && typeof Settlement.injectStyles === 'function'"), "a pack's styles and hidden selectors are handed to the page");
     run("saveLocal()"); const saved = run("localStorage.getItem(KEY)");
     ok(saved && JSON.parse(saved).packs[0] === "macro", "a save records the pack it was made with");
