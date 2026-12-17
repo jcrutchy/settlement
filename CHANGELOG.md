@@ -11,10 +11,33 @@ New Painted options, all in the Display panel (grouped as Terrain, Light and tim
 - **Day and night** (`daynight`: off, or a 24, 12 or 6 minute day): worked out from `S.time`, so a saved game, a second screen and the catch-up after being away agree and nothing is stored. The tint (orange at dusk, blue at night) is one multiplied fill laid over the cached picture, and **lights** (`lights`, on) glow from buildings, the town centre and as a soft pool round each town. The tint changes smoothly and costs one fill; only the sun's hourly step repaints the cached picture.
 - **Seasons** (`seasons`: off, or a 60, 20 or 8 minute year): autumn browns the grass and turns the oaks, winter whitens land (forest least, plains most), puts snow on pines, oaks and peaks and pales the sea, and spring greens things. The year starts in early spring. The picture repaints a twelfth of a year at a time.
 - **Oaks and taller, more varied buildings** (`tall`, on): about four in ten forest trees are round-crowned oaks that follow the seasons; town houses, libraries, stone houses, foundries and kilns are taller, stores and looms wider, and foundries and kilns have a chimney (with smoke when zoomed in).
-- **Cottages round towns** (`village`, on): small houses on free, level land held by a settlement, thinning with distance from its towns. How far they reach grows with the square root of the population, in steps of half a tile and then a whole one, so the picture repaints only when a town has grown a step. Neighbours' towns grow too.
+- **Cottages round towns** (`village`, on): small houses on free, level land held by a settlement, thinning with distance from its towns. How far they reach grows with the square root of the population, in steps (half a tile, then a tile, then two tiles from 12, never past 16) and only ever grows, so the picture repaints only when a town has grown a step (changed after the first real-browser grab: see Performance). Neighbours' towns grow too.
 - The mechanism: `atmosphere()`, `drawAtmosphere()` and `atmoTick()` in `ui-map.js`; `world.atmosphere()` and `world.settlements()` for renderers; the sun, season and town radius (in steps) in the cache key; and Display options that can be lists (`type: "select"`) and fold-out groups (`group`). Tests: `tests/atmosphere.js` and the new cases in `tests/renderers.js`. Not yet seen in a real browser.
 
 ## Performance
+
+### Measured in a real browser, Dec 17 2026 (a long game, `?perf`)
+
+A game 6523 minutes (108.7 h) old on the real Earth map (Mercator), seed 21742358, 5024 tiles owned and 1337 free, 8 neighbours, after about 0.7 minutes of page time, in Chrome. Milliseconds, average and worst of the last two minutes:
+
+| phase | avg | max |
+|---|---|---|
+| tick (the whole one-second step) | 228.2 | 739.1 |
+| advance (engine, neighbours, trade, war) | 146.4 | 713.5 |
+| renderAll (rebuild every panel) | 99.8 | 219.4 |
+| mapBase (repaint of the cached map picture) | 85.4 | 379.1 |
+| atmo (the new once-a-second sun and season check) | 31.4 | 420.6 |
+| save | 16.2 | 16.2 |
+| renderDynamic (the numbers) | 12.1 | 30.1 |
+| auto | 9.2 | 240.4 |
+| mapDraw | 5.5 | 60.6 |
+| history, link | 0.4, 0.0 | 7.1, 0.1 |
+
+The timer ran 278.5 ms late on average (725 max); 72 fps; 31 long tasks totalling 11.6 s in the 42 s window (28% of the time). The map picture was rebuilt whole 14 times, slid twice, patched 13 times and drawn 386 times. DOM nodes 3743 (no growth), heap 72.5 MB (falling, so collected), storage 2350 KB (no growth), history rows 360/288/41, 20 log lines, no wars.
+
+What it says: the cost is scale, not a leak. `advance` at 5024 tiles and eight neighbours is about 13 times the 4 h, one-neighbour figure below (11 ms) for about 9 times the tiles and 8 times the neighbours; `renderAll` was 3 ms in a 2 h game and is 100 ms here; and the map was rebuilt about every 3 seconds, far more often than the once a second the cache was built for.
+
+**The `atmo` row was a regression from the light and life update, and is fixed.** Two causes. `settlements()` found each town with `towns()`, which looks at every owned tile, for all nine settlements, on every call (once a second from `atmoTick`, and twice per map draw). And the cottages' reach, from the town's population in steps, was in the cached picture's key, so a town's population wobbling across a step (settlers dying and being born) changed the key and repainted the whole map, charged to `atmo` (420 ms at worst), over and over. Now the town positions are cached until `mapSig()` changes, a town's reach only ever grows and is capped at 16 tiles (and moves in steps of two from 12), and `?perf` shows a row per panel (`p:<id>`) and one for `flows`, with the 20 costliest rows on the overlay (Copy has them all). The 14 rebuilds are probably not all from this; a second grab will show how many were.
 
 ### Measured in Node, Dec 17 2026
 
@@ -29,7 +52,7 @@ Relaxed game, seed 1, every automation on, one rival, headless: the cost of a ga
 | 3 h | 2220 | 401 | 13 |
 | 4 h | 3054 | 535 | 11 |
 
-The cost plateaus at about 1% of a core a second, and the save is 74 KB at 4 h. **Offline catch-up** (`advance`, without automation, at a 2 h game): 0.4 s for 10 minutes away, 1.4 s for an hour and 5.0 s for the full 8 hours (`maxOfflineSec`), all of it a synchronous freeze of the main thread when the tab comes back. A CPU profile of 600 ticks of a 1.5 h game: `eff()` and its helpers about 24% of the tick (it re-sums every building, tech and policy effect on each call), the hauling rebuild (`haul`, `terrainAt`, `dist`, `dterr`) about 12%, and `log()` about 2% (a `toLocaleTimeString` per line, even when quiet). Note that `strength()` reads `S.cond`, which wears every step for buildings with upkeep, so the effect totals are not constant between builds: a cache has to keep the upkeep-free part keyed on `S.rev` and recompute the rest.
+With one neighbour the cost plateaus at about 1% of a core a second, and the save is 74 KB at 4 h (the real-browser grab above, at 108 h with eight neighbours, is 13 times that). **Offline catch-up** (`advance`, without automation, at a 2 h game): 0.4 s for 10 minutes away, 1.4 s for an hour and 5.0 s for the full 8 hours (`maxOfflineSec`), all of it a synchronous freeze of the main thread when the tab comes back. A CPU profile of 600 ticks of a 1.5 h game: `eff()` and its helpers about 24% of the tick (it re-sums every building, tech and policy effect on each call), the hauling rebuild (`haul`, `terrainAt`, `dist`, `dterr`) about 12%, and `log()` about 2% (a `toLocaleTimeString` per line, even when quiet). Note that `strength()` reads `S.cond`, which wears every step for buildings with upkeep, so the effect totals are not constant between builds: a cache has to keep the upkeep-free part keyed on `S.rev` and recompute the rest.
 
 ### Earlier measurements and work
 

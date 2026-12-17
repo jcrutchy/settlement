@@ -1,7 +1,7 @@
 "use strict";
 // Performance overlay. Add ?perf to the page address (index.html?perf) and a small panel shows what the page costs, so a laggy long game can be measured
 // on any device without DevTools. Without ?perf this file does nothing: PERF.t(name, fn) just calls fn.
-//   phases   how long each part of the one-second loop takes (last, average and worst of the last two minutes), and the whole tick
+//   phases   how long each part of the one-second loop takes (last, average and worst of the last two minutes), and the whole tick; rows p:<id> are single panels, flows the rates (the overlay shows the 20 costliest, Copy has all)
 //   late     how far behind the one-second timer runs: if this grows, the page is too busy to keep up (that is what lag feels like)
 //   fps      frames a second the browser actually draws; long tasks = stalls of 50 ms or more
 //   map      mapDraw is every repaint of the map canvas, mapBase only the repaints of the cached picture (see ui-map.js); the counters show how many
@@ -54,7 +54,7 @@ const PERF = (() => {
     }
 
     function draw() {
-        const r = report(), rows = Object.keys(r.phasesMs).sort((a, b) => r.phasesMs[b].avg - r.phasesMs[a].avg).map(k => {
+        const r = report(), rows = Object.keys(r.phasesMs).sort((a, b) => r.phasesMs[b].avg - r.phasesMs[a].avg).slice(0, 20).map(k => {
             const s = r.phasesMs[k]; return `${k.padEnd(13)}${s.avg.toFixed(1).padStart(6)} avg ${s.max.toFixed(1).padStart(6)} max`;
         });
         const gr = r.growth, gx = k => (gr[k] > 0 ? "+" : "") + (gr[k] ?? 0);

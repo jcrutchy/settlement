@@ -83,7 +83,7 @@ const WORLD = { // the read-only view of the game that renderers draw from
     layer: (w, h) => mkLayer(w, h), // an offscreen canvas of w x h device pixels, or null where the page cannot make one
     glyph: (text, size) => glyph(text, size), // a small cached bitmap { cv, w, h } of an emoji or letter (drawing text is much slower than drawing a bitmap), or null
     atmosphere: () => ATMO, // { sh: { dx, dy } | null (where a shadow of unit height falls, in tiles; null at night), season: { ss, warm, snow, spring } | null, night, hour }: see atmosphere() below
-    settlements: () => { const out = []; const add = (st, pid) => towns(st).forEach((t, i) => out.push({ x: t.x, y: t.y, pid, r: qRadius(Math.sqrt(Math.max(0, st.pop || 0)) / 3 * (i ? 0.7 : 1)) })); add(S, 0); (S.rivals || []).forEach((r, i) => add(r.st, i + 1)); return out; } // every town, with how far its cottages reach, in tiles
+    settlements: () => settlementList() // every town, with how far its cottages reach, in tiles
 };
 
 const GLY = new Map();
@@ -115,7 +115,24 @@ let ATMO = null; // the atmosphere the map was last drawn with
 const smooth01 = v => { v = v < 0 ? 0 : v > 1 ? 1 : v; return v * v * (3 - 2 * v); };
 const bump = (f, c, r) => { const d = Math.abs(f - c), e = Math.min(d, 1 - d); return smooth01(1 - e / r); }; // 1 at c, 0 at r away, round the year
 const lerp3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-const qRadius = v => v < 6 ? Math.round(v * 2) / 2 : Math.round(v); // how far a town's cottages reach, in steps of half a tile and then of a whole one
+const qRadius = v => v < 6 ? Math.round(v * 2) / 2 : v < 12 ? Math.round(v) : Math.min(16, Math.round(v / 2) * 2); // how far a town's cottages reach: steps of half a tile, then a tile, then two, and never past 16 (beyond that every free tile near the town has its cottages already)
+
+// Where the towns are, kept until the tiles or buildings change (towns() looks at every owned tile, and a late game has thousands, for nine settlements), and how far each one's cottages reach.
+// A reach only ever grows: settlers dying and being born would otherwise carry a town back and forth over a step, and every crossing changes the cached picture's key and repaints the whole map.
+let SETL = { S: null, sig: "", list: [] }, VR = new Map(), VRS = null;
+function settlementList() {
+    const sig = mapSig();
+    if (SETL.S !== S || SETL.sig !== sig) {
+        const list = [], add = (st, pid) => towns(st).forEach((t, i) => list.push({ x: t.x, y: t.y, pid, i }));
+        add(S, 0); (S.rivals || []).forEach((r, i) => add(r.st, i + 1)); SETL = { S, sig, list };
+    }
+    if (VRS !== S) { VR.clear(); VRS = S; }
+    return SETL.list.map(t => {
+        const st = t.pid ? (S.rivals[t.pid - 1] || {}).st : S, k = t.pid + ":" + t.i;
+        const r = Math.max(VR.get(k) || 0, st ? qRadius(Math.sqrt(Math.max(0, st.pop || 0)) / 3 * (t.i ? 0.7 : 1)) : 0); VR.set(k, r);
+        return { x: t.x, y: t.y, pid: t.pid, r };
+    });
+}
 
 function atmosphere(opts) {
     const o = opts || {}, dl = DAYLEN[o.daynight] || 0, yl = YEARLEN[o.seasons] || 0, t = (typeof S !== "undefined" && S && S.time) || 0;

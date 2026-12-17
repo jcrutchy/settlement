@@ -39,6 +39,9 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); 
 
     run("S.pop = 0"); const k0 = at({}, 0).bkey; run("S.pop = 150"); const k1 = at({}, 0).bkey; run("S.pop = 150.4"); const k2 = at({}, 0).bkey; run("S.pop = 1500"); const k3 = at({}, 0).bkey;
     ok(k0 !== k1 && k1 === k2 && k1 !== k3, "town size is in the key in steps, so cottages repaint the map only when a town has grown a step");
+    run("S.pop = 30"); const k4 = at({}, 0).bkey; ok(k4 === k3, "a town that shrinks (settlers die faster than they are born) keeps its cottages: the key, and so the picture, does not flap across a step");
+    run("S.pop = 400000"); const k5 = at({}, 0).bkey; run("S.pop = 9000000"); ok(k5 !== k4 && at({}, 0).bkey === k5, "and a huge town stops at a reach of 16, so a late game does not keep repainting the map as it grows");
+    ok(run("qRadius(13)") === 14 && run("qRadius(40)") === 16, "reach goes in steps of two tiles from 12, and no further than 16");
     ok(at({ village: false }, 0).bkey === "fixed", "and is left out when cottages are switched off");
     ok(JSON.parse(run(`JSON.stringify(WORLD.settlements().map(s => s.pid + ":" + s.r))`)).length >= 1 && run("qRadius(1.2)") === 1 && run("qRadius(1.3)") === 1.5 && run("qRadius(8.4)") === 8, "town radius is quantised to half a tile, then a whole one");
 

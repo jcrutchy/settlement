@@ -149,8 +149,9 @@ function openSecondScreen() { // a second window showing everything placed on "S
 
 // --- RENDERING ---
 
+const timed = (name, fn) => typeof PERF !== "undefined" ? PERF.t(name, fn) : fn(); // ?perf shows what each panel costs (rows "p:<id>")
 function runPanel(p, fn, arg) { // one panel failing (a broken mod, say) must not stop the others
-    try { fn.call(p, arg); } catch (e) { if (!p.error) console.error(`Settlement: panel "${p.id}" failed`, e); p.error = e; }
+    timed("p:" + p.id, () => { try { fn.call(p, arg); } catch (e) { if (!p.error) console.error(`Settlement: panel "${p.id}" failed`, e); p.error = e; } });
 }
 
 function renderAll() { // the structure of everything on screen, then the numbers
@@ -160,7 +161,7 @@ function renderAll() { // the structure of everything on screen, then the number
 }
 
 function renderDynamic() { // the numbers, refreshed every tick without touching the controls
-    const r = flows(S, 1);
+    const r = timed("flows", () => flows(S, 1));
     renderAlert(r.R);
     PANELS.forEach(p => { if (p.mounted && p.update) runPanel(p, p.update, r); });
     listFilterApply(); // keep any typed filter applied to the refreshed lists
