@@ -76,11 +76,20 @@ function clearCreds() { // so the token need not stay on a shared or borrowed co
 
 const gistHeaders = c => ({ Authorization: `Bearer ${c.token}`, Accept: "application/vnd.github+json" });
 
-async function gistGet(c) {
+async function gistGet(c) { // the save in the gist, or null if there is none yet
     const r = await fetch(`https://api.github.com/gists/${c.gistId}`, { headers: gistHeaders(c) });
     if (!r.ok) throw new Error("HTTP " + r.status);
     const f = (await r.json()).files[FILE];
-    return f && f.content ? JSON.parse(f.content) : null;
+    if (!f) return null;
+    let text = f.content;
+    if (f.truncated) { // the API gives at most 1 MB of a file and cuts the rest off (a long game is bigger than that); the whole file is at raw_url. A secret gist's address is its own key, so no token is sent:
+        // that would make the browser ask the host's permission first, which it may not give.
+        const rr = await fetch(f.raw_url);
+        if (!rr.ok) throw new Error(`the cloud save is over 1 MB and could not be fetched in full (HTTP ${rr.status}); Export saves it to a file`);
+        text = await rr.text();
+    }
+    if (!text) return null;
+    try { return JSON.parse(text); } catch (e) { throw new Error(`the cloud save could not be read (${e.message})`); }
 }
 
 // Conflict rule: rev counts player actions. cloudRev = the rev we last pulled/pushed.

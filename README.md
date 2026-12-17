@@ -31,7 +31,7 @@ Progress saves in your browser automatically. To play on several devices:
 2. Create a GitHub token that can read and write gists.
 3. Open **Cloud Sync** in the game, paste both, then use **Push** on one device and **Pull** on another.
 
-The token and gist ID are stored only in that browser's local storage. Each save carries a revision counter that goes up with every player action. If the cloud has progress from another device that this one hasn't seen, Push asks before overwriting, and the automatic push when you leave the tab skips instead of overwriting.
+The token and gist ID are stored only in that browser's local storage. Each save carries a revision counter that goes up with every player action. If the cloud has progress from another device that this one hasn't seen, Push asks before overwriting, and the automatic push when you leave the tab skips instead of overwriting. GitHub's API returns at most 1 MB of a file and cuts the rest off; a long game is bigger than that (a 100 hour game is over 2 MB), so a file marked truncated is fetched whole from its raw address instead. Over 10 MB a gist file can only be fetched with git, which this does not do; Export saves a game to a file whatever its size.
 
 ## Project layout
 

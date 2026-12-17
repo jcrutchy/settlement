@@ -2,6 +2,10 @@
 
 What was done and measured, with the numbers behind it, moved out of [ROADMAP.md](ROADMAP.md) so that stays short and forward-looking. Dates are 2026.
 
+## Cloud sync: saves over 1 MB (Dec 2026)
+
+A long game (108 h, 5024 tiles, eight neighbours: about 2.3 MB saved) failed to push with "Push failed: Unexpected end of JSON input". Cause: GitHub's gist API returns at most 1 MB of a file and marks it `truncated`; the check that runs before every push (is the cloud ahead of this device?) parsed the cut-off text, and so did Pull. Writing is not limited the same way. Now `gistGet` fetches the whole file from `raw_url` when it is truncated (sending no token, so the browser makes no preflight request) and says in plain words when it cannot read what it got. Still open: every push downloads the whole cloud save to compare revisions, and a gist file over 10 MB cannot be fetched this way at all. Compressing the save (the browser's `CompressionStream`, JSON compresses about tenfold) or keeping a small second file with just the revision would fix both; not done. Tests: the gist cases in `tests/save.js`, with a fake `fetch`.
+
 ## Graphics: light and life for the Painted renderer (Dec 2026)
 
 New Painted options, all in the Display panel (grouped as Terrain, Light and time, Life). The ones that only add detail are on by default; day and night and seasons are off, because they change the look of the whole map.
