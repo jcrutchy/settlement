@@ -18,7 +18,23 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); 
     }
     for (const o of [{ scenery: false }, { shadows: false }, { texture: false }, { soft: false }, { territory: false }, { icons: false, outlines: false }]) { bad = 0; draw("painted", 20, o); draw("classic", 24, o); if (bad) break; }
     ok(bad === 0, "every option, on and off, draws cleanly");
-    layers = false; bad = 0; images = 0; calls = 0; draw("painted", 20); draw("painted", 8); draw("classic", 24);
+    // light and life: hill shading, shadows cast from the sun, oaks, taller buildings, cottages round a town, and the sun and season arriving from world.atmosphere()
+    for (const o of [{ relief: false }, { sunshadows: false }, { tall: false }, { village: false }, { lights: false }, { daynight: "fast", seasons: "fast" }]) { bad = 0; draw("painted", 12, o); draw("painted", 20, o); draw("painted", 40, o); if (bad) break; }
+    ok(bad === 0, "the new light and life options, on and off, draw cleanly");
+    const atmo = (o, t) => run(`S.time = ${t}; ATMO = atmosphere(${JSON.stringify(o)})`), both = { daynight: "normal", seasons: "normal" };
+    bad = 0; for (const t of [0, 180, 360, 540, 700, 1000]) { atmo(both, t); for (const z of [10, 16, 30]) draw("painted", z, both); }
+    ok(bad === 0, "draws cleanly at every hour of the day and season of the year, with the sun, autumn colour and snow in");
+    const calcs = (o, t) => { atmo(o, t); calls = 0; draw("painted", 30, o); return calls; };
+    run("S.time = 0"); const flat = calcs({ sunshadows: false }, 0), cast = calcs({ sunshadows: true }, 0);
+    ok(cast > flat, `shadows cast from the sun add shapes the flat ones do not (${flat} -> ${cast} calls)`);
+    const noon = calcs({ daynight: "normal" }, 180), night = calcs({ daynight: "normal" }, 540);
+    ok(noon > night, `no shadows are cast at night (${noon} -> ${night} calls)`);
+    run("S.pop = 0"); const bare = calcs({ village: true }, 0); run("S.pop = 600"); const built = calcs({ village: true }, 0), none = calcs({ village: false }, 0);
+    ok(built > bare && built > none, `cottages appear round the town as its population grows and not when switched off (${bare} -> ${built}, off ${none})`);
+    run("S.pop = 20");
+    const winter = calcs({ seasons: "normal" }, 1000), summer = calcs({ seasons: "normal" }, 300);
+    ok(winter > 0 && summer > 0, "winter and summer both draw");
+    layers = false; bad = 0; images = 0; calls = 0; atmo(both, 540); draw("painted", 20, both); draw("painted", 20); draw("painted", 8); draw("classic", 24);
     ok(bad === 0 && calls > 200 && images === 0, "with no offscreen canvas both renderers still draw (flat colours, text for emoji)");
     layers = true;
     // a selected tile and a pending move are drawn by the renderer when it is drawn live (the cached path draws the box itself)

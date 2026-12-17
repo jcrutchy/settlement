@@ -81,7 +81,9 @@ const WORLD = { // the read-only view of the game that renderers draw from
     terrainGrid: (x0, y0, w, h) => terrainGrid(x0, y0, w, h), // { ids, idx }: terrain ids in index order and a Uint8Array of indexes, row-major from (x0, y0)
     foreignList: () => { const out = []; (S.rivals || []).forEach((r, i) => owned(r.st).forEach(t => out.push({ x: t.x, y: t.y, b: t.b, pid: i + 1, name: r.name, color: r.color, icon: r.icon }))); return out; }, // every tile another settlement holds
     layer: (w, h) => mkLayer(w, h), // an offscreen canvas of w x h device pixels, or null where the page cannot make one
-    glyph: (text, size) => glyph(text, size) // a small cached bitmap { cv, w, h } of an emoji or letter (drawing text is much slower than drawing a bitmap), or null
+    glyph: (text, size) => glyph(text, size), // a small cached bitmap { cv, w, h } of an emoji or letter (drawing text is much slower than drawing a bitmap), or null
+    atmosphere: () => ATMO, // { sh: { dx, dy } | null (where a shadow of unit height falls, in tiles; null at night), season: { ss, warm, snow, spring } | null, night, hour }: see atmosphere() below
+    settlements: () => { const out = []; const add = (st, pid) => towns(st).forEach((t, i) => out.push({ x: t.x, y: t.y, pid, r: qRadius(Math.sqrt(Math.max(0, st.pop || 0)) / 3 * (i ? 0.7 : 1)) })); add(S, 0); (S.rivals || []).forEach((r, i) => add(r.st, i + 1)); return out; } // every town, with how far its cottages reach, in tiles
 };
 
 const GLY = new Map();
@@ -96,7 +98,86 @@ function glyph(text, size) {
 
 const curRenderer = () => RENDERERS[SETTINGS.render.renderer];
 
-const optsOf = rd => Object.fromEntries((rd.options || []).map(o => [o.id, ((SETTINGS.render.options[SETTINGS.render.renderer] || {})[o.id]) ?? o.default]));
+const optsOf = rd => Object.fromEntries((rd.options || []).map(o => { // a saved choice that is no longer on offer (an option that changed from a checkbox to a list, say) falls back to the default
+    let v = (SETTINGS.render.options[SETTINGS.render.renderer] || {})[o.id];
+    if (o.type === "select" && !(o.choices || []).some(c => c[0] === v)) v = undefined;
+    return [o.id, v ?? o.default];
+}));
+
+// --- ATMOSPHERE: the sun, the time of day and the season ---
+// Renderers that offer the options daynight (off | slow | normal | fast: how many real minutes a day lasts), seasons (off | slow | normal | fast: how long a year lasts), village and lights get
+// this from world.atmosphere(). Everything is read from the game clock (S.time), so a saved game, a second screen and the catch-up after being away all agree, and nothing is stored.
+// The sun and season are quantised (an hour of sun, a twelfth of a year, a step of town radius) so the cached picture is repainted only when one of them moves a step; the tint and the
+// lights, which change smoothly, are drawn over the cached picture (drawAtmosphere) and cost one fill.
+const DAYLEN = { off: 0, slow: 1440, normal: 720, fast: 360 }, YEARLEN = { off: 0, slow: 3600, normal: 1200, fast: 480 }; // seconds of game time
+const SUN_STILL = { dx: 0.34, dy: 0.26 }; // where shadows fall (per unit of height, in tiles) when the sun does not move: to the south-east, as maps are usually lit
+let ATMO = null; // the atmosphere the map was last drawn with
+const smooth01 = v => { v = v < 0 ? 0 : v > 1 ? 1 : v; return v * v * (3 - 2 * v); };
+const bump = (f, c, r) => { const d = Math.abs(f - c), e = Math.min(d, 1 - d); return smooth01(1 - e / r); }; // 1 at c, 0 at r away, round the year
+const lerp3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const qRadius = v => v < 6 ? Math.round(v * 2) / 2 : Math.round(v); // how far a town's cottages reach, in steps of half a tile and then of a whole one
+
+function atmosphere(opts) {
+    const o = opts || {}, dl = DAYLEN[o.daynight] || 0, yl = YEARLEN[o.seasons] || 0, t = (typeof S !== "undefined" && S && S.time) || 0;
+    const a = { on: false, night: 0, glow: 0, tint: [1, 1, 1], sh: SUN_STILL, season: null, hour: -1, bkey: "", tkey: "" };
+    let bk = [], dayTint = [1, 1, 1];
+    if (dl) {
+        const hour = (6 + 24 * t / dl) % 24, e = Math.sin(Math.PI * (hour - 6) / 12); // the sun rises at 6, is highest at 12 and sets at 18; e is its height (negative below the horizon)
+        const night = smooth01((0.12 - e) / 0.37), dusk = Math.max(0, 1 - Math.abs(e) / 0.3) * (1 - 0.6 * night);
+        dayTint = lerp3(lerp3([1, 1, 1], [1, 0.76, 0.58], dusk), [0.36, 0.43, 0.7], night);
+        a.on = true; a.hour = hour; a.night = night; a.glow = o.lights === false ? 0 : night;
+        const step = Math.floor(hour), em = Math.sin(Math.PI * (step + 0.5 - 6) / 12); // shadows follow the sun an hour at a time
+        if (step >= 6 && step < 18 && em > 0.05) { const az = (90 + 180 * (step + 0.5 - 6) / 12) * Math.PI / 180, L = Math.min(1.8, Math.max(0.35, 0.45 / (em + 0.08))); a.sh = { dx: -Math.sin(az) * L, dy: Math.cos(az) * L }; bk.push("d" + step); }
+        else { a.sh = null; bk.push("dn"); }
+    }
+    let seasonTint = [1, 1, 1];
+    if (yl) {
+        const ss = Math.floor(((t / yl + 0.04) % 1) * 12), f = (ss + 0.5) / 12; // a twelfth of a year at a time; the year starts in early spring
+        const warm = bump(f, 0.64, 0.17), snow = bump(f, 0.91, 0.16), spring = bump(f, 0.12, 0.12);
+        a.on = true; a.season = { ss, warm, snow, spring }; bk.push("s" + ss);
+        seasonTint = lerp3(lerp3([1, 1, 1], [1, 0.93, 0.84], warm * 0.7), [0.88, 0.94, 1], snow * 0.8);
+    }
+    a.tint = [dayTint[0] * seasonTint[0], dayTint[1] * seasonTint[1], dayTint[2] * seasonTint[2]];
+    if (o.village !== false && typeof WORLD !== "undefined" && WORLD.settlements) bk.push("v" + WORLD.settlements().map(s => s.r).join(","));
+    if (!dl) bk.push("fixed");
+    a.bkey = bk.join("|");
+    a.tkey = a.on ? a.tint.map(v => Math.round(v * 60)).join(",") + "|" + Math.round(a.glow * 20) : "off";
+    return a;
+}
+
+function drawAtmosphere(c, W, H, a, lights) { // the time of day and the season as one multiplied wash over the picture, then the glow of the towns and windows at night
+    if (!a || !a.on) return;
+    const t = a.tint;
+    if (t[0] < 0.995 || t[1] < 0.995 || t[2] < 0.995) { c.save(); c.globalCompositeOperation = "multiply"; c.fillStyle = `rgb(${Math.round(t[0] * 255)},${Math.round(t[1] * 255)},${Math.round(t[2] * 255)})`; c.fillRect(0, 0, W, H); c.restore(); }
+    if (lights && a.glow > 0.05) drawLights(c, W, H, a.glow);
+}
+
+const GLOW = new Map();
+function glowSprite(size, warm) { // a soft round light, kept per size
+    const k = Math.round(size / 4) * 4 + "|" + warm; let g = GLOW.get(k);
+    if (g !== undefined) return g;
+    const dpr = window.devicePixelRatio || 1, px = Math.max(8, Math.round(size * dpr)), cv = mkLayer(px, px);
+    if (cv) { const x = cv.getContext("2d"), r = px / 2, gr = x.createRadialGradient(r, r, 0, r, r, r); gr.addColorStop(0, warm ? "rgba(255,214,140,.6)" : "rgba(255,226,170,.42)"); gr.addColorStop(0.45, warm ? "rgba(255,170,70,.24)" : "rgba(255,190,100,.16)"); gr.addColorStop(1, "rgba(255,150,50,0)"); x.fillStyle = gr; x.fillRect(0, 0, px, px); g = cv; } else g = null;
+    if (GLOW.size > 40) GLOW.clear();
+    GLOW.set(k, g); return g;
+}
+function drawLights(c, W, H, glow) {
+    const z = zoom, ww = W / 2, hh = H / 2; c.save(); c.globalCompositeOperation = "lighter"; c.globalAlpha = Math.min(1, glow);
+    const put = (x, y, size, warm) => { const px = (x - cam.x) * z + ww, py = (y - cam.y) * z + hh; if (px < -size || py < -size || px > W + size || py > H + size) return; const g = glowSprite(size, warm); if (g) c.drawImage(g, px - size / 2, py - size / 2, size, size); };
+    if (z >= 9) {
+        const lit = st => { for (const t of owned(st)) if (t.b && !/farm|field/.test(t.b)) put(t.x + 0.5, t.y + 0.55, z * (t.b === "center" ? 2.4 : 1.2), t.b === "center" ? 1 : 0); };
+        lit(S); (S.rivals || []).forEach(r => lit(r.st));
+    }
+    c.globalAlpha = Math.min(1, glow) * 0.6; for (const s of WORLD.settlements()) put(s.x + 0.5, s.y + 0.5, z * (3 + s.r * 2), 0); // the glow of a whole town, which grows with it
+    c.restore();
+}
+
+let ATMOK = "";
+function atmoTick() { // once a second: when the time of day or the season has moved enough to show, redraw the map (the cached picture is repainted only if the sun or season stepped)
+    const rd = curRenderer(); if (!rd || typeof document === "undefined" || document.hidden) return;
+    const a = atmosphere(optsOf(rd)), k = a.bkey + "#" + a.tkey;
+    if (k !== ATMOK) { ATMOK = k; drawMap(); }
+}
 
 async function useRenderer() { // load the selected renderer script on first use; fall back to classic if it can't be loaded
     const id = SETTINGS.render.renderer;
@@ -246,7 +327,8 @@ function patchBase(rd, opts, dpr, sig) { // tiles or buildings changed: repaint 
 
 function paintBase(c, rd, W, H, dpr) { // draws the renderer's picture through the cache; false if there is no offscreen canvas (the caller then draws live)
     const L = baseLayout(W, H, dpr), opts = optsOf(rd), sig = mapSig();
-    const key = [SETTINGS.render.renderer, JSON.stringify(opts), L.Wp, L.Hp, dpr, placing, WSEED, WMAPID, WWRAP ? 1 : 0, waterMax(S)].join("|"); // everything but the tiles and the camera
+    ATMO = atmosphere(opts);
+    const key = [SETTINGS.render.renderer, JSON.stringify(opts), L.Wp, L.Hp, dpr, placing, WSEED, WMAPID, WWRAP ? 1 : 0, waterMax(S), ATMO.bkey].join("|"); // everything but the tiles and the camera (the sun, season and town sizes are in it, in steps)
     const same = BASE.cv && BASE.S === S && BASE.dpr === dpr && BASE.Wp === L.Wp && BASE.Hp === L.Hp && BASE.key === key;
     const hold = same && !BASE.force && BASE.zoom !== zoom && BASE.zoom / zoom < 2 && zoom / BASE.zoom < 2 && typeof setTimeout === "function"; // the zoom changed and nothing else did
     let fresh = same && BASE.zoom === zoom; // can the cached picture be brought up to date without repainting it all?
@@ -295,11 +377,13 @@ function drawMap() {
         if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; } // keep the bitmap in step with the displayed size, or tiles stretch
         const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0);
         zoom = clampZoom(zoom); // a smaller map, or the endless one, after a world view
-        if (zoom < ZFAR) { drawFar(c, W, Hh); MAPSEEN = mapSig(); return; }
+        if (zoom < ZFAR) { drawFar(c, W, Hh); drawAtmosphere(c, W, Hh, atmosphere(optsOf(rd)), false); MAPSEEN = mapSig(); return; }
         if (rd.animated || !paintBase(c, rd, W, Hh, dpr)) {
+            ATMO = atmosphere(optsOf(rd));
             rd.draw({ ctx: c, W, H: Hh, cam, zoom, time: performance.now() / 1000, world: WORLD, opts: optsOf(rd) });
+            drawAtmosphere(c, W, Hh, ATMO, true);
             if (rd.animated) { /* the renderer draws the selection itself */ } else drawSelection(c, W, Hh);
-        } else drawSelection(c, W, Hh);
+        } else { drawAtmosphere(c, W, Hh, ATMO, true); drawSelection(c, W, Hh); }
         if (flowsOn()) drawFlows(c, W, Hh);
         drawSea(c, W, Hh);
         MAPSEEN = mapSig();

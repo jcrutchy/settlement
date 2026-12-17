@@ -9,6 +9,9 @@
 //   3. objects   trees, peaks, ore and buildings, sorted by their base so near ones overlap far ones; fewer strokes per object when zoomed out
 //   4. territory what you do not hold is dimmed; neighbours are washed with their colour; your border glows
 // Everything with one fill style is gathered into a single path, so the cost follows how much is on screen, not how many tiles.
+// Options for light and life (see the options list at the foot): hill shading (relief from the terrain heights, lit from the north-west), shadows cast away from the sun, oaks among the pines, taller and
+// more varied buildings, cottages that spread round a town as its population grows, and, from world.atmosphere(), the season (autumn colour, winter snow). The time of day itself (the tint at night,
+// the lights) is not drawn here: the game lays it over the cached picture, so a day passing never repaints the map.
 (window.SettlementRenderers = window.SettlementRenderers || {}).painted = (() => {
     const hash = (x, y, s) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(s, 1274126177); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
     const hexRGB = new Map();
@@ -21,6 +24,27 @@
     const roofOf = id => ROOF[id] || (ROOF[id] = `hsl(${Math.floor(hash(id.length, id.charCodeAt(0), 9) * 360)},45%,45%)`);
     const SAND = "#d8cb9f", SANDRGB = [216, 203, 159], DEEP = [38, 84, 130];
     const WATER_LEVEL = [1.16, 1.02, 0.88]; // water colour at 1, 2 and 3 or more tiles from land
+    const KIND = { plain: 0, claybank: 0, forest: 1, hills: 2, orebed: 2, desert: 3, ice: 3 }; // how a terrain takes the seasons (anything else counts as plain)
+    const TALL = { townhouse: 1.35, library: 1.5, stonehouse: 1.25, foundry: 1.2, kiln: 1.1 }, WIDE = { storehouse: 1.25, granary: 1.25, loom_house: 1.15, stonehouse: 1.1 }, CHIM = { foundry: 1, kiln: 1, stonehouse: 1 };
+    const COT = ["#b4553a", "#a8453a", "#9c4a2f", "#c9a14a", "#7a4b34", "#8a6a3a"]; // roofs of the cottages round a town
+    const mix = (a, b, t) => a + (b - a) * t, c255 = v => v < 0 ? 0 : v > 255 ? 255 : Math.round(v);
+    const AUTUMN = [196, 112, 36], BARE = [122, 110, 96], SNOWC = [236, 241, 247];
+    const LF = new Map();
+    function leaf(hex, f, se, hardy) { // a leaf colour for the season: autumn turns it, winter strips it; evergreens (hardy near 1) hardly change
+        if (!se) return shade(hex, f);
+        const key = hex + "|" + Math.round(f * 50) + "|" + se.ss + "|" + hardy; let v = LF.get(key); if (v) return v;
+        const aw = se.warm * (1 - hardy) * 0.9, bare = se.snow * (1 - hardy) * 0.8; let [r, g, b] = rgb(hex);
+        r = mix(r, AUTUMN[0], aw); g = mix(g, AUTUMN[1], aw); b = mix(b, AUTUMN[2], aw); r = mix(r, BARE[0], bare); g = mix(g, BARE[1], bare); b = mix(b, BARE[2], bare);
+        if (LF.size > 600) LF.clear();
+        LF.set(key, v = `rgb(${c255(r * f)},${c255(g * f)},${c255(b * f)})`); return v;
+    }
+    function seasonRGB(out, r, g, b, kind, se) { // land colour for the season (kind: 0 plain, 1 forest, 2 hills and ore, 3 desert and ice): autumn browns the grass, spring greens it, snow whitens it
+        const aw = se.warm * [0.5, 0.42, 0.15, 0.06][kind], sn = se.snow * [0.8, 0.55, 0.65, 0.15][kind], sp = se.spring * (kind < 2 ? 0.1 : 0);
+        r = mix(r, AUTUMN[0] * 0.85, aw); g = mix(g, AUTUMN[1] * 0.85, aw); b = mix(b, AUTUMN[2] * 0.85, aw);
+        r = mix(r, SNOWC[0], sn); g = mix(g, SNOWC[1], sn); b = mix(b, SNOWC[2], sn);
+        out[0] = r * (1 - sp * 0.3); out[1] = g * (1 + sp); out[2] = b * (1 - sp * 0.3);
+    }
+    const ellOn = (g, x, y, rx, ry) => { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill(); };
 
     // Trees and peaks come in a few look-alike variants, so each is painted once per zoom onto a small bitmap and then stamped (one drawImage) instead of being drawn again for every one.
     const dprOf = () => (typeof window !== "undefined" && window.devicePixelRatio) || 1;
@@ -29,15 +53,28 @@
         let e = SPR.get(key); if (e !== undefined) return e;
         const d = dprOf(), cv = world.layer ? world.layer(Math.ceil(w * d), Math.ceil(h * d)) : null;
         if (cv) { const g = cv.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); paint(g); e = { cv, w: cv.width / d, h: cv.height / d }; } else e = null;
-        if (SPR.size > 120) SPR.clear();
+        if (SPR.size > 700) SPR.clear();
         SPR.set(key, e); return e;
     }
     const triOn = (g, ax, ay, bx, by, cx, cy) => { g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.lineTo(cx, cy); g.closePath(); g.fill(); };
-    function paintPine(g, cx, by, s, f, rich) {
+    function paintPine(g, cx, by, s, f, rich, se) {
         if (rich) {
             g.fillStyle = "#5a3c24"; g.fillRect(cx - s * 0.04, by - s * 0.16, s * 0.08, s * 0.16);
-            for (let k = 0; k < 3; k++) { const ty = by - s * 0.1 - k * s * 0.22, tw = s * (0.42 - k * 0.08), th = s * 0.36; g.fillStyle = shade("#2f6f3a", f * (0.82 + k * 0.14)); triOn(g, cx, ty - th, cx + tw, ty, cx - tw, ty); g.fillStyle = "rgba(255,255,255,.09)"; triOn(g, cx, ty - th, cx, ty, cx - tw, ty); }
-        } else { g.fillStyle = shade("#2f6f3a", f * 0.86); triOn(g, cx, by - s * 0.62, cx + s * 0.4, by - s * 0.1, cx - s * 0.4, by - s * 0.1); g.fillStyle = shade("#2f6f3a", f * 1.04); triOn(g, cx, by - s * 0.98, cx + s * 0.3, by - s * 0.42, cx - s * 0.3, by - s * 0.42); }
+            for (let k = 0; k < 3; k++) { const ty = by - s * 0.1 - k * s * 0.22, tw = s * (0.42 - k * 0.08), th = s * 0.36; g.fillStyle = leaf("#2f6f3a", f * (0.82 + k * 0.14), se, 0.9); triOn(g, cx, ty - th, cx + tw, ty, cx - tw, ty); g.fillStyle = "rgba(255,255,255,.09)"; triOn(g, cx, ty - th, cx, ty, cx - tw, ty);
+                if (se && se.snow > 0.15) { g.fillStyle = `rgba(244,247,250,${(se.snow * 0.85).toFixed(2)})`; triOn(g, cx, ty - th, cx + tw * 0.55, ty - th * 0.4, cx - tw * 0.55, ty - th * 0.4); } }
+        } else { g.fillStyle = leaf("#2f6f3a", f * 0.86, se, 0.9); triOn(g, cx, by - s * 0.62, cx + s * 0.4, by - s * 0.1, cx - s * 0.4, by - s * 0.1); g.fillStyle = leaf("#2f6f3a", f * 1.04, se, 0.9); triOn(g, cx, by - s * 0.98, cx + s * 0.3, by - s * 0.42, cx - s * 0.3, by - s * 0.42);
+            if (se && se.snow > 0.15) { g.fillStyle = `rgba(244,247,250,${(se.snow * 0.8).toFixed(2)})`; triOn(g, cx, by - s * 0.98, cx + s * 0.16, by - s * 0.7, cx - s * 0.16, by - s * 0.7); } }
+    }
+    function paintOak(g, cx, by, s, f, rich, se) { // a round-crowned tree: it turns in autumn and stands bare in winter
+        const col = m => leaf("#4a8f3c", f * m, se, 0), bare = se && se.snow > 0.5;
+        g.fillStyle = "#5a3c24"; g.fillRect(cx - s * 0.05, by - s * 0.32, s * 0.1, s * 0.32);
+        if (bare && rich) { g.strokeStyle = "#5a3c24"; g.lineWidth = Math.max(1, s * 0.05); g.beginPath(); g.moveTo(cx, by - s * 0.3); g.lineTo(cx - s * 0.22, by - s * 0.62); g.moveTo(cx, by - s * 0.3); g.lineTo(cx + s * 0.22, by - s * 0.64); g.moveTo(cx, by - s * 0.4); g.lineTo(cx, by - s * 0.74); g.stroke(); }
+        g.globalAlpha = bare ? 0.5 : 1;
+        g.fillStyle = col(0.78); ellOn(g, cx - s * 0.17, by - s * 0.44, s * 0.26, s * 0.22); ellOn(g, cx + s * 0.17, by - s * 0.44, s * 0.26, s * 0.22);
+        g.fillStyle = col(1); ellOn(g, cx, by - s * 0.62, s * 0.3, s * 0.27);
+        if (rich) { g.fillStyle = col(1.18); ellOn(g, cx - s * 0.08, by - s * 0.7, s * 0.14, s * 0.11); }
+        g.globalAlpha = 1;
+        if (se && se.snow > 0.15) { g.fillStyle = `rgba(244,247,250,${(se.snow * 0.8).toFixed(2)})`; ellOn(g, cx, by - s * 0.82, s * 0.22, s * 0.07); }
     }
     function paintPeak(g, cx, by, s, snow) {
         const ay = by - s * 0.9;
@@ -89,11 +126,13 @@
         else if (world.foreign) for (let i = 0; i < n; i++) if (!O[i]) { const f = world.foreign(x0 + i % w, y0 + ((i / w) | 0)); if (f) { F[i] = f; fl.push(Object.assign({ x: x0 + i % w, y: y0 + ((i / w) | 0) }, f)); } }
         const own = (x, y) => !!(inR(x, y) ? O[(y - y0) * w + (x - x0)] : world.tile(x, y));
         const detail = z >= 9, rich = z >= 16, shadowsOn = opts.shadows;
+        const A = world.atmosphere ? world.atmosphere() : null, se = A && A.season || null, sun = shadowsOn && opts.sunshadows !== false && A ? A.sh : null, tall = opts.tall !== false, ssk = se ? se.ss : 0;
         // the same per-tile data on a grid with a one-tile border (stride pw), the edge tiles standing in for what lies beyond, so neighbours are index offsets
         const pw = w + 2, ph = h + 2, np = pw * ph, P = (tx, ty) => (ty + 1) * pw + tx + 1, idxp = new Uint8Array(np), wp = new Uint8Array(np), OFF8 = [-pw - 1, -pw, -pw + 1, -1, 1, pw - 1, pw, pw + 1];
         for (let ty = -1; ty <= h; ty++) { const sy = Math.min(h - 1, Math.max(0, ty)) * w, row = (ty + 1) * pw; for (let tx = -1; tx <= w; tx++) idxp[row + tx + 1] = idx[sy + Math.min(w - 1, Math.max(0, tx))]; }
         let anyWater = false; for (let p = 0; p < np; p++) if (isW[idxp[p]]) { wp[p] = 1; anyWater = true; }
-        const TC = TDs.map(t => rgb(t.color));
+        const TC = TDs.map(t => rgb(t.color)), KD = TDs.map(t => KIND[t.id] || 0), SC = [0, 0, 0];
+        const HV = TDs.map(t => t.water ? 0.42 : t.gen && t.gen.elev ? (t.gen.elev[0] + t.gen.elev[1]) / 2 : 0.5), relief = opts.relief !== false; // a height for each terrain, from its elevation range
 
         c.fillStyle = "#0b0d10"; c.fillRect(0, 0, W, H);
 
@@ -106,7 +145,12 @@
             for (let ty = -1; ty <= h; ty++) for (let tx = -1; tx <= w; tx++) {
                 const p = P(tx, ty);
                 if (wp[p]) { R[p] = SANDRGB[0]; G[p] = SANDRGB[1]; B[p] = SANDRGB[2]; continue; }
-                const c3 = TC[idxp[p]], f = 1 - vary / 2 + vary * hash(x0 + tx, y0 + ty, 1); R[p] = c3[0] * f; G[p] = c3[1] * f; B[p] = c3[2] * f;
+                const ii = idxp[p], c3 = TC[ii], f = 1 - vary / 2 + vary * hash(x0 + tx, y0 + ty, 1); let r = c3[0] * f, g = c3[1] * f, b = c3[2] * f;
+                if (se) { seasonRGB(SC, r, g, b, KD[ii], se); r = SC[0]; g = SC[1]; b = SC[2]; }
+                if (relief && p > pw + 1 && p < np - pw - 1) { // light from the north-west: ground that rises towards the south-east faces it and is brighter, ground that falls away is darker
+                    const rf = 1 + 0.7 * ((HV[idxp[p + pw + 1]] + HV[idxp[p + pw]] + HV[idxp[p + 1]]) - (HV[idxp[p - pw - 1]] + HV[idxp[p - pw]] + HV[idxp[p - 1]])) / 3; r *= rf; g *= rf; b *= rf;
+                }
+                R[p] = r; G[p] = g; B[p] = b;
             }
             for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++) {
                 const p = P(tx, ty); if (!wp[p]) { landOn[p] = 1; continue; }
@@ -173,6 +217,7 @@
             for (let ty = -1; ty <= h; ty++) for (let tx = -1; tx <= w; tx++) {
                 const p = P(tx, ty); if (!wp[p]) continue; const c3 = TC[idxp[p]], f = WATER_LEVEL[(dep[p] || 3) - 1] * (0.97 + 0.06 * hash(x0 + tx, y0 + ty, 12));
                 WR[p] = c3[0] * f; WG[p] = c3[1] * f; WB[p] = c3[2] * f; wOn[p] = 1;
+                if (se && se.snow > 0) { const ws = se.snow * 0.2; WR[p] = mix(WR[p], 205, ws); WG[p] = mix(WG[p], 222, ws); WB[p] = mix(WB[p], 236, ws); } // a cold, pale sea in winter
             }
             for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++) { // land beside water takes the water's colour, so the shore does not pull the water towards green
                 const p = P(tx, ty); if (wp[p]) continue; let r = 0, g = 0, b = 0, k = 0;
@@ -191,13 +236,20 @@
         }
 
         // 3) standing things, collected by row and sorted by baseline within it so nearer ones overlap farther ones; their shadows go down first, in one fill
-        const rows = new Array(h).fill(null), shp = [], small = z < 12, tb = [[], [], []], pb = []; // below zoom 12 trees and peaks are a few pixels: they are batched by shade, unsorted and without shadows
+        const rows = new Array(h).fill(null), shp = [], cast = [], small = z < 12, tb = [[], [], []], pb = []; // below zoom 12 trees and peaks are a few pixels: they are batched by shade, unsorted and without shadows
         const add = (ty, o) => { (rows[ty] || (rows[ty] = [])).push(o); };
-        const shadow = (cx, by, s) => { if (shadowsOn) shp.push(cx + s * 0.1, by, s * 0.32, s * 0.1); };
+        const shadow = (cx, by, s, hgt, wid) => { // a soft patch at the foot; with the sun on, also a shadow cast along it: a strip from the foot to where the top of an object hgt * s high would fall
+            if (!shadowsOn) return;
+            if (!sun || !hgt) { shp.push(cx + s * 0.1, by, s * 0.32, s * 0.1); return; }
+            shp.push(cx, by, s * 0.3, s * 0.09);
+            const L = s * hgt, tx = cx + sun.dx * L, ty = by + sun.dy * L, x0s = cx - wid, x1s = cx + wid, q0 = tx - wid * 0.6, q1 = tx + wid * 0.6;
+            if ((x1s - x0s) * (ty - by) >= 0) cast.push(x0s, by, x1s, by, q1, ty, q0, ty); else cast.push(x1s, by, x0s, by, q0, ty, q1, ty); // every strip clockwise, so overlapping ones do not cancel out
+            shp.push(tx, ty, wid * 0.85, wid * 0.55);
+        };
         const lists = [ol, fl];
         for (const L of lists) for (const o of L) { // [by, kind, cx, s, extra, id, px, py]
             if (!o.b || FIELD[o.b]) continue; const px = PX(o.x), py = PY(o.y), s = z * 0.82, cx = px + z * 0.5, by = py + z * 0.88;
-            if (detail && z >= 14) { shadow(cx, by, s * 1.1); add(o.y - y0, [by, 0, cx, s, 0, o.b, px, py]); } else add(o.y - y0, [by, 4, cx, s, 0, o.b, px, py]);
+            if (detail && z >= 14) { shadow(cx, by, s * 1.1, 0.75 * (tall && TALL[o.b] || 1), s * 0.34 * (tall && WIDE[o.b] || 1)); add(o.y - y0, [by, 0, cx, s, 0, o.b, px, py]); } else add(o.y - y0, [by, 4, cx, s, 0, o.b, px, py]);
         }
         if (detail && opts.scenery) {
             const kind = ids.map(id => id === "forest" ? 1 : id === "hills" ? 2 : id === "orebed" ? 3 : 0);
@@ -205,22 +257,42 @@
                 const i = ty * w + tx, k = kind[idx[i]]; if (!k) continue;
                 const x = x0 + tx, y = y0 + ty, px = PX(x), py = PY(y), o = O[i] || F[i], free = !(o && o.b);
                 if (k === 1 && small) { const cnt = (hash(x, y, 10) > 0.55 ? 3 : 2) - (free ? 0 : 1); for (let q = 0; q < cnt; q++) { const v = hash(x, y, 20 + q), f = 0.9 + 0.2 * ((v * 47.3) % 1); tb[f < 0.97 ? 0 : f < 1.03 ? 1 : 2].push(px + z * (0.2 + 0.6 * v), py + z * (0.45 + 0.5 * ((v * 13.7) % 1)), z * (0.85 + 0.3 * ((v * 29.1) % 1))); } } // one hash a tree is enough at this size
-                else if (k === 1) { const cnt = (hash(x, y, 10) > 0.55 ? 3 : 2) - (free ? 0 : 1); for (let q = 0; q < cnt; q++) { const cx = px + z * (0.2 + 0.6 * hash(x, y, 20 + q)), by = py + z * (0.45 + 0.5 * hash(x, y, 30 + q)), s = z * (0.85 + 0.3 * hash(x, y, 40 + q)), f = 0.9 + 0.2 * hash(x, y, 50 + q); shadow(cx, by, s); add(ty, [by, 1, cx, s, f]); } }
+                else if (k === 1) { const cnt = (hash(x, y, 10) > 0.55 ? 3 : 2) - (free ? 0 : 1); for (let q = 0; q < cnt; q++) { const cx = px + z * (0.2 + 0.6 * hash(x, y, 20 + q)), by = py + z * (0.45 + 0.5 * hash(x, y, 30 + q)), s = z * (0.85 + 0.3 * hash(x, y, 40 + q)), f = 0.9 + 0.2 * hash(x, y, 50 + q); const oak = tall && hash(x, y, 100 + q) < 0.4; shadow(cx, by, s, oak ? 0.85 : 1, s * (oak ? 0.24 : 0.17)); add(ty, [by, oak ? 6 : 1, cx, s, f]); } }
                 else {
                     const cnt = k === 3 ? 1 : (hash(x, y, 11) > 0.6 ? 2 : 1), k0 = k === 3 ? 0.75 : 1;
-                    for (let q = 0; q < cnt; q++) { const cx = px + z * (cnt === 1 ? 0.5 : 0.3 + 0.4 * q), by = py + z * (0.62 + 0.3 * hash(x, y, 60 + q)), s = z * k0 * (0.95 + 0.35 * hash(x, y, 70 + q)); if (small) pb.push(cx, by, s); else { shadow(cx, by, s * 1.2); add(ty, [by, 2, cx, s, s > z * 1.15 ? 1 : 0]); } }
+                    for (let q = 0; q < cnt; q++) { const cx = px + z * (cnt === 1 ? 0.5 : 0.3 + 0.4 * q), by = py + z * (0.62 + 0.3 * hash(x, y, 60 + q)), s = z * k0 * (0.95 + 0.35 * hash(x, y, 70 + q)); if (small) pb.push(cx, by, s); else { shadow(cx, by, s * 1.2, 0.8, s * 0.3); add(ty, [by, 2, cx, s, s > z * 1.15 ? 1 : 0]); } }
                     if (k === 3 && !small) for (let q = 0; q < 3; q++) { const cx = px + z * (0.2 + 0.6 * hash(x, y, 80 + q)), by = py + z * (0.75 + 0.2 * hash(x, y, 90 + q)); add(ty, [by, 3, cx, z * 0.07, 0]); }
                 }
             }
         }
+        if (opts.village !== false && world.settlements && z >= 10) { // cottages on free, level ground round each town, thinning out with distance; how far they reach grows with the town's population (world.settlements)
+            const SET = world.settlements(), ok = TDs.map(t => !t.water && t.id !== "forest" && t.id !== "hills" && t.id !== "orebed" && t.id !== "claybank" && t.id !== "ice");
+            const SLOT = [[0.27, 0.56], [0.74, 0.5], [0.5, 0.94]];
+            if (SET.length) for (const L of lists) for (const o of L) {
+                if (o.b || !ok[idx[(o.y - y0) * w + (o.x - x0)]]) continue;
+                const pid = o.pid || 0; let d = 1e9, r = 0; for (const t of SET) if (t.pid === pid) { const dd = Math.hypot(t.x - o.x, t.y - o.y); if (dd < d) { d = dd; r = t.r; } }
+                const dens = 1 - d / (r + 1.5); if (dens <= 0) continue;
+                const n = Math.min(3, Math.floor(3 * Math.pow(dens, 0.8) * (0.35 + 0.8 * hash(o.x, o.y, 300))));
+                for (let q = 0; q < n; q++) {
+                    const sl = SLOT[q], cx = PX(o.x) + z * (sl[0] + 0.08 * (hash(o.x, o.y, 310 + q) - 0.5)), by = PY(o.y) + z * sl[1], cs = z * 0.5 * (0.85 + 0.3 * hash(o.x, o.y, 320 + q));
+                    if (z >= 14) shadow(cx, by, cs, 0.6, cs * 0.28);
+                    add(o.y - y0, [by, 5, cx, cs, Math.floor(hash(o.x, o.y, 330 + q) * COT.length)]);
+                }
+            }
+        }
         if (small) {
-            for (let b = 0; b < 3; b++) { const L = tb[b]; if (!L.length) continue; c.fillStyle = shade("#2f6f3a", [0.82, 0.9, 0.98][b]); c.beginPath(); for (let i = 0; i < L.length; i += 3) { const cx = L[i], by = L[i + 1], s = L[i + 2]; c.moveTo(cx, by - s * 0.95); c.lineTo(cx + s * 0.34, by - s * 0.1); c.lineTo(cx - s * 0.34, by - s * 0.1); c.closePath(); } c.fill(); }
+            for (let b = 0; b < 3; b++) { const L = tb[b]; if (!L.length) continue; c.fillStyle = leaf("#2f6f3a", [0.82, 0.9, 0.98][b], se, tall ? 0.5 : 0.9); c.beginPath(); for (let i = 0; i < L.length; i += 3) { const cx = L[i], by = L[i + 1], s = L[i + 2]; c.moveTo(cx, by - s * 0.95); c.lineTo(cx + s * 0.34, by - s * 0.1); c.lineTo(cx - s * 0.34, by - s * 0.1); c.closePath(); } c.fill(); }
             if (pb.length) {
                 c.fillStyle = "#8f97a3"; c.beginPath(); for (let i = 0; i < pb.length; i += 3) { const cx = pb[i], by = pb[i + 1], s = pb[i + 2]; c.moveTo(cx, by - s * 0.9); c.lineTo(cx - s * 0.5, by); c.lineTo(cx + s * 0.06, by); c.closePath(); } c.fill();
                 c.fillStyle = "#666e7b"; c.beginPath(); for (let i = 0; i < pb.length; i += 3) { const cx = pb[i], by = pb[i + 1], s = pb[i + 2]; c.moveTo(cx, by - s * 0.9); c.lineTo(cx + s * 0.06, by); c.lineTo(cx + s * 0.5, by); c.closePath(); } c.fill();
             }
         }
-        if (shp.length) { c.fillStyle = "rgba(0,0,0,.22)"; c.beginPath(); for (let i = 0; i < shp.length; i += 4) { c.moveTo(shp[i] + shp[i + 2], shp[i + 1]); c.ellipse(shp[i], shp[i + 1], shp[i + 2], shp[i + 3], 0, 0, 7); c.closePath(); } c.fill(); }
+        if (shp.length || cast.length) { // one path and one fill, so shadows that overlap are not darkened twice
+            c.fillStyle = "rgba(0,0,0,.22)"; c.beginPath();
+            for (let i = 0; i < shp.length; i += 4) { c.moveTo(shp[i] + shp[i + 2], shp[i + 1]); c.ellipse(shp[i], shp[i + 1], shp[i + 2], shp[i + 3], 0, 0, 7); c.closePath(); }
+            for (let i = 0; i < cast.length; i += 8) { c.moveTo(cast[i], cast[i + 1]); c.lineTo(cast[i + 2], cast[i + 3]); c.lineTo(cast[i + 4], cast[i + 5]); c.lineTo(cast[i + 6], cast[i + 7]); c.closePath(); }
+            c.fill();
+        }
         const tri = (ax, ay, bx, by, cx, cy) => { c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.lineTo(cx, cy); c.closePath(); c.fill(); };
         const ell = (x, y, rx, ry, fill) => { c.fillStyle = fill; c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, 7); c.fill(); };
         c.imageSmoothingEnabled = true;
@@ -230,10 +302,18 @@
                 const by = o[0], cx = o[2], s = o[3];
                 if (o[1] === 1) { // pine: a stamped variant (six shades), or drawn directly where no bitmap can be made
                     const f = o[4], v = Math.min(5, Math.max(0, Math.round((f - 0.9) / 0.2 * 5))), k = s / z, SW = z * 1.2, SH = z * 1.3;
-                    const sp = sprite(world, `pine|${z}|${rich ? 1 : 0}|${v}|${dprOf()}`, SW, SH, g => paintPine(g, SW / 2, SH - 1, z, 0.9 + v * 0.04, rich));
-                    if (sp) c.drawImage(sp.cv, cx - sp.w * k / 2, by - (SH - 1) * k, sp.w * k, sp.h * k); else paintPine(c, cx, by, s, f, rich);
+                    const sp = sprite(world, `pine|${z}|${rich ? 1 : 0}|${v}|${dprOf()}|${ssk}`, SW, SH, g => paintPine(g, SW / 2, SH - 1, z, 0.9 + v * 0.04, rich, se));
+                    if (sp) c.drawImage(sp.cv, cx - sp.w * k / 2, by - (SH - 1) * k, sp.w * k, sp.h * k); else paintPine(c, cx, by, s, f, rich, se);
+                } else if (o[1] === 6) { // oak
+                    const f = o[4], v = Math.min(3, Math.max(0, Math.round((f - 0.9) / 0.2 * 3))), k = s / z, SW = z * 1.3, SH = z * 1.3;
+                    const sp = sprite(world, `oak|${z}|${rich ? 1 : 0}|${v}|${dprOf()}|${ssk}`, SW, SH, g => paintOak(g, SW / 2, SH - 1, z, 0.9 + v * 0.066, rich, se));
+                    if (sp) c.drawImage(sp.cv, cx - sp.w * k / 2, by - (SH - 1) * k, sp.w * k, sp.h * k); else paintOak(c, cx, by, s, f, rich, se);
+                } else if (o[1] === 5) { // a cottage
+                    c.fillStyle = "#e8dcc0"; c.fillRect(cx - s * 0.3, by - s * 0.28, s * 0.6, s * 0.28); c.fillStyle = "rgba(0,0,0,.14)"; c.fillRect(cx, by - s * 0.28, s * 0.3, s * 0.28);
+                    c.fillStyle = COT[o[4]]; tri(cx - s * 0.38, by - s * 0.26, cx, by - s * 0.64, cx + s * 0.38, by - s * 0.26);
+                    if (rich) { c.fillStyle = "#4a3426"; c.fillRect(cx - s * 0.05, by - s * 0.15, s * 0.1, s * 0.15); }
                 } else if (o[1] === 2) { // peak
-                    const snow = o[4] && rich ? 1 : 0, k = s / z, SW = z * 1.4, SH = z * 1.3;
+                    const snow = (o[4] && rich) || (se && se.snow > 0.3 && z >= 12) ? 1 : 0, k = s / z, SW = z * 1.4, SH = z * 1.3;
                     const sp = sprite(world, `peak|${z}|${snow}|${dprOf()}`, SW, SH, g => paintPeak(g, SW / 2, SH - 1, z, snow));
                     if (sp) c.drawImage(sp.cv, cx - sp.w * k / 2, by - (SH - 1) * k, sp.w * k, sp.h * k); else paintPeak(c, cx, by, s, snow);
                 } else if (o[1] === 3) { ell(cx, by, s, s * 0.75, "#c2703a"); if (rich) ell(cx - s * 0.3, by - s * 0.25, s * 0.4, s * 0.28, "#e7a66a"); }
@@ -245,9 +325,12 @@
                         c.strokeStyle = "#4a3426"; c.lineWidth = Math.max(1, s * 0.04); c.beginPath(); c.moveTo(cx, by - s * 0.95); c.lineTo(cx, by - s * 1.2); c.stroke();
                         c.fillStyle = "#d9a21a"; c.fillRect(cx, by - s * 1.2, s * 0.22, s * 0.13);
                     } else {
-                        c.fillStyle = "#e3d4b0"; c.fillRect(cx - s * 0.36, by - s * 0.42, s * 0.72, s * 0.42); c.fillStyle = "rgba(0,0,0,.14)"; c.fillRect(cx, by - s * 0.42, s * 0.36, s * 0.42);
-                        c.fillStyle = roofOf(id); tri(cx - s * 0.5, by - s * 0.4, cx, by - s * 0.9, cx + s * 0.5, by - s * 0.4); c.fillStyle = "rgba(255,255,255,.12)"; tri(cx - s * 0.5, by - s * 0.4, cx, by - s * 0.9, cx, by - s * 0.4);
+                        const tl = tall && TALL[id] || 1, wd = tall && WIDE[id] || 1, bh = s * 0.42 * tl, ry = by - s * 0.4 * tl; // a tall building has a taller body, a wide one a wider; foundries and kilns have a chimney
+                        if (tall && CHIM[id]) { c.fillStyle = "#5c4a40"; c.fillRect(cx + s * 0.22 * wd, ry - s * 0.32, s * 0.1, s * 0.3); if (rich) { c.fillStyle = "rgba(225,225,225,.5)"; ellOn(c, cx + s * 0.28 * wd, ry - s * 0.42, s * 0.07, s * 0.05); ellOn(c, cx + s * 0.33 * wd, ry - s * 0.56, s * 0.1, s * 0.07); } }
+                        c.fillStyle = "#e3d4b0"; c.fillRect(cx - s * 0.36 * wd, by - bh, s * 0.72 * wd, bh); c.fillStyle = "rgba(0,0,0,.14)"; c.fillRect(cx, by - bh, s * 0.36 * wd, bh);
+                        c.fillStyle = roofOf(id); tri(cx - s * 0.5 * wd, ry, cx, ry - s * 0.5, cx + s * 0.5 * wd, ry); c.fillStyle = "rgba(255,255,255,.12)"; tri(cx - s * 0.5 * wd, ry, cx, ry - s * 0.5, cx, ry);
                         c.fillStyle = "#4a3426"; c.fillRect(cx - s * 0.07, by - s * 0.22, s * 0.14, s * 0.22);
+                        if (rich && tl > 1.1) { c.fillStyle = "rgba(40,52,70,.75)"; c.fillRect(cx - s * 0.24 * wd, by - bh * 0.78, s * 0.1, s * 0.1); c.fillRect(cx + s * 0.14 * wd, by - bh * 0.78, s * 0.1, s * 0.1); }
                     }
                 }
             }
@@ -299,11 +382,18 @@
     return {
         name: "Painted", animated: false,
         options: [
-            { id: "scenery", label: "Trees, mountains and ore", type: "bool", default: true },
-            { id: "shadows", label: "Soft shadows", type: "bool", default: true },
-            { id: "texture", label: "Ground variation", type: "bool", default: true },
-            { id: "soft", label: "Soft biome edges and water depth", type: "bool", default: true },
-            { id: "territory", label: "Territory outline", type: "bool", default: true }
+            { id: "scenery", label: "Trees, mountains and ore", type: "bool", default: true, group: "Terrain" },
+            { id: "relief", label: "Hill shading", type: "bool", default: true, group: "Terrain" },
+            { id: "texture", label: "Ground variation", type: "bool", default: true, group: "Terrain" },
+            { id: "soft", label: "Soft biome edges and water depth", type: "bool", default: true, group: "Terrain" },
+            { id: "territory", label: "Territory outline", type: "bool", default: true, group: "Terrain" },
+            { id: "shadows", label: "Shadows", type: "bool", default: true, group: "Light and time" },
+            { id: "sunshadows", label: "Shadows are cast away from the sun", type: "bool", default: true, group: "Light and time" },
+            { id: "daynight", label: "Day and night", type: "select", choices: [["off", "Off"], ["slow", "Slow (24 min day)"], ["normal", "Normal (12 min day)"], ["fast", "Fast (6 min day)"]], default: "off", group: "Light and time" },
+            { id: "lights", label: "Lights glow at night", type: "bool", default: true, group: "Light and time" },
+            { id: "seasons", label: "Seasons", type: "select", choices: [["off", "Off"], ["slow", "Slow (1 h year)"], ["normal", "Normal (20 min year)"], ["fast", "Fast (8 min year)"]], default: "off", group: "Life" },
+            { id: "tall", label: "Oaks, and taller, more varied buildings", type: "bool", default: true, group: "Life" },
+            { id: "village", label: "Cottages spread round towns as they grow", type: "bool", default: true, group: "Life" }
         ],
         draw
     };

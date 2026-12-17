@@ -80,10 +80,15 @@ function renderDisplayUI() {
     const pick = mk("select", { onchange: async e => { SETTINGS.render.renderer = e.target.value; await useRenderer(); saveSettings(); renderDisplayUI(); } },
         ...SETTINGS.available.map(([id, name]) => mk("option", { value: id, textContent: name })));
     pick.value = SETTINGS.render.renderer;
-    const opts = ((rd && rd.options) || []).map(o => {
+    const setOpt = (o, v) => { (SETTINGS.render.options[SETTINGS.render.renderer] = SETTINGS.render.options[SETTINGS.render.renderer] || {})[o.id] = v; saveSettings(); drawMap(); };
+    const ctl = o => { // one renderer option: a checkbox, or a list of choices ({ type: "select", choices: [[value, label], ...] })
         const cur = optsOf(rd)[o.id];
-        return mk("label", { className: "hint", style: "display:block;margin:4px 0;" }, mk("input", { type: "checkbox", checked: !!cur, onchange: e => { (SETTINGS.render.options[SETTINGS.render.renderer] = SETTINGS.render.options[SETTINGS.render.renderer] || {})[o.id] = e.target.checked; saveSettings(); drawMap(); } }), " " + o.label);
-    });
+        if (o.type === "select") { const sel = mk("select", { onchange: e => setOpt(o, e.target.value) }, ...o.choices.map(([v, name]) => mk("option", { value: v, textContent: name }))); sel.value = cur; return mk("label", { className: "hint", style: "display:block;margin:6px 0;" }, o.label + " ", sel); }
+        return mk("label", { className: "hint", style: "display:block;margin:4px 0;" }, mk("input", { type: "checkbox", checked: !!cur, onchange: e => setOpt(o, e.target.checked) }), " " + o.label);
+    };
+    const groups = []; // options with the same group name sit together in a fold-out; options without one are listed plainly
+    ((rd && rd.options) || []).forEach(o => { let g = groups.find(x => x.name === (o.group || "")); if (!g) groups.push(g = { name: o.group || "", list: [] }); g.list.push(o); });
+    const opts = groups.map((g, i) => g.name ? mk("details", { open: i === 0, style: "margin:6px 0;" }, mk("summary", { className: "hint", style: "cursor:pointer;font-weight:600;", textContent: g.name }), ...g.list.map(ctl)) : mk("div", {}, ...g.list.map(ctl)));
     const height = mk("input", { type: "range", min: 30, max: 90, value: SETTINGS.layout.mapHeightVh, oninput: e => { SETTINGS.layout.mapHeightVh = +e.target.value; applyLayout(); drawMap(); }, onchange: saveSettings });
     const resPick = mk("select", { onchange: e => { SETTINGS.layout.resources = e.target.value; applyLayout(); saveSettings(); } }, ...[["auto", "Auto (bar on narrow screens)"], ["bar", "Compact top bar"], ["boxes", "Boxes"]].map(([id, name]) => mk("option", { value: id, textContent: name })));
     resPick.value = SETTINGS.layout.resources;
