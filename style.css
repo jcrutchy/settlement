@@ -312,3 +312,14 @@ body.resbar-mode .p-resbar .resbar-items, body.satellite .p-resbar .resbar-items
 /* Indicators panel (mods-ui.js): charts of what a pack's model records, against its reference trends */
 .ind-chart { margin-bottom: 0.8rem; }
 .ind-title { font-weight: 600; font-size: 0.85rem; margin-bottom: 0.2rem; }
+
+/* the full screen map: the whole Land panel (map, buttons, tile info) fills the screen, by the browser's full screen or, where that is refused, fixed over the page */
+.maphud { position: absolute; left: 8px; bottom: 8px; padding: 3px 9px; border-radius: 5px; background: rgba(24, 27, 34, 0.78); color: #e2e8f0; font-size: 0.8rem; pointer-events: none; display: none; }
+body .p-land.mapfs { position: fixed; inset: 0; z-index: 1000; margin: 0; padding: 6px 10px 8px; border: 0; border-radius: 0; background: #0b0d10; display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box; width: auto; max-width: none; }
+body .p-land.mapfs .section-header, body .p-land.mapfs #seed-hint { display: none; }
+body .p-land.mapfs .pbody { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+body .p-land.mapfs .mapwrap { flex: 1; min-height: 0; }
+body .p-land.mapfs .mapwrap canvas { height: 100% !important; border-radius: 4px; }
+body .p-land.mapfs .maphud { display: block; }
+body .p-land.mapfs .button-row { margin: 6px 0 0 !important; }
+body.mapfs-on { overflow: hidden; }

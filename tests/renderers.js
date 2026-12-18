@@ -47,5 +47,16 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); 
     ok(bad === 0, "both draw on the real Earth map");
     run("cam = { x: 0, y: 0 }"); ctx.__c = fake(W, H).getContext("2d"); let threw = false; try { run(`RENDERERS.painted.draw({ ctx: __c, W: ${W}, H: ${H}, cam: { x: -3, y: 100 }, zoom: 14, time: 0, world: WORLD, opts: optsOf(RENDERERS.painted) })`); } catch (e) { threw = true; }
     ok(!threw && bad === 0, "a view that crosses the seam of a wrapping world draws");
+    // close up (40 pixels a tile and more get another level of detail), the deepest zoom, and the newer light, sky and life options, on the Earth map
+    for (const o of [{}, { ao: false }, { groundcover: false }, { glint: false }, { clouds: "off" }, { clouds: "full" }, { life: false }, { worldsun: false, latseasons: false }, { daynight: "fast", seasons: "fast", clouds: "full", life: true }]) { bad = 0; for (const z of [12, 40, 90, 224]) draw("painted", z, o); if (bad) break; }
+    ok(bad === 0, "every new option draws cleanly at every zoom up to the deepest, on the Earth map");
+    bad = 0; for (const t of [0, 180, 360, 540, 1000]) { run(`S.time = ${t}; ATMO = atmosphere(${JSON.stringify({ daynight: "normal", seasons: "normal" })})`); for (const z of [20, 60, 140]) draw("painted", z, { daynight: "normal", seasons: "normal" }); }
+    ok(bad === 0, "and with the sun, the seasons by latitude and the close-up detail together, through a day and a year");
+    const cc = (o, z) => { run("S.time = 0; ATMO = atmosphere({})"); calls = 0; draw("painted", z, o); return calls; };
+    ok(cc({ groundcover: true }, 80) > cc({ groundcover: false }, 80), "close up there is grass, flowers and pebbles, and they can be switched off");
+    ok(cc({ groundcover: true }, 30) === cc({ groundcover: false }, 30), "but not at a zoom where they would be specks");
+    ok(cc({ glint: true }, 24) >= cc({ glint: false }, 24), "the sun's glitter is drawn on water");
+    layers = false; bad = 0; draw("painted", 90, { clouds: "full", life: true, groundcover: true }); ok(bad === 0, "close-up detail draws where no offscreen canvas can be made");
+    layers = true;
     console.log(fails ? fails + " FAILED" : "all passed"); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error("ERROR", e.stack || e); process.exit(2); });

@@ -58,5 +58,41 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); 
     run("S.time = 120"); run("atmoTick()"); ok(run("__dm") === 2, "and again when the light has moved");
     run(`SETTINGS.render.options.painted = {}; ATMOK = ""; __dm = 0`); run("atmoTick()"); run("S.time = 400"); run("atmoTick()");
     ok(run("__dm") === 1, "with day, night and seasons off, time passing never redraws the map");
+
+    // the sun over a real-world map: its own time of day at every longitude, seasons by latitude, and the effects that go with them
+    const meta = JSON.parse(fs.readFileSync(path.join(root, "maps/earth-mercator-10km.json"), "utf8")); ctx.__meta = meta; ctx.__bytes = require("zlib").gunzipSync(fs.readFileSync(path.join(root, "maps", meta.file))); run("registerMap(__meta, __bytes)");
+    run(`SETTINGS.render.options.painted = {}; S = startNew(26, null, { ...GP.newGame.presets.find(p => p.id === "relaxed").values, map: "earth-mercator-10km", mapstart: "Loire", wrap: true })`);
+    const home = () => `cam = { x: S.center.x + 0.5, y: S.center.y + 0.5 }`, away = () => `cam = { x: S.center.x + ${meta.w / 2} + 0.5, y: S.center.y + 0.5 }`; // your town, and the same latitude on the far side of the world
+    const world = (o, t, where) => { run(where()); return at(o, t); };
+    const eHome = world(dn, 180, home), eAway = world(dn, 180, away);
+    ok(eHome.world && eHome.night === 0 && eHome.sh && eHome.sh.dy < 0, "on an Earth map the sun is worked out from where you are: noon at your town, with shadows to the north");
+    ok(eAway.night > 0.99 && eAway.sh === null && eAway.glow > 0.99, "and it is midnight on the other side of the world: dark, no shadows, lights at full glow");
+    ok(eHome.hour === 12 && eAway.hour === 12, "while the clock still gives your own local hour");
+    const east = world(dn, 180, () => `cam = { x: S.center.x + 170 + 0.5, y: S.center.y + 0.5 }`);
+    ok(east.sh && east.sh.dx > 0 && east.bkey !== eHome.bkey, "a few hours' longitude east (a few hundred tiles) it is afternoon, so shadows fall east and the cached picture's key has moved");
+    ok(world(dn, 180, home).bkey === world(dn, 200, home).bkey && world(dn, 180, home).bkey !== world(dn, 260, home).bkey, "the key still moves an hour of sun at a time");
+    ok(eHome.tkey !== world(dn, 200, home).tkey && eHome.tkey.startsWith("w"), "and the tint key follows the sun's longitude");
+    const rowAt = lat => { run(`globalThis.__r = null; for (let d = -2500; d <= 2500; d++) { if (rowLat(S.center.y + d) <= ${lat}) { __r = S.center.y + d; break; } }`); return run("__r"); };
+    const rs = (t, lat) => { run(`S.time = ${t}; ATMO = atmosphere({ seasons: "normal" })`); return JSON.parse(run(`JSON.stringify(WORLD.seasonAt(${rowAt(lat)}))`)); };
+    const nS = rs(1050, 60), nT = rs(1050, 5), sS = rs(1050, -60), sSummer = rs(450, -60), nSummer = rs(450, 60);
+    ok(nS.snow > 0.5 && nT.snow === 0 && nT.warm === 0, "northern winter snows at sixty degrees and not at all in the tropics");
+    ok(sS.snow < nS.snow && sSummer.snow > nSummer.snow, "the southern hemisphere is half a year out: in northern midwinter the south is in summer, and in northern midsummer it snows there");
+    ok(rs(750, 45).warm > 0.8 && rs(750, 5).warm === 0, "autumn colour comes to the temperate zone and not to the equator");
+    ok(typeof rs(450, 40).ss === "string" && rs(0, 40).ss !== rs(1050, 40).ss, "each variant names itself (the renderers key their caches on it)");
+    run(`S.time = 450; ATMO = atmosphere({ seasons: "normal", latseasons: false })`); ok(run(`WORLD.seasonAt(${rowAt(60)}) === ATMO.season`), "with seasons by latitude switched off every row has the same season");
+    run(`S.time = 450; ATMO = atmosphere({})`); ok(run("WORLD.seasonAt(0)") === null, "and with seasons off there is none");
+    ok(world({ ...dn, worldsun: false }, 180, away).night === 0 && !at({ ...dn, worldsun: false }, 180).world, "the sun over the world can be switched off, which gives the single hour back");
+    ok(at({ clouds: "full", life: true, glint: false }, 0).clouds === "full" && at({ life: true }, 0).life === true && at({}, 0).clouds === "off", "clouds, villagers and glints are carried in what atmosphere() returns");
+    // the tint across the screen, laid on with one multiplied drawImage
+    const W = 300, H = 200, calls = []; ctx.document.getElementById = (orig => id => id === "map" ? { clientWidth: W, clientHeight: H } : orig(id))(ctx.document.getElementById);
+    run(`S.time = 180; zoom = 0.2; cam = { x: S.center.x + 0.5, y: S.center.y + 0.5 }`);
+    ctx.__rec = new Proxy({}, { get: (t, k) => k in t ? t[k] : k === "drawImage" ? (...a) => calls.push(["drawImage", a.length, ctx.__rec.globalCompositeOperation]) : k === "createImageData" ? (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }) : () => {}, set: (t, k, v) => { t[k] = v; return true; } });
+    const cvs = []; const oce = ctx.document.createElement; ctx.document.createElement = tag => { if (tag !== "canvas") return oce(tag); const cv = { width: 1, height: 1, getContext: () => ctx.__rec }; cvs.push(cv); return cv; };
+    run(`drawAtmosphere(__rec, ${W}, ${H}, atmosphere({ daynight: "normal" }), false)`);
+    ok(calls.some(c => c[0] === "drawImage" && c[2] === "multiply"), "a world-wide tint is laid over the picture with a multiplied drawImage");
+    ctx.document.createElement = oce;
+    ok(run(`(() => { const a = atmosphere({ daynight: "normal", clouds: "full", life: true }); let n = 0; try { drawAtmosphere(__rec, ${W}, ${H}, a, true); } catch (e) { n = 1; } return n; })()`) === 0, "clouds, villagers and tint draw together without throwing");
+    run(`SETTINGS.render.options.painted = { clouds: "shadow", life: true }`); run("zoom = 30"); ok(run("skyOn()") === true, "drifting clouds or villagers keep the map repainting");
+    run("FXOFF.clouds = true; FXOFF.villagers = true"); ok(run("skyOn()") === false, "and an effect that has failed is switched off for the session, so the map stops repainting for it");
     console.log(fails ? fails + " FAILED" : "all passed"); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error("ERROR", e.stack || e); process.exit(2); });

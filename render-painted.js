@@ -9,9 +9,10 @@
 //   3. objects   trees, peaks, ore and buildings, sorted by their base so near ones overlap far ones; fewer strokes per object when zoomed out
 //   4. territory what you do not hold is dimmed; neighbours are washed with their colour; your border glows
 // Everything with one fill style is gathered into a single path, so the cost follows how much is on screen, not how many tiles.
-// Options for light and life (see the options list at the foot): hill shading (relief from the terrain heights, lit from the north-west), shadows cast away from the sun, oaks among the pines, taller and
-// more varied buildings, cottages that spread round a town as its population grows, and, from world.atmosphere(), the season (autumn colour, winter snow). The time of day itself (the tint at night,
-// the lights) is not drawn here: the game lays it over the cached picture, so a day passing never repaints the map.
+// Options for light and life (see the options list at the foot): hill shading (relief from the terrain heights, lit from where the sun is, with soft shadow in the valleys), shadows cast away from the sun, oaks among the pines, taller and
+// more varied buildings, cottages that spread round a town as its population grows, sun glints on the water, and, from world.atmosphere() and world.seasonAt(), the season (autumn colour, winter snow; by latitude on an
+// Earth map). Zoomed in close (40 pixels a tile and more) trees, buildings and the ground get another level of detail: jagged pines, leafy oaks, windows and shingles, grass, flowers and pebbles. The time of day itself
+// (the tint at night, the lights), the clouds, the smoke and the villagers are not drawn here: the game lays them over the cached picture, so a day passing never repaints the map.
 (window.SettlementRenderers = window.SettlementRenderers || {}).painted = (() => {
     const hash = (x, y, s) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(s, 1274126177); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
     const hexRGB = new Map();
@@ -23,6 +24,7 @@
     const FIELD = { farm: ["#cdae4f", "#b3943a"], flax_field: ["#7fa3d6", "#5f86bd"] };
     const roofOf = id => ROOF[id] || (ROOF[id] = `hsl(${Math.floor(hash(id.length, id.charCodeAt(0), 9) * 360)},45%,45%)`);
     const SAND = "#d8cb9f", SANDRGB = [216, 203, 159], DEEP = [38, 84, 130];
+    const SUN_LIGHT = { dx: 0.34, dy: 0.26 }; // where shadows fall when the sun does not move (see atmosphere() in ui-map.js)
     const WATER_LEVEL = [1.16, 1.02, 0.88]; // water colour at 1, 2 and 3 or more tiles from land
     const KIND = { plain: 0, claybank: 0, forest: 1, hills: 2, orebed: 2, desert: 3, ice: 3 }; // how a terrain takes the seasons (anything else counts as plain)
     const TALL = { townhouse: 1.35, library: 1.5, stonehouse: 1.25, foundry: 1.2, kiln: 1.1 }, WIDE = { storehouse: 1.25, granary: 1.25, loom_house: 1.15, stonehouse: 1.1 }, CHIM = { foundry: 1, kiln: 1, stonehouse: 1 };
@@ -57,22 +59,51 @@
         SPR.set(key, e); return e;
     }
     const triOn = (g, ax, ay, bx, by, cx, cy) => { g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.lineTo(cx, cy); g.closePath(); g.fill(); };
-    function paintPine(g, cx, by, s, f, rich, se) {
-        if (rich) {
+    function paintPine(g, cx, by, s, f, lv, se, v) { // lv: 0 a few strokes, 1 three tiers, 2 (close up) five jagged tiers on a barked trunk
+        if (lv >= 2) {
+            g.fillStyle = "#4e3320"; g.fillRect(cx - s * 0.045, by - s * 0.2, s * 0.09, s * 0.2); g.fillStyle = "rgba(0,0,0,.25)"; g.fillRect(cx + s * 0.01, by - s * 0.2, s * 0.035, s * 0.2);
+            g.strokeStyle = "rgba(0,0,0,.3)"; g.lineWidth = Math.max(1, s * 0.008); g.beginPath(); for (let k = 0; k < 4; k++) { const yy = by - s * (0.03 + 0.045 * k); g.moveTo(cx - s * 0.04, yy); g.lineTo(cx + s * 0.03, yy - s * 0.012); } g.stroke();
+            const lean = ((v || 0) - 2.5) * s * 0.006;
+            for (let k = 0; k < 5; k++) {
+                const ty = by - s * 0.12 - k * s * 0.17, tw = s * (0.44 - k * 0.065), th = s * 0.3, n = k < 2 ? 9 : 7, zz = s * 0.03, x0 = cx + lean * k;
+                g.fillStyle = leaf("#2f6f3a", f * (0.78 + k * 0.09), se, 0.9); g.beginPath(); g.moveTo(x0, ty - th); g.lineTo(x0 + tw, ty);
+                for (let i = 1; i <= n; i++) g.lineTo(x0 + tw - 2 * tw * i / n, ty + (i % 2 ? zz : -zz * 0.2));
+                g.closePath(); g.fill();
+                g.fillStyle = "rgba(255,255,255,.1)"; triOn(g, x0, ty - th, x0, ty, x0 - tw, ty); g.fillStyle = "rgba(0,0,0,.14)"; triOn(g, x0, ty - th, x0 + tw, ty, x0, ty);
+                g.strokeStyle = "rgba(0,0,0,.16)"; g.lineWidth = Math.max(1, s * 0.007); g.beginPath(); for (let j = 1; j < 4; j++) { g.moveTo(x0, ty - th * 0.9); g.lineTo(x0 - tw * (0.3 * j - 0.3) + tw * 0.05, ty - th * 0.1 * j); } g.stroke();
+                if (se && se.snow > 0.15) { g.fillStyle = `rgba(244,247,250,${(se.snow * 0.85).toFixed(2)})`; triOn(g, x0, ty - th, x0 + tw * 0.55, ty - th * 0.4, x0 - tw * 0.55, ty - th * 0.4); }
+            }
+        } else if (lv) {
             g.fillStyle = "#5a3c24"; g.fillRect(cx - s * 0.04, by - s * 0.16, s * 0.08, s * 0.16);
             for (let k = 0; k < 3; k++) { const ty = by - s * 0.1 - k * s * 0.22, tw = s * (0.42 - k * 0.08), th = s * 0.36; g.fillStyle = leaf("#2f6f3a", f * (0.82 + k * 0.14), se, 0.9); triOn(g, cx, ty - th, cx + tw, ty, cx - tw, ty); g.fillStyle = "rgba(255,255,255,.09)"; triOn(g, cx, ty - th, cx, ty, cx - tw, ty);
                 if (se && se.snow > 0.15) { g.fillStyle = `rgba(244,247,250,${(se.snow * 0.85).toFixed(2)})`; triOn(g, cx, ty - th, cx + tw * 0.55, ty - th * 0.4, cx - tw * 0.55, ty - th * 0.4); } }
         } else { g.fillStyle = leaf("#2f6f3a", f * 0.86, se, 0.9); triOn(g, cx, by - s * 0.62, cx + s * 0.4, by - s * 0.1, cx - s * 0.4, by - s * 0.1); g.fillStyle = leaf("#2f6f3a", f * 1.04, se, 0.9); triOn(g, cx, by - s * 0.98, cx + s * 0.3, by - s * 0.42, cx - s * 0.3, by - s * 0.42);
             if (se && se.snow > 0.15) { g.fillStyle = `rgba(244,247,250,${(se.snow * 0.8).toFixed(2)})`; triOn(g, cx, by - s * 0.98, cx + s * 0.16, by - s * 0.7, cx - s * 0.16, by - s * 0.7); } }
     }
-    function paintOak(g, cx, by, s, f, rich, se) { // a round-crowned tree: it turns in autumn and stands bare in winter
-        const col = m => leaf("#4a8f3c", f * m, se, 0), bare = se && se.snow > 0.5;
+    function paintOak(g, cx, by, s, f, lv, se, v) { // a round-crowned tree: it turns in autumn and stands bare in winter; close up (lv 2) the crown is a heap of leaf clusters on a forked trunk
+        const col = m => leaf("#4a8f3c", f * m, se, 0), bare = se && se.snow > 0.5, sd = (v || 0) + 7;
+        if (lv >= 2) {
+            g.fillStyle = "#5a3c24"; g.beginPath(); g.moveTo(cx - s * 0.075, by); g.lineTo(cx - s * 0.04, by - s * 0.34); g.lineTo(cx + s * 0.04, by - s * 0.34); g.lineTo(cx + s * 0.08, by); g.closePath(); g.fill();
+            g.fillStyle = "rgba(0,0,0,.22)"; g.beginPath(); g.moveTo(cx + s * 0.015, by); g.lineTo(cx + s * 0.015, by - s * 0.34); g.lineTo(cx + s * 0.04, by - s * 0.34); g.lineTo(cx + s * 0.08, by); g.closePath(); g.fill();
+            g.strokeStyle = "#5a3c24"; g.lineWidth = Math.max(1.5, s * 0.045); g.lineCap = "round"; g.beginPath(); g.moveTo(cx, by - s * 0.3); g.lineTo(cx - s * 0.2, by - s * 0.58); g.moveTo(cx, by - s * 0.3); g.lineTo(cx + s * 0.22, by - s * 0.62); g.moveTo(cx, by - s * 0.36); g.lineTo(cx + s * 0.02, by - s * 0.72); g.stroke();
+            if (bare) { g.lineWidth = Math.max(1, s * 0.022); g.beginPath(); for (let i = 0; i < 9; i++) { const a = -2.6 + i * 0.65 + hash(sd, i, 3) * 0.3, r = s * (0.28 + 0.14 * hash(sd, i, 4)); g.moveTo(cx + Math.cos(a) * s * 0.1, by - s * 0.55 + Math.sin(a) * s * 0.08); g.lineTo(cx + Math.cos(a) * r, by - s * 0.58 + Math.sin(a) * r * 0.85); } g.stroke(); }
+            g.lineCap = "butt";
+            const N = bare ? 8 : 20; g.globalAlpha = bare ? 0.4 : 1;
+            for (let i = 0; i < N; i++) { // clusters from the low, dark ones to the high, bright ones
+                const t = i / (N - 1), x = cx + (hash(sd, i, 1) - 0.5) * s * (0.62 - 0.22 * t), y = by - s * (0.4 + 0.36 * t) + (hash(sd, i, 2) - 0.5) * s * 0.06, r = s * (0.1 + 0.08 * hash(sd, i, 5));
+                g.fillStyle = col(0.7 + 0.5 * t); ellOn(g, x, y, r * 1.15, r); g.fillStyle = col(0.86 + 0.5 * t); ellOn(g, x - r * 0.25, y - r * 0.28, r * 0.62, r * 0.5);
+            }
+            if (!bare) { g.fillStyle = col(1.38); for (let i = 0; i < 16; i++) ellOn(g, cx + (hash(sd, i, 8) - 0.5) * s * 0.5, by - s * (0.46 + 0.3 * hash(sd, i, 9)), s * 0.018, s * 0.014); }
+            g.globalAlpha = 1;
+            if (se && se.snow > 0.15) { g.fillStyle = `rgba(244,247,250,${(se.snow * 0.8).toFixed(2)})`; ellOn(g, cx, by - s * 0.84, s * 0.24, s * 0.07); }
+            return;
+        }
         g.fillStyle = "#5a3c24"; g.fillRect(cx - s * 0.05, by - s * 0.32, s * 0.1, s * 0.32);
-        if (bare && rich) { g.strokeStyle = "#5a3c24"; g.lineWidth = Math.max(1, s * 0.05); g.beginPath(); g.moveTo(cx, by - s * 0.3); g.lineTo(cx - s * 0.22, by - s * 0.62); g.moveTo(cx, by - s * 0.3); g.lineTo(cx + s * 0.22, by - s * 0.64); g.moveTo(cx, by - s * 0.4); g.lineTo(cx, by - s * 0.74); g.stroke(); }
+        if (bare && lv) { g.strokeStyle = "#5a3c24"; g.lineWidth = Math.max(1, s * 0.05); g.beginPath(); g.moveTo(cx, by - s * 0.3); g.lineTo(cx - s * 0.22, by - s * 0.62); g.moveTo(cx, by - s * 0.3); g.lineTo(cx + s * 0.22, by - s * 0.64); g.moveTo(cx, by - s * 0.4); g.lineTo(cx, by - s * 0.74); g.stroke(); }
         g.globalAlpha = bare ? 0.5 : 1;
         g.fillStyle = col(0.78); ellOn(g, cx - s * 0.17, by - s * 0.44, s * 0.26, s * 0.22); ellOn(g, cx + s * 0.17, by - s * 0.44, s * 0.26, s * 0.22);
         g.fillStyle = col(1); ellOn(g, cx, by - s * 0.62, s * 0.3, s * 0.27);
-        if (rich) { g.fillStyle = col(1.18); ellOn(g, cx - s * 0.08, by - s * 0.7, s * 0.14, s * 0.11); }
+        if (lv) { g.fillStyle = col(1.18); ellOn(g, cx - s * 0.08, by - s * 0.7, s * 0.14, s * 0.11); }
         g.globalAlpha = 1;
         if (se && se.snow > 0.15) { g.fillStyle = `rgba(244,247,250,${(se.snow * 0.8).toFixed(2)})`; ellOn(g, cx, by - s * 0.82, s * 0.22, s * 0.07); }
     }
@@ -125,12 +156,17 @@
         if (world.foreignList) { for (const f of world.foreignList()) if (inR(f.x, f.y)) { const i = (f.y - y0) * w + (f.x - x0); if (!O[i]) { F[i] = f; fl.push(f); } } }
         else if (world.foreign) for (let i = 0; i < n; i++) if (!O[i]) { const f = world.foreign(x0 + i % w, y0 + ((i / w) | 0)); if (f) { F[i] = f; fl.push(Object.assign({ x: x0 + i % w, y: y0 + ((i / w) | 0) }, f)); } }
         const own = (x, y) => !!(inR(x, y) ? O[(y - y0) * w + (x - x0)] : world.tile(x, y));
-        const detail = z >= 9, rich = z >= 16, shadowsOn = opts.shadows;
-        const A = world.atmosphere ? world.atmosphere() : null, se = A && A.season || null, sun = shadowsOn && opts.sunshadows !== false && A ? A.sh : null, tall = opts.tall !== false, ssk = se ? se.ss : 0;
+        const detail = z >= 9, rich = z >= 16, lush = z >= 40, lv = lush ? 2 : rich ? 1 : 0, shadowsOn = opts.shadows;
+        const A = world.atmosphere ? world.atmosphere() : null, se = A && A.season || null, sun = shadowsOn && opts.sunshadows !== false && A ? A.sh : null, tall = opts.tall !== false, ssk = se ? se.ss : 0, gi = opts.glint !== false && A && A.sh ? Math.min(1, (A.sunE || 0.55) * 1.3) : 0;
         // the same per-tile data on a grid with a one-tile border (stride pw), the edge tiles standing in for what lies beyond, so neighbours are index offsets
         const pw = w + 2, ph = h + 2, np = pw * ph, P = (tx, ty) => (ty + 1) * pw + tx + 1, idxp = new Uint8Array(np), wp = new Uint8Array(np), OFF8 = [-pw - 1, -pw, -pw + 1, -1, 1, pw - 1, pw, pw + 1];
         for (let ty = -1; ty <= h; ty++) { const sy = Math.min(h - 1, Math.max(0, ty)) * w, row = (ty + 1) * pw; for (let tx = -1; tx <= w; tx++) idxp[row + tx + 1] = idx[sy + Math.min(w - 1, Math.max(0, tx))]; }
         let anyWater = false; for (let p = 0; p < np; p++) if (isW[idxp[p]]) { wp[p] = 1; anyWater = true; }
+        // the season on each row of tiles (it follows latitude on an Earth map; elsewhere it is one value), and the light the hill shading takes: from the sun as it stands (the way shadows fall), or from the north-west
+        const seRow = new Array(h + 2); for (let ty = -1; ty <= h; ty++) seRow[ty + 1] = world.seasonAt ? world.seasonAt(y0 + ty) : se;
+        const seC = world.seasonAt ? world.seasonAt(Math.round(cam.y)) : se;
+        const LS = (opts.sunshadows !== false && A && A.sh) || SUN_LIGHT, lln = Math.hypot(LS.dx, LS.dy) || 1, LX = LS.dx / lln, LY = LS.dy / lln, RK = 0.7 * (0.8 + 0.4 * Math.min(2, lln / 0.45)), aoOn = opts.ao !== false;
+        const RDS = opts.roads !== false && world.roads ? world.roads() : null, RT = RDS ? RDS.tiles : null; // the paths and roads (roads.js): tiles with the sides they leave by and how many routes use them
         const TC = TDs.map(t => rgb(t.color)), KD = TDs.map(t => KIND[t.id] || 0), SC = [0, 0, 0];
         const HV = TDs.map(t => t.water ? 0.42 : t.gen && t.gen.elev ? (t.gen.elev[0] + t.gen.elev[1]) / 2 : 0.5), relief = opts.relief !== false; // a height for each terrain, from its elevation range
 
@@ -138,7 +174,7 @@
 
         // 1) ground
         const vary = opts.texture ? 0.12 : 0, grain = opts.texture ? 0.05 : 0;
-        let S = z >= 36 ? 6 : z >= 18 ? 4 : z >= 9 ? 3 : 2; while (S > 1 && n * S * S > 2500000) S--;
+        let S = z >= 140 ? 14 : z >= 90 ? 10 : z >= 54 ? 8 : z >= 36 ? 6 : z >= 18 ? 4 : z >= 9 ? 3 : 2; while (S > 1 && n * S * S > 2500000) S--;
         let groundDone = false;
         if (opts.soft !== false && world.layer) {
             const R = new Float32Array(np), G = new Float32Array(np), B = new Float32Array(np), landOn = new Uint8Array(np);
@@ -146,9 +182,13 @@
                 const p = P(tx, ty);
                 if (wp[p]) { R[p] = SANDRGB[0]; G[p] = SANDRGB[1]; B[p] = SANDRGB[2]; continue; }
                 const ii = idxp[p], c3 = TC[ii], f = 1 - vary / 2 + vary * hash(x0 + tx, y0 + ty, 1); let r = c3[0] * f, g = c3[1] * f, b = c3[2] * f;
-                if (se) { seasonRGB(SC, r, g, b, KD[ii], se); r = SC[0]; g = SC[1]; b = SC[2]; }
-                if (relief && p > pw + 1 && p < np - pw - 1) { // light from the north-west: ground that rises towards the south-east faces it and is brighter, ground that falls away is darker
-                    const rf = 1 + 0.7 * ((HV[idxp[p + pw + 1]] + HV[idxp[p + pw]] + HV[idxp[p + 1]]) - (HV[idxp[p - pw - 1]] + HV[idxp[p - pw]] + HV[idxp[p - 1]])) / 3; r *= rf; g *= rf; b *= rf;
+                const sr = seRow[ty + 1]; if (sr) { seasonRGB(SC, r, g, b, KD[ii], sr); r = SC[0]; g = SC[1]; b = SC[2]; }
+                if (relief && p > pw + 1 && p < np - pw - 1) { // light from the sun: ground that rises away from it faces it and is brighter, ground that falls away is darker (the slope is the Sobel gradient of the heights), and a tile lower than the average of its neighbours, a valley floor, is a little darker still
+                    const hh = o => HV[idxp[p + o]];
+                    const gx = ((hh(-pw + 1) + 2 * hh(1) + hh(pw + 1)) - (hh(-pw - 1) + 2 * hh(-1) + hh(pw - 1))) / 4, gy = ((hh(pw - 1) + 2 * hh(pw) + hh(pw + 1)) - (hh(-pw - 1) + 2 * hh(-pw) + hh(-pw + 1))) / 4;
+                    let rf = 1 + RK * (gx * LX + gy * LY);
+                    if (aoOn) { const d = (hh(-pw - 1) + hh(-pw) + hh(-pw + 1) + hh(-1) + hh(1) + hh(pw - 1) + hh(pw) + hh(pw + 1)) / 8 - HV[ii]; if (d > 0) rf *= 1 - Math.min(0.14, d * 0.45); }
+                    rf = rf < 0.6 ? 0.6 : rf > 1.4 ? 1.4 : rf; r *= rf; g *= rf; b *= rf;
                 }
                 R[p] = r; G[p] = g; B[p] = b;
             }
@@ -181,6 +221,57 @@
             c.strokeStyle = FIELD[o.b][1]; c.lineWidth = Math.max(1, z * 0.06); c.beginPath();
             for (let k = 1; k < 5; k++) { c.moveTo(px + z * 0.08, py + z * (0.06 + 0.176 * k)); c.lineTo(px + z * 0.92, py + z * (0.06 + 0.176 * k)); }
             c.stroke();
+        }
+
+        // close up, the ground itself: grass blades, flowers in spring and summer, leaf litter under the trees, pebbles on the hills (a few strokes and dots a tile, in a handful of paths)
+        if (lush && opts.groundcover !== false) {
+            const per = Math.max(10, Math.min(34, Math.round(z / 6))), blades = [[], [], []], dots = [[], [], [], []], pebs = [], BC = [["#5f9140", "#4d7d34", "#74a64c"], ["#34592c", "#2d4d27", "#3f6a35"], ["#8a8a5a", "#76764a", "#9c9c6a"]], FLC = ["#f5e663", "#f08ab5", "#f4f4f0", "#b78ae8"], cold = seC && seC.snow > 0.5, bloom = !seC || (seC.warm < 0.3 && seC.snow < 0.2);
+            for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++) {
+                const i = ty * w + tx, ii = idx[i]; if (isW[ii]) continue; const kd = KD[ii]; if (kd > 2 || ids[ii] === "claybank") continue;
+                const o = O[i] || F[i]; if (o && o.b) continue; if (RT && RT.has(world.key(x0 + tx, y0 + ty))) continue; // nor on a road
+                const x = x0 + tx, y = y0 + ty, px = PX(x), py = PY(y), cnt = kd === 2 ? per >> 1 : per;
+                for (let q = 0; q < cnt; q++) {
+                    const h1 = hash(x, y, 400 + q), h2 = hash(x, y, 500 + q), h3 = hash(x, y, 600 + q); if (cold && h3 < 0.7) continue;
+                    const bx = px + z * (0.04 + 0.92 * h1), by = py + z * (0.08 + 0.88 * h2), ln = z * (0.035 + 0.05 * h3), lean = ((h1 * 7) % 1 - 0.5) * z * 0.05;
+                    blades[Math.min(2, Math.floor(h3 * 3))].push(bx, by, bx + lean, by - ln);
+                }
+                if (kd === 0 && bloom && hash(x, y, 700) < 0.5) { const nf = 1 + (hash(x, y, 701) < 0.4 ? 1 : 0); for (let q = 0; q < nf; q++) dots[Math.floor(hash(x, y, 710 + q) * 4)].push(px + z * (0.1 + 0.8 * hash(x, y, 720 + q)), py + z * (0.15 + 0.75 * hash(x, y, 730 + q))); }
+                if (kd === 2) for (let q = 0; q < 4; q++) pebs.push(px + z * (0.1 + 0.8 * hash(x, y, 740 + q)), py + z * (0.2 + 0.7 * hash(x, y, 750 + q)), z * (0.012 + 0.02 * hash(x, y, 760 + q)));
+                else if (kd === 1) for (let q = 0; q < 3; q++) pebs.length < 20000 && pebs.push(px + z * (0.1 + 0.8 * hash(x, y, 770 + q)), py + z * (0.2 + 0.7 * hash(x, y, 780 + q)), -z * 0.012); // leaf litter (a negative size)
+            }
+            c.lineCap = "round"; c.lineWidth = Math.max(1, z * 0.011);
+            for (let b = 0; b < 3; b++) { const L = blades[b]; if (!L.length) continue; c.strokeStyle = leaf(BC[0][b], 1, seC, 0.2); c.beginPath(); for (let i = 0; i < L.length; i += 4) { c.moveTo(L[i], L[i + 1]); c.lineTo(L[i + 2], L[i + 3]); } c.stroke(); }
+            c.lineCap = "butt";
+            for (let b = 0; b < 4; b++) { const L = dots[b]; if (!L.length) continue; c.fillStyle = FLC[b]; c.beginPath(); for (let i = 0; i < L.length; i += 2) { c.moveTo(L[i] + Math.max(1, z * 0.014), L[i + 1]); c.arc(L[i], L[i + 1], Math.max(1, z * 0.014), 0, 6.2832); } c.fill(); }
+            if (pebs.length) { c.fillStyle = "rgba(120,116,108,.75)"; c.beginPath(); for (let i = 0; i < pebs.length; i += 3) if (pebs[i + 2] > 0) { c.moveTo(pebs[i] + pebs[i + 2], pebs[i + 1]); c.ellipse(pebs[i], pebs[i + 1], pebs[i + 2], pebs[i + 2] * 0.7, 0, 0, 6.2832); } c.fill();
+                c.fillStyle = "rgba(92,62,34,.55)"; c.beginPath(); for (let i = 0; i < pebs.length; i += 3) if (pebs[i + 2] < 0) { const r = -pebs[i + 2]; c.moveTo(pebs[i] + r, pebs[i + 1]); c.ellipse(pebs[i], pebs[i + 1], r, r * 0.6, 0.5, 0, 6.2832); } c.fill(); }
+        }
+
+        // roads: a dark verge, the surface, and (close up) a strip of grass down the middle of a track. Each tile draws its half of every side the road leaves it by; the point on a shared side is jittered the same
+        // way from both tiles, so the halves meet, and a tile with two sides is drawn as one curve through its middle, which rounds the corners. Where a tile and its neighbour differ in level, the side takes the wider.
+        const rs = []; if (RT && z >= 5) for (const r of RDS.list) if (!r.br && r.x >= x0 - 1 && r.x <= x0 + w && r.y >= y0 - 1 && r.y <= y0 + h) rs.push(r);
+        const ROADW = [0.14, 0.22, 0.32], lvl = r => r.t < 3 ? 0 : r.t < 8 ? 1 : 2, jt = (x, y, sd) => (hash(x, y, sd) - 0.5) * 0.24;
+        const edgeP = (r, d) => d === 0 ? [PX(r.x) + z * (0.5 + jt(r.x, r.y, 803)), PY(r.y)] : d === 1 ? [PX(r.x + 1), PY(r.y) + z * (0.5 + jt(r.x + 1, r.y, 804))] : d === 2 ? [PX(r.x) + z * (0.5 + jt(r.x, r.y + 1, 803)), PY(r.y + 1)] : [PX(r.x), PY(r.y) + z * (0.5 + jt(r.x, r.y, 804))];
+        const DIR4 = [[0, -1, 1], [1, 0, 2], [0, 1, 4], [-1, 0, 8]];
+        const trace = L => {
+            c.beginPath();
+            for (const r of rs) {
+                const ml = lvl(r), C = [PX(r.x) + z * (0.5 + 0.8 * jt(r.x, r.y, 801)), PY(r.y) + z * (0.5 + 0.8 * jt(r.x, r.y, 802))], E = [];
+                for (let d = 0; d < 4; d++) if (r.m & DIR4[d][2]) { const nb = RT.get(world.key(r.x + DIR4[d][0], r.y + DIR4[d][1])); if (Math.max(ml, nb ? lvl(nb) : ml) === L) E.push(edgeP(r, d)); }
+                if (E.length === 2) { c.moveTo(E[0][0], E[0][1]); c.quadraticCurveTo(C[0], C[1], E[1][0], E[1][1]); } else for (const e of E) { c.moveTo(C[0], C[1]); c.lineTo(e[0], e[1]); }
+            }
+        };
+        if (rs.length) {
+            const sn = seC ? seC.snow : 0, mix = (a, b, t) => a + (b - a) * t, tone = (r, g, b) => `rgb(${Math.round(mix(r, 236, sn * 0.85))},${Math.round(mix(g, 242, sn * 0.85))},${Math.round(mix(b, 247, sn * 0.85))})`;
+            c.save(); c.lineCap = "round"; c.lineJoin = "round";
+            for (let L = 0; L < 3; L++) { c.lineWidth = Math.max(1, z * ROADW[L] * 1.5); c.strokeStyle = sn > 0.5 ? "rgba(120,128,138,.35)" : "rgba(84,64,40,.36)"; trace(L); c.stroke(); }
+            for (let L = 0; L < 3; L++) { c.lineWidth = Math.max(1, z * ROADW[L]); c.strokeStyle = [tone(188, 164, 122), tone(170, 140, 94), tone(156, 128, 88)][L]; trace(L); c.stroke(); }
+            if (z >= 16) for (let L = 1; L < 3; L++) { c.lineWidth = Math.max(1, z * (L === 1 ? 0.045 : 0.07)); c.strokeStyle = L === 1 ? (sn > 0.4 ? "rgba(235,240,244,.7)" : "rgba(98,136,66,.6)") : "rgba(255,238,200,.2)"; trace(L); c.stroke(); }
+            if (z >= 18) for (const l of RDS.lamps) if (l.x >= x0 && l.x < x0 + w && l.y >= y0 && l.y < y0 + h) { // a lamp post beside the road, its lantern lit by the night glow (drawLights)
+                const px = PX(l.x + 0.5 + l.dx), py = PY(l.y + 0.5 + l.dy); c.fillStyle = "rgba(0,0,0,.2)"; c.beginPath(); c.ellipse(px, py, z * 0.06, z * 0.022, 0, 0, 6.2832); c.fill();
+                c.strokeStyle = "#3a2d24"; c.lineWidth = Math.max(1, z * 0.02); c.beginPath(); c.moveTo(px, py); c.lineTo(px, py - z * 0.3); c.stroke(); c.fillStyle = "#f2d58a"; c.fillRect(px - z * 0.03, py - z * 0.36, z * 0.06, z * 0.08);
+            }
+            c.restore();
         }
 
         // 2) water: a sandy shore band, then the water's own bitmap seen through the rounded outline of all water tiles, so coastlines read as smooth curves
@@ -217,7 +308,7 @@
             for (let ty = -1; ty <= h; ty++) for (let tx = -1; tx <= w; tx++) {
                 const p = P(tx, ty); if (!wp[p]) continue; const c3 = TC[idxp[p]], f = WATER_LEVEL[(dep[p] || 3) - 1] * (0.97 + 0.06 * hash(x0 + tx, y0 + ty, 12));
                 WR[p] = c3[0] * f; WG[p] = c3[1] * f; WB[p] = c3[2] * f; wOn[p] = 1;
-                if (se && se.snow > 0) { const ws = se.snow * 0.2; WR[p] = mix(WR[p], 205, ws); WG[p] = mix(WG[p], 222, ws); WB[p] = mix(WB[p], 236, ws); } // a cold, pale sea in winter
+                const sr = seRow[ty + 1]; if (sr && sr.snow > 0) { const ws = sr.snow * 0.2; WR[p] = mix(WR[p], 205, ws); WG[p] = mix(WG[p], 222, ws); WB[p] = mix(WB[p], 236, ws); } // a cold, pale sea in winter
             }
             for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++) { // land beside water takes the water's colour, so the shore does not pull the water towards green
                 const p = P(tx, ty); if (wp[p]) continue; let r = 0, g = 0, b = 0, k = 0;
@@ -232,7 +323,23 @@
                 for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++) if (wp[P(tx, ty)] && hash(x0 + tx, y0 + ty, 6) < 0.3) { const cx = PX(x0 + tx) + z * (0.3 + 0.4 * hash(x0 + tx, y0 + ty, 7)), cy = PY(y0 + ty) + z * (0.3 + 0.4 * hash(x0 + tx, y0 + ty, 8)); c.moveTo(cx + z * 0.12 * Math.cos(Math.PI * 1.1), cy + z * 0.12 * Math.sin(Math.PI * 1.1)); c.arc(cx, cy, z * 0.12, Math.PI * 1.1, Math.PI * 1.9); }
                 c.stroke();
             }
+            if (gi > 0.12) { // the sun's glitter on the water: a few short bright dashes on a share of the tiles, more of them the higher the sun
+                c.strokeStyle = `rgba(255,248,224,${(0.55 * gi).toFixed(2)})`; c.lineWidth = Math.max(1, z * 0.022); c.lineCap = "round"; c.beginPath();
+                for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++) if (wp[P(tx, ty)] && hash(x0 + tx, y0 + ty, 13) < 0.5 * gi) for (let q = 0; q < 2; q++) { const cx = PX(x0 + tx) + z * (0.15 + 0.7 * hash(x0 + tx, y0 + ty, 14 + q)), cy = PY(y0 + ty) + z * (0.15 + 0.7 * hash(x0 + tx, y0 + ty, 16 + q)), ln = z * (0.05 + 0.06 * hash(x0 + tx, y0 + ty, 18 + q)); c.moveTo(cx - ln, cy); c.lineTo(cx + ln, cy); }
+                c.stroke(); c.lineCap = "butt";
+            }
             c.restore();
+        }
+
+        if (RT && z >= 5) { // bridges where a route crosses a river: shadow on the water, deck with planks (close up), rails
+            for (const r of RDS.list) {
+                if (!r.br || r.x < x0 - 1 || r.x > x0 + w || r.y < y0 - 1 || r.y > y0 + h) continue;
+                const hz = ((r.m & 2) ? 1 : 0) + ((r.m & 8) ? 1 : 0) >= ((r.m & 1) ? 1 : 0) + ((r.m & 4) ? 1 : 0), px = PX(r.x), py = PY(r.y);
+                const R = (a, b, ww, hh) => hz ? c.fillRect(px + z * a, py + z * b, z * ww, z * hh) : c.fillRect(px + z * b, py + z * a, z * hh, z * ww); // a rectangle across the tile or along it, whichever way the bridge runs
+                c.fillStyle = "rgba(0,0,0,.22)"; R(-0.04, 0.38, 1.08, 0.4); c.fillStyle = "#8b6b44"; R(-0.04, 0.3, 1.08, 0.4);
+                if (z >= 12) { c.strokeStyle = "rgba(50,34,20,.45)"; c.lineWidth = Math.max(1, z * 0.012); c.beginPath(); for (let k = 1; k < 8; k++) { const o = k / 8; if (hz) { c.moveTo(px + z * o, py + z * 0.3); c.lineTo(px + z * o, py + z * 0.7); } else { c.moveTo(px + z * 0.3, py + z * o); c.lineTo(px + z * 0.7, py + z * o); } } c.stroke(); }
+                c.fillStyle = "#5b432b"; R(-0.04, 0.26, 1.08, 0.05); R(-0.04, 0.69, 1.08, 0.05);
+            }
         }
 
         // 3) standing things, collected by row and sorted by baseline within it so nearer ones overlap farther ones; their shadows go down first, in one fill
@@ -256,11 +363,12 @@
             for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++) {
                 const i = ty * w + tx, k = kind[idx[i]]; if (!k) continue;
                 const x = x0 + tx, y = y0 + ty, px = PX(x), py = PY(y), o = O[i] || F[i], free = !(o && o.b);
+                if (free && k < 3 && RT && RT.has(world.key(x, y))) continue; // the road goes through the wood
                 if (k === 1 && small) { const cnt = (hash(x, y, 10) > 0.55 ? 3 : 2) - (free ? 0 : 1); for (let q = 0; q < cnt; q++) { const v = hash(x, y, 20 + q), f = 0.9 + 0.2 * ((v * 47.3) % 1); tb[f < 0.97 ? 0 : f < 1.03 ? 1 : 2].push(px + z * (0.2 + 0.6 * v), py + z * (0.45 + 0.5 * ((v * 13.7) % 1)), z * (0.85 + 0.3 * ((v * 29.1) % 1))); } } // one hash a tree is enough at this size
                 else if (k === 1) { const cnt = (hash(x, y, 10) > 0.55 ? 3 : 2) - (free ? 0 : 1); for (let q = 0; q < cnt; q++) { const cx = px + z * (0.2 + 0.6 * hash(x, y, 20 + q)), by = py + z * (0.45 + 0.5 * hash(x, y, 30 + q)), s = z * (0.85 + 0.3 * hash(x, y, 40 + q)), f = 0.9 + 0.2 * hash(x, y, 50 + q); const oak = tall && hash(x, y, 100 + q) < 0.4; shadow(cx, by, s, oak ? 0.85 : 1, s * (oak ? 0.24 : 0.17)); add(ty, [by, oak ? 6 : 1, cx, s, f]); } }
                 else {
                     const cnt = k === 3 ? 1 : (hash(x, y, 11) > 0.6 ? 2 : 1), k0 = k === 3 ? 0.75 : 1;
-                    for (let q = 0; q < cnt; q++) { const cx = px + z * (cnt === 1 ? 0.5 : 0.3 + 0.4 * q), by = py + z * (0.62 + 0.3 * hash(x, y, 60 + q)), s = z * k0 * (0.95 + 0.35 * hash(x, y, 70 + q)); if (small) pb.push(cx, by, s); else { shadow(cx, by, s * 1.2, 0.8, s * 0.3); add(ty, [by, 2, cx, s, s > z * 1.15 ? 1 : 0]); } }
+                    for (let q = 0; q < cnt; q++) { const cx = px + z * (cnt === 1 ? 0.5 : 0.3 + 0.4 * q), by = py + z * (0.62 + 0.3 * hash(x, y, 60 + q)), s = z * k0 * (0.95 + 0.35 * hash(x, y, 70 + q)) * 1.12; if (small) pb.push(cx, by, s); else { shadow(cx, by, s * 1.2, 1.05, s * 0.3); add(ty, [by, 2, cx, s, s > z * 1.15 ? 1 : 0]); } }
                     if (k === 3 && !small) for (let q = 0; q < 3; q++) { const cx = px + z * (0.2 + 0.6 * hash(x, y, 80 + q)), by = py + z * (0.75 + 0.2 * hash(x, y, 90 + q)); add(ty, [by, 3, cx, z * 0.07, 0]); }
                 }
             }
@@ -281,7 +389,7 @@
             }
         }
         if (small) {
-            for (let b = 0; b < 3; b++) { const L = tb[b]; if (!L.length) continue; c.fillStyle = leaf("#2f6f3a", [0.82, 0.9, 0.98][b], se, tall ? 0.5 : 0.9); c.beginPath(); for (let i = 0; i < L.length; i += 3) { const cx = L[i], by = L[i + 1], s = L[i + 2]; c.moveTo(cx, by - s * 0.95); c.lineTo(cx + s * 0.34, by - s * 0.1); c.lineTo(cx - s * 0.34, by - s * 0.1); c.closePath(); } c.fill(); }
+            for (let b = 0; b < 3; b++) { const L = tb[b]; if (!L.length) continue; c.fillStyle = leaf("#2f6f3a", [0.82, 0.9, 0.98][b], seC, tall ? 0.5 : 0.9); c.beginPath(); for (let i = 0; i < L.length; i += 3) { const cx = L[i], by = L[i + 1], s = L[i + 2]; c.moveTo(cx, by - s * 0.95); c.lineTo(cx + s * 0.34, by - s * 0.1); c.lineTo(cx - s * 0.34, by - s * 0.1); c.closePath(); } c.fill(); }
             if (pb.length) {
                 c.fillStyle = "#8f97a3"; c.beginPath(); for (let i = 0; i < pb.length; i += 3) { const cx = pb[i], by = pb[i + 1], s = pb[i + 2]; c.moveTo(cx, by - s * 0.9); c.lineTo(cx - s * 0.5, by); c.lineTo(cx + s * 0.06, by); c.closePath(); } c.fill();
                 c.fillStyle = "#666e7b"; c.beginPath(); for (let i = 0; i < pb.length; i += 3) { const cx = pb[i], by = pb[i + 1], s = pb[i + 2]; c.moveTo(cx, by - s * 0.9); c.lineTo(cx + s * 0.06, by); c.lineTo(cx + s * 0.5, by); c.closePath(); } c.fill();
@@ -298,22 +406,24 @@
         c.imageSmoothingEnabled = true;
         for (let ty = 0; ty < h; ty++) {
             const L = rows[ty]; if (!L) continue; L.sort((a, b) => a[0] - b[0]);
+            const ser = seRow[ty + 1], sk = ser ? ser.ss : 0;
             for (const o of L) {
                 const by = o[0], cx = o[2], s = o[3];
                 if (o[1] === 1) { // pine: a stamped variant (six shades), or drawn directly where no bitmap can be made
                     const f = o[4], v = Math.min(5, Math.max(0, Math.round((f - 0.9) / 0.2 * 5))), k = s / z, SW = z * 1.2, SH = z * 1.3;
-                    const sp = sprite(world, `pine|${z}|${rich ? 1 : 0}|${v}|${dprOf()}|${ssk}`, SW, SH, g => paintPine(g, SW / 2, SH - 1, z, 0.9 + v * 0.04, rich, se));
-                    if (sp) c.drawImage(sp.cv, cx - sp.w * k / 2, by - (SH - 1) * k, sp.w * k, sp.h * k); else paintPine(c, cx, by, s, f, rich, se);
+                    const sp = sprite(world, `pine|${z}|${lv}|${v}|${dprOf()}|${sk}`, SW, SH, g => paintPine(g, SW / 2, SH - 1, z, 0.9 + v * 0.04, lv, ser, v));
+                    if (sp) c.drawImage(sp.cv, cx - sp.w * k / 2, by - (SH - 1) * k, sp.w * k, sp.h * k); else paintPine(c, cx, by, s, f, lv, ser, v);
                 } else if (o[1] === 6) { // oak
                     const f = o[4], v = Math.min(3, Math.max(0, Math.round((f - 0.9) / 0.2 * 3))), k = s / z, SW = z * 1.3, SH = z * 1.3;
-                    const sp = sprite(world, `oak|${z}|${rich ? 1 : 0}|${v}|${dprOf()}|${ssk}`, SW, SH, g => paintOak(g, SW / 2, SH - 1, z, 0.9 + v * 0.066, rich, se));
-                    if (sp) c.drawImage(sp.cv, cx - sp.w * k / 2, by - (SH - 1) * k, sp.w * k, sp.h * k); else paintOak(c, cx, by, s, f, rich, se);
+                    const sp = sprite(world, `oak|${z}|${lv}|${v}|${dprOf()}|${sk}`, SW, SH, g => paintOak(g, SW / 2, SH - 1, z, 0.9 + v * 0.066, lv, ser, v));
+                    if (sp) c.drawImage(sp.cv, cx - sp.w * k / 2, by - (SH - 1) * k, sp.w * k, sp.h * k); else paintOak(c, cx, by, s, f, lv, ser, v);
                 } else if (o[1] === 5) { // a cottage
                     c.fillStyle = "#e8dcc0"; c.fillRect(cx - s * 0.3, by - s * 0.28, s * 0.6, s * 0.28); c.fillStyle = "rgba(0,0,0,.14)"; c.fillRect(cx, by - s * 0.28, s * 0.3, s * 0.28);
                     c.fillStyle = COT[o[4]]; tri(cx - s * 0.38, by - s * 0.26, cx, by - s * 0.64, cx + s * 0.38, by - s * 0.26);
                     if (rich) { c.fillStyle = "#4a3426"; c.fillRect(cx - s * 0.05, by - s * 0.15, s * 0.1, s * 0.15); }
+                    if (lush) { c.fillStyle = "#5c4a40"; c.fillRect(cx + s * 0.18, by - s * 0.62, s * 0.07, s * 0.2); c.fillStyle = "#f4e9c9"; c.fillRect(cx - s * 0.235, by - s * 0.215, s * 0.13, s * 0.13); c.fillStyle = "rgba(40,52,70,.85)"; c.fillRect(cx - s * 0.22, by - s * 0.2, s * 0.1, s * 0.1); }
                 } else if (o[1] === 2) { // peak
-                    const snow = (o[4] && rich) || (se && se.snow > 0.3 && z >= 12) ? 1 : 0, k = s / z, SW = z * 1.4, SH = z * 1.3;
+                    const snow = (o[4] && rich) || (ser && ser.snow > 0.3 && z >= 12) ? 1 : 0, k = s / z, SW = z * 1.4, SH = z * 1.3;
                     const sp = sprite(world, `peak|${z}|${snow}|${dprOf()}`, SW, SH, g => paintPeak(g, SW / 2, SH - 1, z, snow));
                     if (sp) c.drawImage(sp.cv, cx - sp.w * k / 2, by - (SH - 1) * k, sp.w * k, sp.h * k); else paintPeak(c, cx, by, s, snow);
                 } else if (o[1] === 3) { ell(cx, by, s, s * 0.75, "#c2703a"); if (rich) ell(cx - s * 0.3, by - s * 0.25, s * 0.4, s * 0.28, "#e7a66a"); }
@@ -330,7 +440,12 @@
                         c.fillStyle = "#e3d4b0"; c.fillRect(cx - s * 0.36 * wd, by - bh, s * 0.72 * wd, bh); c.fillStyle = "rgba(0,0,0,.14)"; c.fillRect(cx, by - bh, s * 0.36 * wd, bh);
                         c.fillStyle = roofOf(id); tri(cx - s * 0.5 * wd, ry, cx, ry - s * 0.5, cx + s * 0.5 * wd, ry); c.fillStyle = "rgba(255,255,255,.12)"; tri(cx - s * 0.5 * wd, ry, cx, ry - s * 0.5, cx, ry);
                         c.fillStyle = "#4a3426"; c.fillRect(cx - s * 0.07, by - s * 0.22, s * 0.14, s * 0.22);
-                        if (rich && tl > 1.1) { c.fillStyle = "rgba(40,52,70,.75)"; c.fillRect(cx - s * 0.24 * wd, by - bh * 0.78, s * 0.1, s * 0.1); c.fillRect(cx + s * 0.14 * wd, by - bh * 0.78, s * 0.1, s * 0.1); }
+                        if (lush) { // close up: shingle courses on the roof, a stone footing, framed windows with a cross, a door handle
+                            c.strokeStyle = "rgba(0,0,0,.16)"; c.lineWidth = Math.max(1, s * 0.012); c.beginPath(); for (let k = 1; k < 5; k++) { const f2 = k / 5, yy = ry - s * 0.5 * f2, hx = s * 0.5 * wd * (1 - f2); c.moveTo(cx - hx, yy); c.lineTo(cx + hx, yy); } c.stroke();
+                            c.fillStyle = "rgba(96,86,76,.55)"; c.fillRect(cx - s * 0.36 * wd, by - s * 0.07, s * 0.72 * wd, s * 0.07);
+                            for (const wx of [cx - s * 0.25 * wd, cx + s * 0.15 * wd]) { const wy = by - bh * 0.72, ws = s * 0.1; c.fillStyle = "#f4e9c9"; c.fillRect(wx - ws * 0.15, wy - ws * 0.15, ws * 1.3, ws * 1.3); c.fillStyle = "rgba(40,52,70,.85)"; c.fillRect(wx, wy, ws, ws); c.strokeStyle = "#f4e9c9"; c.lineWidth = Math.max(1, s * 0.012); c.beginPath(); c.moveTo(wx + ws / 2, wy); c.lineTo(wx + ws / 2, wy + ws); c.moveTo(wx, wy + ws / 2); c.lineTo(wx + ws, wy + ws / 2); c.stroke(); }
+                            c.fillStyle = "#d9a21a"; c.fillRect(cx + s * 0.035, by - s * 0.12, s * 0.018, s * 0.018);
+                        } else if (rich && tl > 1.1) { c.fillStyle = "rgba(40,52,70,.75)"; c.fillRect(cx - s * 0.24 * wd, by - bh * 0.78, s * 0.1, s * 0.1); c.fillRect(cx + s * 0.14 * wd, by - bh * 0.78, s * 0.1, s * 0.1); }
                     }
                 }
             }
@@ -383,15 +498,23 @@
         name: "Painted", animated: false,
         options: [
             { id: "scenery", label: "Trees, mountains and ore", type: "bool", default: true, group: "Terrain" },
-            { id: "relief", label: "Hill shading", type: "bool", default: true, group: "Terrain" },
+            { id: "relief", label: "Hill shading (lit by the sun)", type: "bool", default: true, group: "Terrain" },
+            { id: "ao", label: "Soft shadow in the valleys", type: "bool", default: true, group: "Terrain" },
+            { id: "groundcover", label: "Grass, flowers and pebbles when zoomed in close", type: "bool", default: true, group: "Terrain" },
             { id: "texture", label: "Ground variation", type: "bool", default: true, group: "Terrain" },
             { id: "soft", label: "Soft biome edges and water depth", type: "bool", default: true, group: "Terrain" },
             { id: "territory", label: "Territory outline", type: "bool", default: true, group: "Terrain" },
             { id: "shadows", label: "Shadows", type: "bool", default: true, group: "Light and time" },
             { id: "sunshadows", label: "Shadows are cast away from the sun", type: "bool", default: true, group: "Light and time" },
             { id: "daynight", label: "Day and night", type: "select", choices: [["off", "Off"], ["slow", "Slow (24 min day)"], ["normal", "Normal (12 min day)"], ["fast", "Fast (6 min day)"]], default: "off", group: "Light and time" },
+            { id: "worldsun", label: "Day and night follow the sun across the world (Earth maps)", type: "bool", default: true, group: "Light and time" },
             { id: "lights", label: "Lights glow at night", type: "bool", default: true, group: "Light and time" },
+            { id: "glint", label: "Sun glitter on the water", type: "bool", default: true, group: "Light and time" },
+            { id: "clouds", label: "Clouds", type: "select", choices: [["off", "Off"], ["shadow", "Cloud shadows drifting over the land"], ["full", "Clouds and their shadows (clouds thin out as you zoom in)"]], default: "shadow", group: "Light and time" },
             { id: "seasons", label: "Seasons", type: "select", choices: [["off", "Off"], ["slow", "Slow (1 h year)"], ["normal", "Normal (20 min year)"], ["fast", "Fast (8 min year)"]], default: "off", group: "Life" },
+            { id: "latseasons", label: "Seasons follow latitude (Earth maps)", type: "bool", default: true, group: "Life" },
+            { id: "roads", label: "Paths and roads between your buildings", type: "bool", default: true, group: "Life" },
+            { id: "life", label: "Smoke and villagers when zoomed in", type: "bool", default: true, group: "Life" },
             { id: "tall", label: "Oaks, and taller, more varied buildings", type: "bool", default: true, group: "Life" },
             { id: "village", label: "Cottages spread round towns as they grow", type: "bool", default: true, group: "Life" }
         ],

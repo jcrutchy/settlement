@@ -62,6 +62,7 @@ LINK.onState = async function (m) {
     const first = !LINK.ready; LINK.ready = true; if (first) recenter(); // each window has its own camera
     setSatStatus("");
     if (first || m.full) renderAll(); else renderDynamic();
+    if (first && MAPFULLPAGE) mapFull(true);
 };
 
 LINK.onLayout = async function () { await loadSettings(); applyLayout(); mountPanels(); if (S) renderAll(); };
@@ -71,6 +72,7 @@ function setSatStatus(msg) { const e = $("sat-status"); if (e) e.textContent = m
 async function startSatellite() { // what init() does in a second-screen window
     const q = new URLSearchParams(location.search), list = q.get("panels");
     LINK.sat = true; LINK.panels = list ? list.split(",").filter(Boolean) : null;
+    MAPFULLPAGE = q.get("full") === "1" && !!LINK.panels && LINK.panels.length === 1 && LINK.panels[0] === "land"; // the map's own window: the map fills it
     document.body.classList.add("satellite");
     loadData(await (await fetchFresh("gamedata.json")).text()); await loadMapList();
     document.title = G.meta.title + (list ? " · " + list : " · second screen"); $("game-h1").textContent = document.title;

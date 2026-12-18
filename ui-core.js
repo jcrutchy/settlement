@@ -138,8 +138,13 @@ function panelFold(id) {
 }
 
 function popOut(ids) { // a second window showing just these panels
-    const w = window.open(location.pathname + "?panels=" + ids.join(",") + modsQuery(), "settlement-" + ids.join("-"), "popup,width=460,height=760");
-    if (!w) log(S, "The browser blocked the new window. Allow pop-ups for this page and try again.");
+    const mapOnly = ids.length === 1 && ids[0] === "land"; // the map gets a big window that it fills (?full=1), and is moved to another monitor where the browser allows it
+    const w = window.open(location.pathname + "?panels=" + ids.join(",") + (mapOnly ? "&full=1" : "") + modsQuery(), "settlement-" + ids.join("-"), mapOnly ? "popup,width=1280,height=800" : "popup,width=460,height=760");
+    if (!w) return log(S, "The browser blocked the new window. Allow pop-ups for this page and try again.");
+    if (mapOnly && typeof window.getScreenDetails === "function") window.getScreenDetails().then(d => { // Chrome asks once for permission to see the monitors; if it is refused the window just stays where it opened
+        const o = d.screens.find(s => s !== d.currentScreen); if (!o) return;
+        try { w.moveTo(o.availLeft, o.availTop); w.resizeTo(o.availWidth, o.availHeight); } catch (e) { /* ignore */ }
+    }).catch(() => {});
 }
 
 function openSecondScreen() { // a second window showing everything placed on "Second screen"

@@ -15,7 +15,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); 
     run(`S = startNew(26, null, { ...GP.newGame.presets.find(p => p.id === "relaxed").values, map: "earth-mercator-10km", mapstart: "Loire" })`);
     const zmin = run("zmin()");
     ok(Math.abs(zmin - W / meta.w) < 1e-9, `on Earth the whole world fits the screen width at ${zmin.toFixed(3)} px per tile`);
-    ok(run("clampZoom(1e-6)") === zmin && run("clampZoom(1e6)") === 96, "zoom is clamped between the world view and 96 px per tile");
+    ok(run("clampZoom(1e-6)") === zmin && run("clampZoom(1e6)") === 224, "zoom is clamped between the world view and 224 px per tile");
 
     let calls = rec(); run(`zoom = ${zmin}; cam = { x: 0, y: -300 }; drawFar(__c, ${W}, ${H})`);
     const blocks = calls.filter(c => c.w !== undefined).length;

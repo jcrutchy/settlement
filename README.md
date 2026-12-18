@@ -58,6 +58,7 @@ The token and gist ID are stored only in that browser's local storage. Each save
 | `tree.html`, `tree.js` | Read-only tech tree: what unlocks, costs and feeds what |
 | `help.js` | In-game help pages (the `?` on each item): built from `gamedata.json` |
 | `listfilter.js` | Filter boxes above the job, tech and building lists |
+| `roads.js` | The paths and roads, worked out from where the buildings are (nothing saved or simulated): which buildings join which, how much traffic each tile carries, bridges; Painted draws them |
 | `stats.html`, `stats.js` | Live charts of stockpiles, rates, population, deposits, army and war (see below) |
 
 ## New game options and automation
@@ -111,6 +112,8 @@ Saves carry the neighbours' states, so they sync through the gist with everythin
 ## Panels and second screens
 
 Everything in the three columns is a **panel**, and where each one sits is up to you: **Display > Panels** lists them with a column choice and up/down buttons (plus **Reset layout**). A panel can go to *Column 1, 2 or 3*, be *Hidden*, or be placed on the **Second screen**; the fold button (▾) in a panel's heading collapses it, and ⧉ opens it in a window of its own. The arrangement is saved per browser. On a phone the columns stack 1, 2, 3 once you have arranged them yourself (until then the original order applies). The **Automation** panel starts hidden; place it anywhere to keep the priorities in view.
+
+**Full screen map.** The ⛶ button on the map (or **F**) makes the Land panel fill the screen: the browser's own full screen where it allows it, the same layout fixed over the page where it does not (a phone). Esc leaves it; while it is up the arrow keys or WASD pan, + and − zoom and C recentres, and the corner shows the local time, the season and where the middle of the view is. For a second monitor, press ⧉ on the Land panel: the map opens in a window of its own (`?panels=land&full=1`) that fills it, and Chrome offers to place it on your other screen; F or ⛶ there adds the browser's full screen. The map in that window pans and zooms on its own.
 
 A **second-screen window** (Display > **Open second screen**, or `index.html?screen=2`, or `?panels=research,log` for an ad hoc set) shows chosen panels live and works the same way: buttons there act on the real game. It never advances, saves or syncs anything itself: the main window owns the game and sends a copy of the state (it is small) once a second and straight after each action, over a `BroadcastChannel`, so both windows must be in the same browser. Keep the main window visible (on the other monitor is fine): browsers slow a hidden or minimised page right down, and the second screen would then update slowly (the game itself catches up correctly). The map cannot be shown on a second screen yet. If the game is opened twice in one browser, the later window warns you, because both would save to the same place.
 
