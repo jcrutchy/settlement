@@ -177,6 +177,11 @@ function baseFlows(S, dt) { // production/consumption per second for the next dt
         e = Math.min(1, e); paid[b.id] = e;
         for (const k in b.upkeep) R[k].c += cnt * b.upkeep[k] * e;
     });
+    const RU = typeof roadUpkeep === "function" && G.map.roads && G.map.roads.upkeep, nRoad = RU ? roadUpkeep(S) : 0;
+    if (nRoad) { // the roads in use need stone (G.map.roads.upkeep a tile); unpaid, they fall into disrepair like a building
+        let e = 1; for (const k in RU) { const need = nRoad * RU[k] * dt; if (need > 0) e = Math.min(e, S.res[k] / need); }
+        e = Math.min(1, e); paid.roads = e; for (const k in RU) R[k].c += nRoad * RU[k] * e;
+    }
     if (typeof poolPeek === "function") (G.pools || []).forEach(d => { // soldiers and ships eat and wear out (pools.js readiness); unpaid, they are not ready
         const n = d.upkeep ? poolPeek(S, d.id).n : 0; if (!n) return;
         let e = 1; for (const k in d.upkeep) { const need = n * d.upkeep[k] * dt; if (need > 0) e = Math.min(e, S.res[k] / need); }
@@ -246,6 +251,12 @@ function baseStep(S, dt) {
         if (c >= 0.7 && n < 0.7) log(S, `${b.name} is falling into disrepair: it needs ${Object.keys(b.upkeep).map(k => RES[k].name.toLowerCase()).join(" / ")}.`, true);
         S.cond[b.id] = n;
     });
+    if (paid.roads === undefined) delete S.cond.roads;
+    else { // the roads' condition: the same decay and repair as a building, and the haul distances are worked out again as it moves
+        const c = S.cond.roads === undefined ? 1 : S.cond.roads, e = paid.roads, n = Math.max(0, Math.min(1, e < 0.999 ? c - U.decay * (1 - e) * dt : c + U.repair * dt));
+        if (c >= 0.7 && n < 0.7) log(S, "The roads are falling into disrepair: they need stone.", true);
+        if (Math.round(n * 20) !== Math.round(c * 20)) RUN(S).hc = null; S.cond.roads = n;
+    }
     const sig = gaugeSignals(S, { R, mood });
     (G.gauges || []).forEach(g => { const v = S.gauge[g.id], sp = (g.speed || 0.004) * dt; S.gauge[g.id] = clamp01(v + Math.max(-sp, Math.min(sp, gaugeTarget(S, g, sig) - v))); });
     updateEra(S);
@@ -321,6 +332,7 @@ function fireEvent(S, ev) {
     for (const k in ev.gain || {}) { const g = Math.min(capOf(S, k) - S.res[k], ev.gain[k] * per); if (g >= 1) { S.res[k] += g; bits.push("+" + fmt(g) + " " + RES[k].name.toLowerCase()); } }
     if (ev.wear) G.buildings.forEach(b => { if (b.upkeep && S.bld[b.id]) S.cond[b.id] = Math.max(0, (S.cond[b.id] === undefined ? 1 : S.cond[b.id]) - ev.wear); });
     if (ev.mod) addMod(S, ev.id, { icon: ev.icon, ...ev.mod });
+    if (ev.sky) S.sky = { id: ev.id, kind: ev.sky.kind, t: S.time, dur: ev.sky.dur, seed: Math.floor(S.time * 7) % 100000 }; // what the sky does for a while (storm, snow, drought...): only drawn, see world.sky() in ui-map.js
     S.evCool[ev.id] = S.time + (ev.cooldown || 600); S.rev++;
     log(S, `${ev.icon} ${ev.name}: ${ev.text}${bits.length ? " (" + bits.join(", ") + ")" : ""}${ev.mod ? " " + ev.mod.name + " for " + dur(ev.mod.duration) + "." : ""}`);
 }

@@ -1,10 +1,11 @@
 // AI skill (ai.levels in gamedata.json): the default level leaves a neighbour exactly as it was, other levels set its expansion, pace, rivalry and
 // automations, the setting survives a save and load, and a sharper neighbour ends up holding more land than a duller one.
 const path = require("path"), root = path.join(__dirname, "..");
-const make = require("./adapter")(["kernel.js", "rules.js", "map.js", "sim.js", "actions.js", "automation.js", "world.js"], { ui: false });
+const make = require("./adapter")(["kernel.js", "rules.js", "map.js", "roads.js", "sim.js", "actions.js", "automation.js", "world.js"], { ui: false });
 let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
-async function land(level) { // two neighbours at an AI level, 30 game minutes: their total tiles
-    const A = await make(root); await A.newGame(26, "relaxed");
+const SEEDS = [26, 27, 29]; // a single run is noisy (land competes with everything else for wood and stone, and a tie or a swap of two close levels is easy), so levels are compared on totals over several seeds
+async function land(level, seed) { // two neighbours at an AI level, 30 game minutes: their total tiles
+    const A = await make(root); await A.newGame(seed, "relaxed");
     A.run(`setAiLevel(__S, ${level})`); A.run("addRival(__S); addRival(__S)"); A.tick(1800, true);
     return A.run("__S.rivals.reduce((a, r) => a + Object.keys(r.st.own).length, 0)");
 }
@@ -34,7 +35,7 @@ async function land(level) { // two neighbours at an AI level, 30 game minutes: 
     A.run(`__S = startNew(26, __S, { ...GP.newGame.presets.find(p => p.id === "relaxed").values, rivals: 2, aiLevel: ${hi} })`);
     ok(A.run(`__S.aiLevel === ${hi} && __S.rivals.length === 2 && __S.rivals.every(r => r.st.autoExpand === aiLevels()[${hi}].expand)`), "the New Game option sets the level of the neighbours it adds");
 
-    const t = {}; for (const i of [lo, def, hi]) t[i] = await land(i);
-    ok(t[lo] < t[def] && t[def] < t[hi], `sharper neighbours hold more land (${names[lo]} ${t[lo]}, ${names[def]} ${t[def]}, ${names[hi]} ${t[hi]} tiles)`);
+    const t = {}; for (const i of [lo, def, hi]) { t[i] = 0; for (const sd of SEEDS) t[i] += await land(i, sd); }
+    ok(t[lo] < t[def] && t[def] < t[hi], `sharper neighbours hold more land (${names[lo]} ${t[lo]}, ${names[def]} ${t[def]}, ${names[hi]} ${t[hi]} tiles over ${SEEDS.length} seeds)`);
     console.log(fails ? fails + " FAILED" : "all passed"); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error("ERROR", e.stack || e); process.exit(2); });

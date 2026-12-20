@@ -196,12 +196,13 @@ function haul(S, id) { // delivery efficiency: mean distance from owned deposit 
         RUN(S).hc = {};
         const ts = owned(S), depots = ts.filter(t => isDepot(t.b)), M = G.map, tw = towns(S), lk = tw.length > 1 && typeof colonyLink === "function" ? colonyLink(S) : 1;
         const colonial = t => { let bi = 0, bd = Infinity; tw.forEach((q, i) => { const d = dist(t, q); if (d < bd) { bd = d; bi = i; } }); return bi > 0; }; // nearer a colony town than the capital
+        const rr = typeof roadReach === "function" ? roadReach(S) : null; // roads (roads.js) make a deposit tile nearer to a depot than the crow flies, once you have the tech and a road to it
         G.deposits.forEach(d => {
             const mine = ts.filter(t => dterr(d).includes(terrainAt(t.x, t.y)));
-            const avg = mine.length ? mine.reduce((a, t) => a + Math.min(...depots.map(p => dist(t, p))), 0) / mine.length : 0;
+            const avg = mine.length ? mine.reduce((a, t) => a + Math.min(rr ? rr.via(t) : Infinity, ...depots.map(p => dist(t, p))), 0) / mine.length : 0;
             let eff = Math.max(M.minEfficiency, 1 - M.distancePenalty * Math.max(0, avg - M.freeRadius));
             if (lk < 1 && mine.length) eff *= mine.reduce((a, t) => a + (colonial(t) ? lk : 1), 0) / mine.length; // goods from colony land reach home only as fast as the boats allow (pools.js)
-            RUN(S).hc[d.id] = { avg, eff };
+            RUN(S).hc[d.id] = { avg, eff, road: !!rr };
         });
     }
     return RUN(S).hc[id];

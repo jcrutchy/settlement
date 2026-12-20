@@ -22,6 +22,16 @@
     const ROOF = { hut: "#b4553a", storehouse: "#3b6fb5", granary: "#c9a14a", cabin: "#9c4a2f", kiln: "#d9622b", foundry: "#555d6b", stonehouse: "#8a8f98",
         townhouse: "#a8453a", library: "#7b5ea7", loom_house: "#3aa39a", hunting_lodge: "#6b4a2f", fishing_hut: "#2f7f9f" };
     const FIELD = { farm: ["#cdae4f", "#b3943a"], flax_field: ["#7fa3d6", "#5f86bd"] };
+    // what a field looks like through its year (the phase ph, 0 to 1, of the place it is in): bare soil, shoots, ripening, ripe, stubble, bare again (white under snow); flax flowers blue in early summer
+    const SOIL = ["#6a4a2e", "#563a22"], CROP = {
+        farm: [[0, ...SOIL], [0.1, ...SOIL], [0.2, "#86a847", "#6b8c37"], [0.34, "#a9b04a", "#8d9438"], [0.5, "#cdae4f", "#b3943a"], [0.68, "#cdae4f", "#b3943a"], [0.76, "#b9a46a", "#9d8a55"], [0.86, ...SOIL], [1, ...SOIL]],
+        flax_field: [[0, ...SOIL], [0.1, ...SOIL], [0.2, "#7ea040", "#628434"], [0.32, "#7fa3d6", "#5f86bd"], [0.5, "#7fa3d6", "#5f86bd"], [0.62, "#a89860", "#8a7c4a"], [0.78, "#8a7a52", "#716444"], [0.88, ...SOIL], [1, ...SOIL]] };
+    const cropColours = (kind, se) => { // [fill, rows, stage] for a field of this kind in this season; stage: 0 bare, 1 shoots, 2 ripe, 3 stubble
+        const T = CROP[kind]; if (!T || !se || se.ph === undefined) return [FIELD[kind][0], FIELD[kind][1], 2];
+        const p = se.warm + se.snow + se.spring < 0.06 ? 0.5 : se.ph; let i = 1; while (i < T.length - 1 && T[i][0] < p) i++;
+        const A = T[i - 1], B = T[i], u = Math.max(0, Math.min(1, (p - A[0]) / (B[0] - A[0] || 1))), m = (h1, h2) => { const a = rgb(h1), b = rgb(h2), sn = se.snow * 0.8, f = (j) => Math.round(mix(mix(a[j], b[j], u), [236, 242, 247][j], sn)); return `rgb(${f(0)},${f(1)},${f(2)})`; };
+        return [m(A[1], B[1]), m(A[2], B[2]), p < 0.12 || p > 0.84 ? 0 : p < 0.4 ? 1 : p < 0.72 ? 2 : 3];
+    };
     const roofOf = id => ROOF[id] || (ROOF[id] = `hsl(${Math.floor(hash(id.length, id.charCodeAt(0), 9) * 360)},45%,45%)`);
     const SAND = "#d8cb9f", SANDRGB = [216, 203, 159], DEEP = [38, 84, 130];
     const SUN_LIGHT = { dx: 0.34, dy: 0.26 }; // where shadows fall when the sun does not move (see atmosphere() in ui-map.js)
@@ -216,11 +226,17 @@
             }
         }
         for (const o of ol.concat(fl)) { // plowed rows
-            if (!o.b || !FIELD[o.b]) continue; const px = PX(o.x), py = PY(o.y);
-            c.fillStyle = FIELD[o.b][0]; c.fillRect(px + z * 0.06, py + z * 0.06, z * 0.88, z * 0.88);
-            c.strokeStyle = FIELD[o.b][1]; c.lineWidth = Math.max(1, z * 0.06); c.beginPath();
+            if (!o.b || !FIELD[o.b]) continue; const px = PX(o.x), py = PY(o.y), [fill, rows, stage] = cropColours(o.b, seRow[o.y - y0 + 1] || seC);
+            c.fillStyle = fill; c.fillRect(px + z * 0.06, py + z * 0.06, z * 0.88, z * 0.88);
+            c.strokeStyle = rows; c.lineWidth = Math.max(1, z * 0.06); c.beginPath();
             for (let k = 1; k < 5; k++) { c.moveTo(px + z * 0.08, py + z * (0.06 + 0.176 * k)); c.lineTo(px + z * 0.92, py + z * (0.06 + 0.176 * k)); }
             c.stroke();
+            if (rich && (stage === 1 || stage === 2 || stage === 3)) { // shoots, ripe heads or stubble along each row
+                c.fillStyle = stage === 1 ? "rgba(70,120,44,.8)" : stage === 2 ? (o.b === "flax_field" ? "rgba(160,190,235,.9)" : "rgba(240,206,96,.9)") : "rgba(140,118,70,.7)"; c.beginPath();
+                for (let k = 1; k < 5; k++) for (let j = 0; j < 7; j++) c.rect(px + z * (0.12 + 0.115 * j + 0.03 * hash(o.x, o.y, 20 + j + k)), py + z * (0.06 + 0.176 * k) - z * (stage === 3 ? 0.012 : 0.04), Math.max(1, z * 0.022), Math.max(1, z * (stage === 3 ? 0.02 : 0.05)));
+                c.fill();
+            }
+            if (lush && stage === 3) { c.fillStyle = "#d8c070"; for (let q = 0; q < 2; q++) if (hash(o.x, o.y, 30 + q) < 0.6) { const bx = px + z * (0.25 + 0.5 * hash(o.x, o.y, 32 + q)), by = py + z * (0.3 + 0.45 * hash(o.x, o.y, 34 + q)); c.beginPath(); c.ellipse(bx, by, z * 0.09, z * 0.065, 0, 0, 6.2832); c.fill(); c.strokeStyle = "rgba(120,90,40,.6)"; c.lineWidth = Math.max(1, z * 0.012); c.beginPath(); c.moveTo(bx - z * 0.08, by); c.lineTo(bx + z * 0.08, by); c.stroke(); } } // hay bales after the harvest
         }
 
         // close up, the ground itself: grass blades, flowers in spring and summer, leaf litter under the trees, pebbles on the hills (a few strokes and dots a tile, in a handful of paths)
@@ -509,6 +525,7 @@
             { id: "daynight", label: "Day and night", type: "select", choices: [["off", "Off"], ["slow", "Slow (24 min day)"], ["normal", "Normal (12 min day)"], ["fast", "Fast (6 min day)"]], default: "off", group: "Light and time" },
             { id: "worldsun", label: "Day and night follow the sun across the world (Earth maps)", type: "bool", default: true, group: "Light and time" },
             { id: "lights", label: "Lights glow at night", type: "bool", default: true, group: "Light and time" },
+            { id: "weather", label: "Weather from events (storms, snow, drought, fires, festivals, eclipses, comets)", type: "bool", default: true, group: "Light and time" },
             { id: "glint", label: "Sun glitter on the water", type: "bool", default: true, group: "Light and time" },
             { id: "clouds", label: "Clouds", type: "select", choices: [["off", "Off"], ["shadow", "Cloud shadows drifting over the land"], ["full", "Clouds and their shadows (clouds thin out as you zoom in)"]], default: "shadow", group: "Light and time" },
             { id: "seasons", label: "Seasons", type: "select", choices: [["off", "Off"], ["slow", "Slow (1 h year)"], ["normal", "Normal (20 min year)"], ["fast", "Fast (8 min year)"]], default: "off", group: "Life" },

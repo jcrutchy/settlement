@@ -1,7 +1,7 @@
 // Sea automation (automation.js: autoSea / seaPlan): with the Colonise by sea switch on and a port built, automation builds a boat and settles shore
 // by itself; it does nothing when switched off, without a port, or without the means; and it never over-builds boats.
 const path = require("path"), fs = require("fs"), zlib = require("zlib"), root = path.join(__dirname, "..");
-const make = require("./adapter")(["kernel.js", "rules.js", "map.js", "sim.js", "actions.js", "automation.js", "world.js", "pools.js", "colony.js"], { ui: false });
+const make = require("./adapter")(["kernel.js", "rules.js", "map.js", "roads.js", "sim.js", "actions.js", "automation.js", "world.js", "pools.js", "colony.js"], { ui: false });
 let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
 (async () => {
     const id = "earth-mercator-10km", meta = JSON.parse(fs.readFileSync(path.join(root, "maps", id + ".json"), "utf8")), bytes = zlib.gunzipSync(fs.readFileSync(path.join(root, "maps", meta.file)));

@@ -1,7 +1,7 @@
 // Real-world maps: the Earth rasters in maps/ (sinusoidal and Mercator), read the way the page does (gunzip, then registerMap). Checks known places, that a game
 // started on each is placed in the right region and plays on with neighbours and a save/load, and that the generated map is untouched afterwards.
 const fs = require("fs"), path = require("path"), zlib = require("zlib"), root = path.join(__dirname, "..");
-const make = require("./adapter")(["kernel.js", "rules.js", "map.js", "sim.js", "actions.js", "automation.js", "world.js"], { ui: false });
+const make = require("./adapter")(["kernel.js", "rules.js", "map.js", "roads.js", "sim.js", "actions.js", "automation.js", "world.js"], { ui: false });
 let fails = 0; const ok0 = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
 const MAPS = [
     { id: "earth-10km", wrap: false, name: "sinusoidal", // lon = x*km/(R cos lat), lat = -y*km/R

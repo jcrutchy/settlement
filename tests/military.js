@@ -1,6 +1,6 @@
 // Military pools (soldiers, warships), their berths and strength, and automation for all the new things: military, transports, town founding, and the AI's use of them.
 const path = require("path"), root = path.join(__dirname, "..");
-const make = require("./adapter")(["kernel.js", "rules.js", "map.js", "sim.js", "actions.js", "automation.js", "world.js", "pools.js", "colony.js"], { ui: false });
+const make = require("./adapter")(["kernel.js", "rules.js", "map.js", "roads.js", "sim.js", "actions.js", "automation.js", "world.js", "pools.js", "colony.js"], { ui: false });
 let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
 (async () => {
     const A = await make(root); await A.newGame(26, "relaxed");

@@ -1,6 +1,6 @@
 // The planners' tuning table (AUTO_TUNE in automation.js): defaults, the order overrides apply in (settlement, then game data, then built-in), and that AI personalities can carry their own.
 const path = require("path"), root = path.join(__dirname, "..");
-const make = require("./adapter")(["kernel.js", "rules.js", "map.js", "sim.js", "actions.js", "automation.js", "world.js"], { ui: false });
+const make = require("./adapter")(["kernel.js", "rules.js", "map.js", "roads.js", "sim.js", "actions.js", "automation.js", "world.js"], { ui: false });
 let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
 (async () => {
     const A = await make(root); await A.newGame(3, "relaxed");

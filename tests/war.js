@@ -1,6 +1,6 @@
 // War v1 (war.js): declaring and ending it, the front, tile capture both ways, casualties, protected tiles, and that it only advances in live play.
 const path = require("path"), root = path.join(__dirname, "..");
-const make = require("./adapter")(["kernel.js", "rules.js", "map.js", "sim.js", "actions.js", "automation.js", "world.js", "pools.js", "colony.js", "war.js"], { ui: false });
+const make = require("./adapter")(["kernel.js", "rules.js", "map.js", "roads.js", "sim.js", "actions.js", "automation.js", "world.js", "pools.js", "colony.js", "war.js"], { ui: false });
 const WAR_KEYS_OK = j => JSON.parse(j).join() === "aggro,contact,attitude,myForce,yourForce,myTiles,yourTiles,ratio,atWar,front,warAge,truce,age,refusedAgo";
 let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
 (async () => {

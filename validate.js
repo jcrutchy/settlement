@@ -305,6 +305,18 @@ if (G.pop) ["growthRate", "growthFoodMin", "starveRate", "overcrowdRate"].forEac
                 if (!M.terrain.some(t => !t.gen)) err("map", "no fallback terrain: one terrain must have no gen rules so every tile matches something");
             }
             if (!buildings.some(b => (b.effects || []).some(e => e.type === "depot"))) warn("map", "no building has a depot effect, so hauling distance can never be reduced");
+            if (M.roads !== undefined) { // roads speed up hauling (roads.js): which techs make which roads faster, and what they cost to keep
+                const R = M.roads;
+                if (!isNum(R.strength) || R.strength > 1) err("map.roads", "strength must be a number from 0 (roads do nothing) to 1");
+                if (R.range !== undefined && (!isNum(R.range) || R.range > 6)) err("map.roads", "range must be a number of tiles from 0 to 6");
+                if (!Array.isArray(R.tiers) || !R.tiers.length) err("map.roads", "tiers must be a non-empty array of { tech, from, step }");
+                else R.tiers.forEach((t, i) => {
+                    if (!t || !techs.some(x => x.id === t.tech)) err("map.roads", `tiers[${i}].tech must be a tech id (${t && t.tech})`);
+                    if (!t || ![0, 1, 2].includes(t.from)) err("map.roads", `tiers[${i}].from must be 0 (footpaths), 1 (tracks) or 2 (roads)`);
+                    if (!t || !isNum(t.step) || t.step <= 0 || t.step > 1) err("map.roads", `tiers[${i}].step must be a number above 0 and at most 1 (the cost of a tile of road, in tiles of open ground)`);
+                });
+                if (R.upkeep !== undefined) for (const k in R.upkeep) { if (!resources.some(r => r.id === k)) err("map.roads", `upkeep names an unknown resource: ${k}`); else if (!isNum(R.upkeep[k])) err("map.roads", `upkeep.${k} must be a number >= 0`); }
+            }
         }
         if (G.automation !== undefined) {
             const A = G.automation, cats = ["food", "storage", "research", "production", "housing", "welfare", "policy", "land", "sea", "military"];
@@ -413,7 +425,9 @@ if (G.pop) ["growthRate", "growthFoodMin", "starveRate", "overcrowdRate"].forEac
         policies.forEach(p => Object.keys(Object.assign({}, p.cost, p.upkeep)).forEach(k => used.add(k)));
         (G.pools || []).forEach(p => Object.keys(p.upkeep || {}).forEach(k => used.add(k)));
         techs.forEach(q => Object.keys(q.cost || {}).forEach(k => used.add(k)));
-        techs.forEach(q => { if (!(q.effects || []).length && !refT.has(q.id)) warn(`tech "${q.id}"`, "does nothing: no effects and nothing requires it"); });
+        const roadTechs = new Set(((G.map && G.map.roads && G.map.roads.tiers) || []).map(t => t && t.tech)); // a tech that makes roads faster has its effect in map.roads, not in its own effects
+        (G.events || []).forEach(ev => { if (ev.sky !== undefined) { const k = ["rain", "snow", "mist", "dry", "fire", "dust", "eclipse", "comet", "festive"]; if (!ev.sky || !k.includes(ev.sky.kind)) err(`event "${ev.id}"`, `sky.kind must be one of ${k.join(", ")}`); else if (!isNum(ev.sky.dur, 1)) err(`event "${ev.id}"`, "sky.dur must be a number of seconds, 1 or more"); } });
+        techs.forEach(q => { if (!(q.effects || []).length && !refT.has(q.id) && !roadTechs.has(q.id)) warn(`tech "${q.id}"`, "does nothing: no effects and nothing requires it"); });
         resources.forEach(r => { if (!used.has(r.id)) warn(`resource "${r.id}"`, "dead end: nothing consumes it (no job input, building cost, land cost or population need)"); });
         buildings.forEach(b => { if (!(b.effects || []).length && !refB.has(b.id)) warn(`building "${b.id}"`, "does nothing: no effects and nothing requires it"); });
 

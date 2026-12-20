@@ -1,7 +1,7 @@
 // Context help (help.js): every page is built from gamedata.json. Checks that every item of every kind has a page, that the prerequisite tree and the
 // "leads to" lists come out of the data (both directions), that the optional "help" and "see" fields work, that live state shows, and that text is escaped.
 const path = require("path"), root = path.join(__dirname, "..");
-const make = require("./adapter")(["kernel.js", "rules.js", "map.js", "sim.js", "actions.js", "automation.js", "world.js", "help.js", "listfilter.js"], { ui: false });
+const make = require("./adapter")(["kernel.js", "rules.js", "map.js", "roads.js", "sim.js", "actions.js", "automation.js", "world.js", "help.js", "listfilter.js"], { ui: false });
 let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
 (async () => {
     const A = await make(root); await A.newGame(5, "relaxed");

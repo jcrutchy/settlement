@@ -58,5 +58,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); 
     ok(cc({ glint: true }, 24) >= cc({ glint: false }, 24), "the sun's glitter is drawn on water");
     layers = false; bad = 0; draw("painted", 90, { clouds: "full", life: true, groundcover: true }); ok(bad === 0, "close-up detail draws where no offscreen canvas can be made");
     layers = true;
+    // weather and seasonal fields, in the renderer's own options
+    for (const o of [{ weather: false }, { weather: true, seasons: "fast" }]) { bad = 0; for (const z of [12, 40, 120]) { run("S.sky = { id: 'storm', kind: 'rain', t: S.time - 20, dur: 100, seed: 3 }"); draw("painted", z, o); } run("S.sky = null"); if (bad) break; }
+    ok(bad === 0, "Painted draws with the weather on or off and seasonal fields");
     console.log(fails ? fails + " FAILED" : "all passed"); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error("ERROR", e.stack || e); process.exit(2); });

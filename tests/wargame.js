@@ -19,7 +19,7 @@ const path = require("path"), fs = require("fs");
 const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ? process.argv[i + 1] : d; };
 const SEEDS = arg("seeds", "1").split(",").map(Number), HOURS = +arg("hours", 3), LEVEL = arg("level", "Ruthless"), SPREAD = arg("spread", "0"), NB = +arg("neighbours", 1),
     POLICY = arg("policy", ""), JOBS = +arg("jobs", 1), ARMY = arg("army", "on"), FLEET = arg("fleet", "0").split(",").map(Number), JSONOUT = arg("json", ""), QUIET = process.argv.includes("--quiet");
-const root = path.join(__dirname, ".."), WORLD = ["kernel.js", "rules.js", "map.js", "sim.js", "actions.js", "automation.js", "world.js", "pools.js", "colony.js", "war.js"];
+const root = path.join(__dirname, ".."), WORLD = ["kernel.js", "rules.js", "map.js", "roads.js", "sim.js", "actions.js", "automation.js", "world.js", "pools.js", "colony.js", "war.js"];
 const make = require("./adapter")(WORLD, { ui: false });
 const idx = (list, v) => /^\d+$/.test(v) ? +v : list.findIndex(x => x.name.toLowerCase() === String(v).toLowerCase());
 

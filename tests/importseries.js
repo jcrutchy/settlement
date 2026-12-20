@@ -12,7 +12,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); 
     ok(/^1961,100$/m.test(rb) && /^1962,110$/m.test(rb) && /index, 1961 = 100/.test(rb), "--rebase makes an index");
     run(inp, "WLD", out, "--from", "1962"); ok(!/^1961,/m.test(fs.readFileSync(out, "utf8")) && /^1962,231$/m.test(fs.readFileSync(out, "utf8")), "--from keeps only later years");
     ok(run(inp, "XXX", out).status === 1 && run(path.join(root, "README.md"), "WLD", out).status === 1, "an unknown code or a file of another kind is refused");
-    const { run: vm } = await loadNew(root, ["kernel.js", "mods.js", "rules.js", "map.js", "sim.js", "actions.js"]); run(inp, "WLD", out);
+    const { run: vm } = await loadNew(root, ["kernel.js", "mods.js", "rules.js", "map.js", "roads.js", "sim.js", "actions.js"]); run(inp, "WLD", out);
     ok(vm(`JSON.stringify(Settlement.parseSeries(${JSON.stringify(fs.readFileSync(out, "utf8"))}, "x.csv"))`) === "[[1960,200],[1961,210],[1962,231],[1963,250.5]]", "a pack reads what the tool wrote");
     console.log(fails ? `${fails} FAILED` : "all passed"); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error("ERROR", e.stack || e); process.exit(1); });

@@ -2,7 +2,7 @@
 const path = require("path"), fs = require("fs"), { execFileSync } = require("child_process"), root = path.join(__dirname, ".."), { loadNew } = require("./harness");
 let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
 (async () => {
-    const { run } = await loadNew(root, ["kernel.js", "mods.js", "rules.js", "map.js", "sim.js", "actions.js"]), pick = (l, q) => JSON.parse(run(`JSON.stringify(Settlement.pickMods(${JSON.stringify(l)}, ${JSON.stringify(q)}))`));
+    const { run } = await loadNew(root, ["kernel.js", "mods.js", "rules.js", "map.js", "roads.js", "sim.js", "actions.js"]), pick = (l, q) => JSON.parse(run(`JSON.stringify(Settlement.pickMods(${JSON.stringify(l)}, ${JSON.stringify(q)}))`));
     ok(JSON.stringify(pick(["a"], "")) === JSON.stringify({ list: ["a"], source: "modules.json", rejected: [] }), "with no mods in the address the list from modules.json is used");
     ok(pick(["a"], "?panels=stock&x=1").source === "modules.json", "other parameters do not count");
     ok(JSON.stringify(pick(["a"], "?mods=macro").list) === '["macro"]' && pick(["a"], "?mods=macro").source === "url", "?mods=macro replaces the list");

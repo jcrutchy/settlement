@@ -8,7 +8,7 @@ const path = require("path"), fs = require("fs");
 const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ? process.argv[i + 1] : d; };
 const EXPAND = arg("expand", ""), HOURS = +arg("hours", 12), SEEDS = arg("seeds", "1,2,3").split(",").map(Number), PRESET = arg("preset", "relaxed"),
     RIVALS = +arg("neighbours", 0), AUTO = arg("auto", "preset"), STALL = +arg("stall", 1800), CSV = arg("csv", ""), JSONOUT = arg("json", ""), FAILSTALL = process.argv.includes("--fail-stall"), SAMPLE = 60;
-const root = path.join(__dirname, ".."), ENGINE = ["kernel.js", "rules.js", "map.js", "sim.js", "actions.js"], WORLD = [...ENGINE, "automation.js", "world.js", "pools.js", "colony.js", "war.js"]; // the same order as modules.json, so boats, towns and the army are part of what is soaked
+const root = path.join(__dirname, ".."), ENGINE = ["kernel.js", "rules.js", "map.js", "roads.js", "sim.js", "actions.js"], WORLD = [...ENGINE, "automation.js", "world.js", "pools.js", "colony.js", "war.js"]; // the same order as modules.json, so boats, towns and the army are part of what is soaked
 
 const SNAP = `(() => {
     const S = __S, bad = [], zero = [], full = [];

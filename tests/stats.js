@@ -1,6 +1,6 @@
 // Stats history and the war records for stats.html: the extra columns, how an old history is kept when columns are added, and the war cards.
 const path = require("path"), fs = require("fs"), root = path.join(__dirname, "..");
-const make = require("./adapter")(["kernel.js", "rules.js", "map.js", "sim.js", "actions.js", "automation.js", "world.js", "pools.js", "colony.js", "war.js", "history.js"], { ui: false });
+const make = require("./adapter")(["kernel.js", "rules.js", "map.js", "roads.js", "sim.js", "actions.js", "automation.js", "world.js", "pools.js", "colony.js", "war.js", "history.js"], { ui: false });
 let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
 (async () => {
     const A = await make(root); await A.newGame(26, "relaxed");

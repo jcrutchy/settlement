@@ -39,9 +39,13 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); 
     ok(!!tile(n, 12, 2) && ![5, 6, 7, 8].some(x => tile(n, x, 0)) && ![...n.tiles.values()].some(r => r.br), "when one of the two routes is dry it takes that one, round the water");
     run("__wet = () => false");
 
-    place([[0, 0, "center"], ...[[2, 1], [4, 3], [6, 2], [3, 5], [7, 6], [1, 4]].map(([x, y]) => [x, y, "hut"])]); const a1 = json(net());
-    run("S.rev++"); ok(json(net()) === a1, "the same buildings always make the same roads");
-    const o1 = net(); ok(net() === o1, "the network is kept while nothing changes"); run("S.rev++"); ok(net() !== o1, "and made again when the state moves on");
+    const town = [[0, 0, "center"], ...[[2, 1], [4, 3], [6, 2], [3, 5], [7, 6], [1, 4]].map(([x, y]) => [x, y, "hut"])];
+    place(town); const a1 = json(net());
+    ok(json(run("buildRoads(S)")) === a1, "the same buildings always make the same roads (a fresh build is the same as the kept one)");
+    const o1 = net(); place(town); ok(net() === o1, "the network is kept while the buildings are the same, even when the list of tiles is made again");
+    place([...town, [30, 30, null]]); ok(net() === o1, "and claiming bare land does not rebuild it");
+    place([...town].reverse()); ok(net() === o1, "nor does the order the tiles come in");
+    place([...town, [5, 5, "hut"]]); ok(net() !== o1 && !!tile(net(), 5, 5), "but a new building does"); place(town.map(t => t[2] === "hut" && t[0] === 2 ? [t[0], t[1], "farm"] : t)); ok(net() !== o1, "and so does one that becomes another kind");
 
     place([[0, 0, "center"], [3, 0, "hut"]]); run("S.rivals = [{ st: { own: { [K(50, 50)]: { x: 50, y: 50, b: 'center' }, [K(53, 50)]: { x: 53, y: 50, b: 'hut' } }, rev: 1 } }]");
     const all = run("roadsAll(S)"); ok(all.tiles.has("51,50") && all.tiles.has("1,0") && all.list.length === 8, "everyone's roads are merged into one network for the renderer");

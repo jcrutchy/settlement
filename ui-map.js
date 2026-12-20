@@ -84,6 +84,7 @@ const WORLD = { // the read-only view of the game that renderers draw from
     glyph: (text, size) => glyph(text, size), // a small cached bitmap { cv, w, h } of an emoji or letter (drawing text is much slower than drawing a bitmap), or null
     atmosphere: () => ATMO, // { sh: { dx, dy } | null (where a shadow of unit height falls, in tiles; null at night), sunE (height of the sun, 0 to 1), season: { ss, warm, snow, spring } | null, night, hour, ... }: see atmosphere() below
     settlements: () => settlementList(), // every town, with how far its cottages reach, in tiles
+    sky: () => skyNow(), // what the sky is doing because of an event ({ kind, id, age, dur, k: how strongly, 0 to 1 }) or null: see skyNow()
     roads: () => roadsAll(S), // the paths and roads of every settlement, worked out from where the buildings are (see roads.js): { tiles: Map, list: [{ x, y, m, t, br }], lamps: [...] }
     seasonAt: y => seasonAtRow(y) // the season on a row of tiles ({ ss, warm, snow, spring }, or null with seasons off): by latitude on a real-world map, the same everywhere on a made-up one
 };
@@ -168,7 +169,7 @@ function seasonAtLat(f, ss, lat) { // f the year fraction at the middle of step 
     const fl = lat < 0 ? (f + 0.5) % 1 : f, cold = smooth01((al - 26) / 40), mild = smooth01((al - 6) / 24);
     const warm = q8(bump(fl, 0.64, 0.17) * mild), snow = q8(Math.max(bump(fl, 0.91, 0.16) * cold, 0.6 * smooth01((al - 58) / 16))), spring = q8(bump(fl, 0.12, 0.12) * mild);
     if (SEAS.size > 3000) SEAS.clear();
-    SEAS.set(key, v = { ss: [ss, lat < 0 ? "s" : "n", warm, snow, spring].join("|"), warm, snow, spring }); return v;
+    SEAS.set(key, v = { ss: [ss, lat < 0 ? "s" : "n", warm, snow, spring].join("|"), warm, snow, spring, ph: fl }); return v; // ph: how far through its own year this place is (0 to 1; fields follow it)
 }
 const rowLat = y => { const p = tileLL(0, y); return p ? p.lat : y < 0 ? 90 : -90; }; // latitude depends on the row alone, in both projections
 function seasonAtRow(y) { // the season on a row of tiles (world.seasonAt): the same everywhere on a made-up map, by latitude on Earth
@@ -178,7 +179,7 @@ function seasonAtRow(y) { // the season on a row of tiles (world.seasonAt): the 
 
 function atmosphere(opts) {
     const o = opts || {}, dl = DAYLEN[o.daynight] || 0, yl = YEARLEN[o.seasons] || 0, t = (typeof S !== "undefined" && S && S.time) || 0, earth = earthMap(), cp = earth ? centreLL() : null;
-    const a = { on: false, night: 0, glow: 0, tint: [1, 1, 1], sh: SUN_STILL, season: null, hour: -1, bkey: "", tkey: "", world: null, latseason: false, sunE: 0.55, sf: 0, sstep: 0, lights: o.lights !== false, clouds: o.clouds || "off", life: !!o.life, glint: o.glint !== false, roads: o.roads !== false };
+    const a = { on: false, night: 0, glow: 0, tint: [1, 1, 1], sh: SUN_STILL, season: null, hour: -1, bkey: "", tkey: "", world: null, latseason: false, sunE: 0.55, sf: 0, sstep: 0, lights: o.lights !== false, clouds: o.clouds || "off", life: !!o.life, glint: o.glint !== false, roads: o.roads !== false, sky: o.weather !== false ? skyNow() : null };
     let bk = [], dayTint = [1, 1, 1];
     if (dl) {
         const hour = (6 + 24 * t / dl) % 24; a.on = true; a.hour = hour;
@@ -200,7 +201,7 @@ function atmosphere(opts) {
     if (yl) {
         const ss = Math.floor(((t / yl + 0.04) % 1) * 12), f = (ss + 0.5) / 12; // a twelfth of a year at a time; the year starts in early spring
         a.sstep = ss; a.sf = f; a.latseason = !!(cp && o.latseasons !== false);
-        a.season = a.latseason ? seasonAtLat(f, ss, cp.lat) : { ss, warm: bump(f, 0.64, 0.17), snow: bump(f, 0.91, 0.16), spring: bump(f, 0.12, 0.12) };
+        a.season = a.latseason ? seasonAtLat(f, ss, cp.lat) : { ss, warm: bump(f, 0.64, 0.17), snow: bump(f, 0.91, 0.16), spring: bump(f, 0.12, 0.12), ph: f };
         a.on = true; bk.push("s" + ss);
         seasonTint = seasonTintRGB(a.season.warm, a.season.snow);
     }
@@ -269,9 +270,9 @@ function drawClouds(c, W, H, a) {
         if (cv.__ctx !== c) { cv.__pat = c.createPattern(cv, "repeat"); cv.__ctx = c; }
         c.save(); c.globalAlpha = alpha; c.translate(x, y); c.scale(kk, kk); c.fillStyle = cv.__pat; c.fillRect(-x / kk, -y / kk, W / kk + 1, H / kk + 1); c.restore();
     };
-    const day = 1 - a.night, hgt = 7; // a cloud is about seven tiles up: its shadow lands that far from it, away from the sun
-    lay(tx.shadow, 1, 1, 0, sh.dx * hgt, sh.dy * hgt, 0.62 * day); lay(tx.shadow, 0.62, 0.7, 37, sh.dx * hgt, sh.dy * hgt, 0.42 * day);
-    if (a.clouds === "full") { const cw = Math.min(1, Math.max(0, (12 - z) / 10)); if (cw > 0.02) { lay(tx.cloud, 1, 1, 0, 0, 0, 0.6 * cw); lay(tx.cloud, 0.62, 0.7, 37, 0, 0, 0.4 * cw); } }
+    const sk = a.sky, mul = sk ? (sk.kind === "rain" ? 1 + 0.9 * sk.k : sk.kind === "dry" ? 1 - sk.k : 1) : 1, mist = sk && sk.kind === "mist" ? sk.k : 0, day = 1 - a.night, hgt = 7; // a cloud is about seven tiles up: its shadow lands that far from it, away from the sun
+    if (a.clouds !== "off") { lay(tx.shadow, 1, 1, 0, sh.dx * hgt, sh.dy * hgt, Math.min(1, 0.62 * day * mul)); lay(tx.shadow, 0.62, 0.7, 37, sh.dx * hgt, sh.dy * hgt, Math.min(1, 0.42 * day * mul)); }
+    if (a.clouds === "full" || mist) { const cw = a.clouds === "full" ? Math.min(1, Math.max(0, (12 - z) / 10)) * (1 - 0.8 * (sk && sk.kind === "dry" ? sk.k : 0)) : 0, cm = Math.max(cw, mist * 0.9); if (cm > 0.02) { lay(tx.cloud, 1, 1, 0, 0, 0, 0.6 * cm); lay(tx.cloud, 0.62, 0.7, 37, 0, 0, 0.4 * cm); } }
 }
 
 // --- SMOKE AND VILLAGERS (zoomed in close) ---
@@ -280,7 +281,7 @@ const SMOKY = { foundry: [0.74, 0.2], kiln: [0.74, 0.2], stonehouse: [0.78, 0.22
 function drawLife(c, W, H, a) {
     const z = zoom; if (z < 18 || !S) return;
     const now = performance.now() / 1000, vx0 = cam.x - W / 2 / z - 1, vx1 = cam.x + W / 2 / z + 1, vy0 = cam.y - H / 2 / z - 1, vy1 = cam.y + H / 2 / z + 1, PX = x => (x - cam.x) * z + W / 2, PY = y => (y - cam.y) * z + H / 2;
-    const home = WORLD.settlements().filter(s => !s.pid), smoke = [], walk = [], RN = a.roads ? WORLD.roads() : null;
+    const home = WORLD.settlements().filter(s => !s.pid), smoke = [], walk = [], RN = a.roads ? WORLD.roads() : null, shelter = !!(a.sky && ["rain", "snow", "dust", "fire", "eclipse"].includes(a.sky.kind)); // nobody is out in a storm, a snowfall, a fire or an eclipse
     for (const t of owned(S)) {
         if (t.x < vx0 || t.x > vx1 || t.y < vy0 || t.y > vy1 || !t.b) continue;
         if (SMOKY[t.b] && smoke.length < 48) smoke.push(t);
@@ -298,7 +299,7 @@ function drawLife(c, W, H, a) {
         }
     }
     const along = (pts, p) => { const n = pts.length - 1, q = p * n, i = Math.min(n - 1, Math.floor(q)), f = q - i, A = pts[i], B = pts[i + 1]; return [A[0] + (B[0] - A[0]) * f + 0.5, A[1] + (B[1] - A[1]) * f + 0.52]; }; // a point p (0 to 1) of the way along a road of tile coordinates
-    if (a.night < 0.55) for (const { t, h, rt } of walk) {
+    if (a.night < 0.55 && !shelter) for (const { t, h, rt } of walk) {
         const sd = hash(t.x, t.y, 62), tri = ((now * (0.07 + 0.05 * hash(t.x, t.y, 61)) * (rt ? 3 / Math.max(3, rt.pts.length) : 1) + sd * 2) % 2), tr = tri < 1 ? tri : 2 - tri, p = smooth01((tr - 0.12) / 0.76), moving = tr > 0.12 && tr < 0.88;
         let x, y; if (rt) { const q = along(rt.pts, p); x = q[0]; y = q[1]; } else { x = h.x + 0.5 + (t.x - h.x) * p; y = h.y + 0.85 + (t.y - h.y) * p + 0.05; }
         const px = PX(x), py = PY(y); if (px < -z || py < -z || px > W + z || py > H + z) continue;
@@ -308,7 +309,7 @@ function drawLife(c, W, H, a) {
         c.fillStyle = COATS[Math.floor(hash(t.x, t.y, 63) * COATS.length)]; c.fillRect(px - s * 0.12, py - s * 0.62, s * 0.24, s * 0.42);
         c.fillStyle = "#e7c9a5"; c.beginPath(); c.arc(px, py - s * 0.72, s * 0.11, 0, 6.2832); c.fill();
     }
-    if (RN && a.night < 0.55) { // carts with an ox on the busy roads: back and forth along the route of a building that a lot of traffic passes
+    if (RN && a.night < 0.55 && !shelter) { // carts with an ox on the busy roads: back and forth along the route of a building that a lot of traffic passes
         let nc = 0;
         for (const [, rt] of RN.routes) {
             if (nc >= 24) break; const s0 = rt.pts[0]; if (rt.t < 4 || rt.pts.length < 3 || s0[0] < vx0 || s0[0] > vx1 || s0[1] < vy0 || s0[1] > vy1) continue; nc++;
@@ -323,15 +324,96 @@ function drawLife(c, W, H, a) {
     c.restore();
 }
 
+// --- WEATHER FROM EVENTS ---
+// An event in the data can carry sky: { kind, dur } (see gamedata.json); when it fires the engine records S.sky = { id, kind, t, dur, seed } and this draws it for dur seconds, easing in over the first eighth and out
+// over the last third. Drawn live over the cached picture (nothing is repainted for it), from time alone, so there is nothing to keep: rain streaks, snowflakes, sparks and smoke are all worked out from their index and
+// the clock. Kinds: rain (a storm or a flood: a dark wash, rain, and lightning in a storm), snow (a hard winter), mist (a mild one), dry (drought: a yellow haze and no clouds), fire (flames and smoke on a few of your
+// buildings), dust (an earthquake), eclipse, comet, festive (bunting between buildings, warm lanterns, sparks over the towns).
+function skyNow() {
+    const k = typeof S !== "undefined" && S && S.sky; if (!k) return null;
+    const age = S.time - k.t; if (!(age >= 0) || age >= k.dur) return null;
+    return { id: k.id, kind: k.kind, age, dur: k.dur, seed: k.seed || 0, k: Math.max(0, Math.min(1, age / (k.dur * 0.125), (k.dur - age) / (k.dur * 0.33))) };
+}
+const FIRES = { key: "", list: [] };
+function skyFires(a) { // the buildings that burn: the few whose hash with the fire's seed is smallest (so the same ones all through it)
+    const s = a.sky; if (!s || s.kind !== "fire") return [];
+    const key = s.seed + "|" + S.rev + "|" + owned(S).length; if (FIRES.key === key) return FIRES.list;
+    const bs = owned(S).filter(t => t.b && t.b !== "center").map(t => [hash(t.x, t.y, s.seed), t]).sort((p, q) => p[0] - q[0]);
+    FIRES.key = key; FIRES.list = bs.slice(0, Math.max(1, Math.min(5, Math.ceil(bs.length * 0.06)))).map(p => p[1]); return FIRES.list;
+}
+function drawSky(c, W, H, a) {
+    const s = a.sky, k = s.k, t = performance.now() / 1000, z = zoom, sd = s.seed;
+    const wash = (r, g, b, w) => { const m = v => Math.round(255 * (1 - (1 - v) * w * k)); c.save(); c.globalCompositeOperation = "multiply"; c.fillStyle = `rgb(${m(r)},${m(g)},${m(b)})`; c.fillRect(0, 0, W, H); c.restore(); };
+    const veil = (col, al) => { c.save(); c.fillStyle = col.replace("A", (al * k).toFixed(3)); c.fillRect(0, 0, W, H); c.restore(); };
+    const P = (i, q) => hash(i, q, sd); // a number from 0 to 1 for particle i
+    if (s.kind === "rain") {
+        wash(0.7, 0.76, 0.86, 1);
+        const n = Math.min(900, Math.round(W * H / 2600 * k)); c.save(); c.strokeStyle = "rgba(205,220,240,.5)"; c.lineWidth = 1; c.beginPath();
+        for (let i = 0; i < n; i++) { const sp = 700 + 500 * P(i, 3), x = ((P(i, 1) * (W + 300) + t * sp * 0.25) % (W + 300)) - 100, y = (P(i, 2) * (H + 40) + t * sp) % (H + 40) - 20, ln = 12 + 14 * P(i, 4); c.moveTo(x, y); c.lineTo(x - ln * 0.25, y - ln); }
+        c.stroke(); c.restore();
+        if (s.id === "storm") { const b = Math.floor(t / 9), ph = t - b * 9; if (hash(b, 7, sd) < 0.75 && ph < 0.4) { const f = Math.max(0, Math.abs(Math.sin(ph * 26)) * (1 - ph / 0.4)); c.save(); c.fillStyle = `rgba(235,240,255,${(0.5 * f * k).toFixed(3)})`; c.fillRect(0, 0, W, H); c.restore(); } } // a flash, two quick beats
+    } else if (s.kind === "snow") {
+        veil("rgba(225,235,248,A)", 0.12); wash(0.9, 0.94, 1, 0.6);
+        const n = Math.min(520, Math.round(W * H / 4200 * k)); c.save(); c.fillStyle = "rgba(255,255,255,.88)";
+        for (let i = 0; i < n; i++) { const r = 1 + 1.7 * P(i, 5), x = ((P(i, 1) * (W + 60) + t * 9 + Math.sin(t * 0.9 + i) * 16) % (W + 60)) - 30, y = (P(i, 2) * (H + 20) + t * (22 + 34 * P(i, 3))) % (H + 20) - 10; c.fillRect(x, y, r, r); }
+        c.restore();
+    } else if (s.kind === "mist") {
+        veil("rgba(226,232,238,A)", 0.2);
+    } else if (s.kind === "dry") {
+        wash(1, 0.92, 0.76, 0.9); veil("rgba(222,190,120,A)", 0.07);
+    } else if (s.kind === "dust") {
+        veil("rgba(150,120,86,A)", 0.22); const n = Math.min(260, Math.round(W * H / 9000 * k)); c.save(); c.fillStyle = "rgba(176,146,106,.5)";
+        for (let i = 0; i < n; i++) { const x = ((P(i, 1) * W + t * 60 * (0.4 + P(i, 3))) % W), y = (P(i, 2) * H + Math.sin(t * 2 + i) * 6 + H) % H; c.fillRect(x, y, 2, 2); }
+        c.restore();
+    } else if (s.kind === "eclipse") {
+        const d = Math.pow(Math.sin(Math.PI * Math.min(1, s.age / s.dur)), 0.7); c.save(); c.globalCompositeOperation = "multiply"; c.fillStyle = `rgb(${Math.round(255 * (1 - 0.62 * d))},${Math.round(255 * (1 - 0.6 * d))},${Math.round(255 * (1 - 0.42 * d))})`; c.fillRect(0, 0, W, H); c.restore();
+    } else if (s.kind === "comet") {
+        const p = s.age / s.dur, hx = W * (1.08 - 1.16 * p), hy = H * (0.1 + 0.3 * p), al = (0.3 + 0.7 * a.night) * k, tx = hx + 230, ty = hy - 70; // from the top right across to the left, tail away from the sun
+        c.save(); const g = c.createLinearGradient(hx, hy, tx, ty); g.addColorStop(0, `rgba(230,240,255,${(0.85 * al).toFixed(3)})`); g.addColorStop(1, "rgba(230,240,255,0)");
+        c.strokeStyle = g; c.lineCap = "round"; c.lineWidth = 7; c.beginPath(); c.moveTo(hx, hy); c.quadraticCurveTo((hx + tx) / 2, (hy + ty) / 2 - 14, tx, ty); c.stroke(); c.lineWidth = 2.5; c.beginPath(); c.moveTo(hx, hy); c.lineTo(hx + 150, hy - 55); c.stroke();
+        const hg = c.createRadialGradient(hx, hy, 0, hx, hy, 16); hg.addColorStop(0, `rgba(255,255,255,${al.toFixed(3)})`); hg.addColorStop(1, "rgba(255,255,255,0)"); c.fillStyle = hg; c.fillRect(hx - 16, hy - 16, 32, 32); c.restore();
+    } else if (s.kind === "fire") {
+        veil("rgba(120,86,60,A)", 0.14);
+        if (zoom >= 10) {
+            const PX = x => (x - cam.x) * z + W / 2, PY = y => (y - cam.y) * z + H / 2; c.save();
+            for (const f of skyFires(a)) {
+                const bx = PX(f.x + 0.5), by = PY(f.y + 0.8); if (bx < -z * 2 || by < -z * 3 || bx > W + z * 2 || by > H + z * 2) continue;
+                for (let q = 0; q < 6; q++) { const p = (t * 0.22 + hash(f.x, f.y, 50 + q)) % 1, x = bx + (p * 0.5 + Math.sin(p * 5 + q) * 0.06) * z, y = by - z * (0.5 + p * 1.5); c.fillStyle = `rgba(52,48,46,${(0.5 * (1 - p) * k).toFixed(3)})`; c.beginPath(); c.arc(x, y, z * (0.1 + 0.22 * p), 0, 6.2832); c.fill(); } // the smoke
+                for (let q = 0; q < 5; q++) { // tongues of flame, each flickering on its own beat
+                    const fx = bx + (q - 2) * z * 0.15, fl = 0.55 + 0.45 * Math.sin(t * (9 + q * 2.3) + q * 1.7), hh = z * (0.28 + 0.2 * fl) * (1 - Math.abs(q - 2) * 0.17) * Math.min(1, k * 2);
+                    c.fillStyle = "rgba(255,120,30,.85)"; c.beginPath(); c.moveTo(fx - z * 0.09, by - z * 0.35); c.quadraticCurveTo(fx - z * 0.05, by - z * 0.35 - hh * 0.6, fx, by - z * 0.35 - hh); c.quadraticCurveTo(fx + z * 0.05, by - z * 0.35 - hh * 0.6, fx + z * 0.09, by - z * 0.35); c.closePath(); c.fill();
+                    c.fillStyle = "rgba(255,214,90,.9)"; c.beginPath(); c.moveTo(fx - z * 0.045, by - z * 0.35); c.quadraticCurveTo(fx, by - z * 0.35 - hh * 0.55, fx + z * 0.045, by - z * 0.35); c.closePath(); c.fill();
+                }
+            }
+            c.restore();
+        }
+    } else if (s.kind === "festive") {
+        const sm = a.near !== false && z >= 14;
+        if (sm) { // bunting strung between neighbouring buildings, coloured flags on a sagging line
+            const PX = x => (x - cam.x) * z + W / 2, PY = y => (y - cam.y) * z + H / 2, own = owned(S).filter(q => q.b && q.x > cam.x - W / 2 / z - 2 && q.x < cam.x + W / 2 / z + 2 && q.y > cam.y - H / 2 / z - 2 && q.y < cam.y + H / 2 / z + 2), at = new Map(own.map(q => [K(q.x, q.y), q])), FL = ["#e0503f", "#f2c744", "#3f8fd6", "#f2f2ea", "#58b368"];
+            c.save(); c.globalAlpha = Math.min(1, k * 1.6); let n = 0;
+            for (const q of own) { const r = at.get(K(q.x + 1, q.y)); if (!r || n++ > 70) continue; const x1 = PX(q.x + 0.5), y1 = PY(q.y + 0.4), x2 = PX(q.x + 1.5), y2 = PY(q.y + 0.4), sag = z * 0.14;
+                c.strokeStyle = "rgba(60,44,30,.8)"; c.lineWidth = Math.max(1, z * 0.012); c.beginPath(); c.moveTo(x1, y1); c.quadraticCurveTo((x1 + x2) / 2, y1 + sag * 2, x2, y2); c.stroke();
+                for (let f = 1; f < 6; f++) { const u = f / 6, x = x1 + (x2 - x1) * u, y = y1 + sag * 4 * u * (1 - u) + Math.sin(t * 3 + f + q.x) * z * 0.004; c.fillStyle = FL[(f + q.x + q.y) % 5]; c.beginPath(); c.moveTo(x - z * 0.035, y); c.lineTo(x + z * 0.035, y); c.lineTo(x, y + z * 0.09); c.closePath(); c.fill(); } }
+            c.restore();
+        }
+        const PXs = x => (x - cam.x) * z + W / 2, PYs = y => (y - cam.y) * z + H / 2; c.save(); // sparks and confetti rising over each town
+        for (const tw of WORLD.settlements().filter(q => !q.pid)) { const cx = PXs(tw.x + 0.5), cy = PYs(tw.y + 0.5), rr = z * (1.2 + tw.r); if (cx < -rr || cy < -rr || cx > W + rr || cy > H + rr) continue;
+            for (let i = 0; i < 26; i++) { const p = (t * 0.18 + P(i, 1)) % 1, x = cx + (P(i, 2) - 0.5) * rr * 1.6 + Math.sin(t * 2 + i) * z * 0.12, y = cy + rr * 0.3 - p * rr * 1.3; c.fillStyle = ["#f2c744", "#e0503f", "#7fd0ff", "#fff3c4"][i & 3]; c.globalAlpha = Math.min(1, (1 - p) * 2) * Math.min(1, k * 2); c.fillRect(x, y, Math.max(1.5, z * 0.03), Math.max(1.5, z * 0.03)); } }
+        c.restore();
+    }
+}
+
 function drawAtmosphere(c, W, H, a, near) { // sky and life, then the time of day and the season as one multiplied wash over the picture, then the glow of the towns and windows at night (near: the renderer's own picture is showing, not the far view)
     if (!a) return;
     if (near && a.life) safely("villagers", () => drawLife(c, W, H, a));
-    if (a.clouds !== "off") safely("clouds", () => drawClouds(c, W, H, a));
-    if (!a.on) return;
+    if (a.clouds !== "off" || (a.sky && a.sky.kind === "mist")) safely("clouds", () => drawClouds(c, W, H, a));
+    if (a.sky) { a.near = near; safely("weather", () => drawSky(c, W, H, a)); }
+    if (!a.on) { if (near && a.sky && (a.sky.kind === "fire" || a.sky.kind === "festive")) safely("lights", () => drawLights(c, W, H, a)); return; }
     let done = false; if (a.world) { safely("world tint", () => { done = drawWorldTint(c, W, H, a); }); }
     const t = a.tint;
     if (!done && (t[0] < 0.995 || t[1] < 0.995 || t[2] < 0.995)) { c.save(); c.globalCompositeOperation = "multiply"; c.fillStyle = `rgb(${Math.round(t[0] * 255)},${Math.round(t[1] * 255)},${Math.round(t[2] * 255)})`; c.fillRect(0, 0, W, H); c.restore(); }
-    if (near && (a.world ? a.lights : a.glow > 0.05)) safely("lights", () => drawLights(c, W, H, a));
+    if (near && ((a.world ? a.lights : a.glow > 0.05) || (a.sky && (a.sky.kind === "fire" || a.sky.kind === "festive")))) safely("lights", () => drawLights(c, W, H, a));
 }
 const FXOFF = {};
 function safely(name, fn) { // an effect that throws is switched off for the session (and says so once) rather than breaking the map
@@ -351,15 +433,17 @@ function glowSprite(size, warm) { // a soft round light, kept per size
 function drawLights(c, W, H, a) { // on a world map each light has its own night (it is dark where the sun is down, not everywhere at once)
     const z = zoom, ww = W / 2, hh = H / 2, nightAt = (x, y) => { if (!a.world) return a.glow; const p = tileLL(Math.floor(x), Math.floor(y)); return p ? smooth01((0.12 - sinElev(p.lat, p.lon, a.world)) / 0.37) : a.glow; };
     c.save(); c.globalCompositeOperation = "lighter";
-    const put = (x, y, size, warm, k) => {
+    const sk = a.sky, force = sk && sk.kind === "festive" ? 0.5 * sk.k : 0;
+    const put = (x, y, size, warm, k, only) => { // only: a glow that does not wait for night (flames, festival lanterns)
         const px = (x - cam.x) * z + ww, py = (y - cam.y) * z + hh; if (px < -size || py < -size || px > W + size || py > H + size) return;
-        const n = nightAt(x, y) * k; if (n < 0.04) return; const g = glowSprite(size, warm); if (g) { c.globalAlpha = Math.min(1, n); c.drawImage(g, px - size / 2, py - size / 2, size, size); }
+        const n = only !== undefined ? only : Math.max(nightAt(x, y) * k, force * (k >= 1 ? 1 : 0)); if (n < 0.04) return; const g = glowSprite(size, warm); if (g) { c.globalAlpha = Math.min(1, n); c.drawImage(g, px - size / 2, py - size / 2, size, size); }
     };
     if (z >= 9) {
         const lit = st => { for (const t of owned(st)) if (t.b && !/farm|field/.test(t.b)) put(t.x + 0.5, t.y + 0.55, z * (t.b === "center" ? 2.4 : 1.2), t.b === "center" ? 1 : 0, 1); };
         lit(S); (S.rivals || []).forEach(r => lit(r.st));
     }
     for (const s of WORLD.settlements()) put(s.x + 0.5, s.y + 0.5, z * (3 + s.r * 2), 0, 0.6); // the glow of a whole town, which grows with it
+    if (sk && sk.kind === "fire") for (const f of skyFires(a)) put(f.x + 0.5, f.y + 0.6, z * 2.4, 1, 1, 0.85 * sk.k); // the burning buildings light the night and the day alike
     if (a.roads && z >= 12) for (const l of WORLD.roads().lamps) put(l.x + 0.5 + l.dx, l.y + 0.5 + l.dy - 0.33, z * 0.9, 1, 0.55); // the lamps along the roads
     c.restore();
 }
@@ -384,7 +468,7 @@ async function useRenderer() { // load the selected renderer script on first use
 }
 
 const skyOn = () => { // drifting clouds are showing, or villagers and smoke are (they need a close zoom)
-    const r = curRenderer(); if (!r || !S || !r.options) return false; const o = optsOf(r); return (!!o.clouds && o.clouds !== "off" && !FXOFF.clouds) || (!!o.life && zoom >= 18 && !FXOFF.villagers);
+    const r = curRenderer(); if (!r || !S || !r.options) return false; const o = optsOf(r); return (o.weather !== false && !!skyNow() && !FXOFF.weather) || (!!o.clouds && o.clouds !== "off" && !FXOFF.clouds) || (!!o.life && zoom >= 18 && !FXOFF.villagers);
 };
 
 function syncAnim() { // renderers with animated: true, and the resource flow lines when they are showing, get a repaint every frame while the tab is visible
@@ -392,7 +476,7 @@ function syncAnim() { // renderers with animated: true, and the resource flow li
     const want = () => { const r = curRenderer(); return !!((r && r.animated) || flowsOn() || skyOn()); };
     if (!want()) return;
     animOn = true;
-    let last = 0; const tick = (now) => { if (!want()) { animOn = false; return; } const r = curRenderer(); if (!document.hidden && ((r && r.animated) || now - last >= (flowsOn() ? FLOW_MS : SKY_MS))) { last = now; drawMap(); } requestAnimationFrame(tick); }; // flow lines alone repaint at about 30 frames a second (the dashes move slowly), clouds and villagers at about 12; an animated renderer at the full rate
+    let last = 0; const tick = (now) => { if (!want()) { animOn = false; return; } const r = curRenderer(); if (!document.hidden && ((r && r.animated) || now - last >= (flowsOn() ? FLOW_MS : skyNow() ? 40 : SKY_MS))) { last = now; drawMap(); } requestAnimationFrame(tick); }; // flow lines alone repaint at about 30 frames a second (the dashes move slowly), clouds and villagers at about 12; an animated renderer at the full rate
     requestAnimationFrame(tick);
 }
 
@@ -784,7 +868,7 @@ Settlement.panel({
         G.deposits.forEach(d => {
             const s = S.dep[d.id], hl = haul(S, d.id), rate = harvest[d.id] || 0, e = $("dep-" + d.id); if (!e) return;
             const yieldText = d.regrow ? `yield ${s.cap > 0 ? Math.round(100 * s.amt / s.cap) : 0}% (regrows)` : rate > 0 ? `lasts ${dur(s.amt / rate)} at this rate` : s.amt > 0 ? "finite, untouched" : "exhausted";
-            e.textContent = `${Math.floor(s.amt)} / ${s.cap} ${d.resource} · ${yieldText} · hauling ${Math.round(hl.eff * 100)}%, avg ${hl.avg.toFixed(1)} tiles`;
+            e.textContent = `${Math.floor(s.amt)} / ${s.cap} ${d.resource} · ${yieldText} · hauling ${Math.round(hl.eff * 100)}%, avg ${hl.avg.toFixed(1)} tiles${hl.road ? " (roads help)" : ""}`;
         });
     }
 });

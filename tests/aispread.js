@@ -1,7 +1,7 @@
 // AI spread (ai.spreads in gamedata.json): how far from the others a new neighbour settles. The default stores nothing, the spreads scale the distance,
 // "scattered" puts neighbours on other continents on a real-world map, and the setting survives a save and load.
 const path = require("path"), fs = require("fs"), zlib = require("zlib"), root = path.join(__dirname, "..");
-const make = require("./adapter")(["kernel.js", "rules.js", "map.js", "sim.js", "actions.js", "automation.js", "world.js"], { ui: false });
+const make = require("./adapter")(["kernel.js", "rules.js", "map.js", "roads.js", "sim.js", "actions.js", "automation.js", "world.js"], { ui: false });
 let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
 (async () => {
     const A = await make(root), names = JSON.parse(A.run("JSON.stringify(aiSpreads().map(s => s.name))")), def = A.run("aiSpreadDefault()"), idx = n => names.indexOf(n);

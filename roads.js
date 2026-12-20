@@ -63,9 +63,15 @@ function buildRoads(st) {
 }
 
 const ROADC = new WeakMap();
-function roadsFor(st) { // one settlement's network, kept until its buildings change
-    const key = st.rev + "|" + owned(st).length, c = ROADC.get(st); if (c && c.key === key) return c.v;
-    const v = buildRoads(st); ROADC.set(st, { key, v }); return v;
+function roadSig(arr) { // a number for where the buildings are and what they are, whatever order they come in (claiming bare land does not change it)
+    let h = 0, n = 0; for (const t of arr) if (t.b) { n++; let b = 0; for (let i = 0; i < t.b.length; i++) b = (Math.imul(b, 31) + t.b.charCodeAt(i)) | 0; h = (h + Math.imul(t.x * 7919 + t.y * 104729 + b, 2654435761)) | 0; }
+    return h + "/" + n;
+}
+function roadsFor(st) { // one settlement's network, kept until its buildings change. The state's revision and tile count are the free check (a building goes up by changing a tile in place, so the list's identity says nothing);
+    // when they move, where the buildings are is checked, and the network is only made again if that has changed (claiming bare land moves the count and leaves the buildings as they were)
+    const arr = owned(st), key = st.rev + "|" + arr.length, c = ROADC.get(st); if (c && c.key === key) return c.v;
+    const sig = roadSig(arr); if (c && c.sig === sig) { c.key = key; return c.v; }
+    const v = buildRoads(st); ROADC.set(st, { key, sig, v }); return v;
 }
 const ROADALL = { key: "", v: null };
 function roadsAll(S) { // everyone's roads in one: your own network, then each rival's
@@ -74,4 +80,39 @@ function roadsAll(S) { // everyone's roads in one: your own network, then each r
     const v = { id: parts[0].id, own: parts[0], tiles: new Map(), list: [], routes: parts[0].routes, lamps: [] };
     parts.forEach(p => { p.tiles.forEach((r, k) => v.tiles.set(k, r)); v.list.push(...p.list); v.lamps.push(...p.lamps); });
     ROADALL.key = key; ROADALL.v = v; return v;
+}
+
+// --- ROADS SPEED UP HAULING ---
+// G.map.roads: strength (1 = full effect, 0 = none: the new-game rule "How much roads speed up hauling"), range (a deposit tile within this many tiles of a road can use it) and tiers: with the tech, every road
+// tile of at least level "from" is walked at "step" tiles of distance a tile instead of 1 (the lowest step of the tiers you have wins). The haul distance of a deposit tile becomes the smaller of its distance to the nearest
+// depot as the crow flies and its walk to the nearest road tile plus the road's cost from there to a depot (found with Dijkstra from the depots along the sides the roads leave their tiles by). Upkeep: stone for each tile
+// that is a track or road good enough to be used (G.map.roads.upkeep a second); unpaid, the roads fall into disrepair (S.cond.roads, like a building) and their effect fades down to half.
+function roadTiers(S) { const R = G.map && G.map.roads; return R && R.strength > 0 && S.tech ? R.tiers.filter(t => S.tech[t.tech]) : []; }
+function roadStepOf(S, level, tiers) { // the cost in tiles of walking one tile of road of this level (1: no better than the open ground)
+    let s = 1; for (const t of tiers) if (level >= t.from && t.step < s) s = t.step;
+    return 1 - G.map.roads.strength * strength(S, "roads") * (1 - s);
+}
+function roadUpkeep(S) { // how many road tiles are in use (good enough for a tier you have), which is what the upkeep is paid on
+    const tiers = roadTiers(S); if (!tiers.length) return 0;
+    const net = roadsFor(S), from = Math.min(...tiers.map(t => t.from)); if (net.use && net.use.from === from) return net.use.n;
+    const n = net.list.reduce((a, r) => a + (roadLevel(r.t) >= from ? 1 : 0), 0); net.use = { from, n }; return n;
+}
+function roadReach(S) { // { via(tile) } the haul distance of a tile by way of the roads, or null when you have no roads that help
+    const tiers = roadTiers(S); if (!tiers.length) return null;
+    const net = roadsFor(S); if (!net.list.length) return null;
+    const rkey = tiers.map(t => t.tech + t.from + t.step).join(",") + "|" + G.map.roads.strength + "|" + Math.round(strength(S, "roads") * 20) + "|" + G.map.roads.range + "|" + S.cond.roads; // the same network, techs and condition give the same answer
+    if (net.reach && net.reach.key === rkey) return net.reach.v;
+    const v = roadReachFor(S, tiers, net); net.reach = { key: rkey, v }; return v;
+}
+function roadReachFor(S, tiers, net) {
+    const best = new Map(), heap = [], push = e => { heap.push(e); let i = heap.length - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { let l = 2 * i + 1, r = l + 1, m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+    for (const r of net.list) { const o = S.own[K(r.x, r.y)]; if (o && o.b && isDepot(o.b)) { best.set(K(r.x, r.y), 0); push([0, r]); } }
+    if (!heap.length) return null;
+    while (heap.length) {
+        const [c, u] = pop(); if (c > best.get(K(u.x, u.y))) continue;
+        for (const [dx, dy, bit] of ROAD.DIRS) if (u.m & bit) { const v = net.tiles.get(K(u.x + dx, u.y + dy)); if (!v) continue; const nc = c + roadStepOf(S, roadLevel(v.t), tiers), kv = K(v.x, v.y); if (nc < (best.get(kv) === undefined ? Infinity : best.get(kv))) { best.set(kv, nc); push([nc, v]); } }
+    }
+    const range = (G.map.roads.range === undefined ? 2 : G.map.roads.range);
+    return { best, via: t => { let m = Infinity; for (let dx = -range; dx <= range; dx++) for (let dy = -range; dy <= range; dy++) { const c = best.get(K(t.x + dx, t.y + dy)); if (c !== undefined && c + Math.abs(dx) + Math.abs(dy) < m) m = c + Math.abs(dx) + Math.abs(dy); } return m; } };
 }

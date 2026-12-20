@@ -1,6 +1,6 @@
 // Packs (mods.js): manifest checks, merging data, overrides of the simulation, the calendar and shocks, observing and fitting, and the macro pack run end to end.
 const path = require("path"), root = path.join(__dirname, ".."), { loadNew } = require("./harness");
-const FILES = ["kernel.js", "mods.js", "rules.js", "map.js", "sim.js", "actions.js", "automation.js", "world.js"];
+const FILES = ["kernel.js", "mods.js", "rules.js", "map.js", "roads.js", "sim.js", "actions.js", "automation.js", "world.js"];
 let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
 const J = JSON.stringify;
 (async () => {

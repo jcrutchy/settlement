@@ -2,7 +2,7 @@
 // and higher levels must hold more land after the same half hour of play. Single runs are noisy (land competes with everything else for wood and stone),
 // so the levels are compared on totals over several seeds.
 const path = require("path"), root = path.join(__dirname, "..");
-const make = require("./adapter")(["kernel.js", "rules.js", "map.js", "sim.js", "actions.js", "automation.js", "world.js"], { ui: false });
+const make = require("./adapter")(["kernel.js", "rules.js", "map.js", "roads.js", "sim.js", "actions.js", "automation.js", "world.js"], { ui: false });
 let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
 const SEEDS = [26, 27, 29];
 async function play(seed, level, secs = 1800) { // a Relaxed game with automation on (30 game minutes unless told otherwise); returns tiles held and the saved state (minus the level itself)
