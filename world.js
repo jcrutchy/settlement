@@ -91,7 +91,7 @@ function stepRivals(S, dt, away, floors) { // one game-clock step for every neig
     rs.forEach((r, i) => {
         const st = r.st, run = RUN(st);
         run.quiet = away; run.popFloor = (floors && floors[i]) || 0;
-        step(st, dt); if (typeof poolLaunch === "function") poolLaunch(st); runAuto(st, true); aiMarket(st); checkUnlocks(st, true);
+        step(st, dt); if (typeof poolLaunch === "function") poolLaunch(st); if (typeof tripsStep === "function") tripsStep(st); runAuto(st, true); aiMarket(st); checkUnlocks(st, true);
     });
 }
 function catchUpRivals(S, total) { // you were away: neighbours play on in coarse steps, but only for ai.awayMaxSec of it, which keeps coming back quick and means sleeping costs you less land

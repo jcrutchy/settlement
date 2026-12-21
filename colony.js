@@ -69,7 +69,8 @@ function landTrip(S, tr) { // the boat arrives: the tile is yours if nobody took
     log(S, tr.town ? `Colonists landed on a ${tid} shore at ${tr.x},${tr.y} and founded a town.` : `Colonists landed on a ${tid} shore at ${tr.x},${tr.y}.`, true);
 }
 
-Settlement.on("tick", S => { // boats land and come home as game time passes (also while you are away); launching from the yard is pools.js's
+function tripsStep(S) { // boats land and come home as game time passes (also while you are away); launching from the yard is pools.js's. A neighbour's boats are moved by world.js stepRivals, which calls this too
     const p = S.pools && S.pools[colonyPool()]; if (!p) return;
     p.trips = p.trips.filter(tr => { if (!tr.landed && S.time >= tr.land) landTrip(S, tr); return S.time < tr.back; });
-});
+}
+Settlement.on("tick", S => tripsStep(S));

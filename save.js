@@ -5,7 +5,7 @@ const KEY0 = "settlement_save_v2", CREDS = "settlement_gist_creds", FILE0 = "set
 let KEY = KEY0, FILE = FILE0;
 function useSaveKeys() { const sfx = Settlement.storageSuffix ? Settlement.storageSuffix() : ""; KEY = KEY0 + sfx; FILE = sfx ? FILE0.replace(/\.json$/, sfx + ".json") : FILE0; } // a game started with mods is kept (here and in the gist) apart from the plain game
 
-const creds = () => JSON.parse(localStorage.getItem(CREDS) || "{}");
+const creds = () => { try { return JSON.parse(localStorage.getItem(CREDS) || "{}") || {}; } catch (e) { return {}; } }; // blocked storage or a corrupt value must not stop start-up
 
 let saveFailed = false;
 
@@ -66,12 +66,12 @@ function syncUI() {
 function loadCredsUI() { const c = creds(); $("gist-token").value = c.token || ""; $("gist-id").value = c.gistId || ""; }
 
 function saveCreds() {
-    localStorage.setItem(CREDS, JSON.stringify({ token: $("gist-token").value.trim(), gistId: $("gist-id").value.trim() }));
+    try { localStorage.setItem(CREDS, JSON.stringify({ token: $("gist-token").value.trim(), gistId: $("gist-id").value.trim() })); } catch (e) { setStatus("Could not store the token in this browser: " + e.message, true); }
     syncUI();
 }
 
 function clearCreds() { // so the token need not stay on a shared or borrowed computer
-    localStorage.removeItem(CREDS); loadCredsUI(); syncUI(); setStatus("Token and gist ID forgotten on this device.");
+    try { localStorage.removeItem(CREDS); } catch (e) { /* nothing stored */ } loadCredsUI(); syncUI(); setStatus("Token and gist ID forgotten on this device.");
 }
 
 const gistHeaders = c => ({ Authorization: `Bearer ${c.token}`, Accept: "application/vnd.github+json" });

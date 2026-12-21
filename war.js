@@ -44,14 +44,15 @@ function borderTiles(from, other) { // tiles of `other` that touch a tile of `fr
 
 const forceOf = st => (WARC().militia ?? 0.04) * Object.keys(st.own).length + militaryPower(st, "land"); // what a settlement can field: militia from every tile, plus soldiers
 
+const warPoolId = domain => { const d = (G.pools || []).find(q => q.role === "war" && q.domain === domain); return d ? d.id : (domain === "sea" ? "warships" : "soldiers"); }; // the war pool of a domain, by its data
 function killUnits(st, n) { // soldiers die; returns how many did (a settlement cannot lose more than it has)
     if (n < 1 || typeof poolState !== "function") return 0;
-    const p = poolState(st, "soldiers"), k = Math.min(n, p.n); p.n -= k; return k;
+    const p = poolState(st, warPoolId("land")), k = Math.min(n, p.n); p.n -= k; return k;
 }
 
 function killShips(st, n) { // warships are sunk; returns how many were (a fleet cannot lose more than it has)
     if (n < 1 || typeof poolState !== "function") return 0;
-    const p = poolState(st, "warships"), k = Math.min(n, p.n); p.n -= k; return k;
+    const p = poolState(st, warPoolId("sea")), k = Math.min(n, p.n); p.n -= k; return k;
 }
 
 function transferTile(from, to, k) { // one tile changes hands: its building is razed, its deposits go with it
