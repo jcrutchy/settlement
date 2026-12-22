@@ -191,15 +191,33 @@ function waterSpan(S, x, y, max) { // the claimed water tiles in a row ending at
 
 const claimable = (S, x, y) => !S.own[K(x, y)] && !WS.owner.has(K(x, y)) && nb4.some(([dx, dy]) => S.own[K(x + dx, y + dy)]) && (!TD[terrainAt(x, y)].water || waterSpan(S, x, y, waterMax(S)) <= waterMax(S));
 
+// Hauling is worked out again after almost every build or claim, so the parts that rarely change are kept. Which deposits a tile holds never changes; its distance to the nearest
+// depot changes only with the set of depots (a few sets are kept, because depotPlan tries a depot and takes it away again).
+const TDEPS = new WeakMap(), NEAR = new WeakMap();
+function depositsOn(t) { // indexes into G.deposits
+    let v = TDEPS.get(t);
+    if (!v) { const id = terrainAt(t.x, t.y); v = []; G.deposits.forEach((d, i) => { if (dterr(d).includes(id)) v.push(i); }); TDEPS.set(t, v); }
+    return v;
+}
+function minesOf(ts) { const m = G.deposits.map(() => []); for (const t of ts) for (const i of depositsOn(t)) m[i].push(t); return m; } // each deposit's tiles, in the order of ts
+function nearDepot(S, depots) { // returns tile => distance to the nearest of these depots
+    const sig = (WWRAP ? "w" : "") + depots.map(p => p.x + "," + p.y).join(";");
+    let sets = NEAR.get(S.own); if (!sets) NEAR.set(S.own, sets = new Map());
+    let known = sets.get(sig);
+    if (!known) { if (sets.size >= 8) sets.delete(sets.keys().next().value); sets.set(sig, known = new WeakMap()); }
+    return t => { let v = known.get(t); if (v === undefined) { v = Infinity; for (const p of depots) v = Math.min(v, dist(t, p)); known.set(t, v); } return v; };
+}
+
 function haul(S, id) { // delivery efficiency: mean distance from owned deposit tiles to the nearest depot
     if (!RUN(S).hc) {
         RUN(S).hc = {};
         const ts = owned(S), depots = ts.filter(t => isDepot(t.b)), M = G.map, tw = towns(S), lk = tw.length > 1 && typeof colonyLink === "function" ? colonyLink(S) : 1;
         const colonial = t => { let bi = 0, bd = Infinity; tw.forEach((q, i) => { const d = dist(t, q); if (d < bd) { bd = d; bi = i; } }); return bi > 0; }; // nearer a colony town than the capital
         const rr = typeof roadReach === "function" ? roadReach(S) : null; // roads (roads.js) make a deposit tile nearer to a depot than the crow flies, once you have the tech and a road to it
-        G.deposits.forEach(d => {
-            const mine = ts.filter(t => dterr(d).includes(terrainAt(t.x, t.y)));
-            const avg = mine.length ? mine.reduce((a, t) => a + Math.min(rr ? rr.via(t) : Infinity, ...depots.map(p => dist(t, p))), 0) / mine.length : 0;
+        const mines = minesOf(ts), near = nearDepot(S, depots);
+        G.deposits.forEach((d, i) => {
+            const mine = mines[i];
+            const avg = mine.length ? mine.reduce((a, t) => a + Math.min(rr ? rr.via(t) : Infinity, near(t)), 0) / mine.length : 0;
             let eff = Math.max(M.minEfficiency, 1 - M.distancePenalty * Math.max(0, avg - M.freeRadius));
             if (lk < 1 && mine.length) eff *= mine.reduce((a, t) => a + (colonial(t) ? lk : 1), 0) / mine.length; // goods from colony land reach home only as fast as the boats allow (pools.js)
             RUN(S).hc[d.id] = { avg, eff, road: !!rr };
@@ -217,10 +235,8 @@ function bestTile(S, bid) { // depots go where hauling improves most; everything
     // depot is computed once; a candidate only has to compare against that, instead of re-running haul() for each tile.
     const ts = owned(S), depots = ts.filter(t => isDepot(t.b)), M = G.map;
     const workers = d => G.jobs.reduce((w, j) => w + (j.deposit === d.id ? S.jobs[j.id] : 0), 0);
-    const info = G.deposits.map(d => {
-        const mine = ts.filter(t => dterr(d).includes(terrainAt(t.x, t.y)));
-        return { w: 1 + workers(d), mine, m0: mine.map(t => { let m = Infinity; for (const p of depots) m = Math.min(m, dist(t, p)); return m; }) };
-    });
+    const mines = minesOf(ts), near = nearDepot(S, depots);
+    const info = G.deposits.map((d, i) => ({ w: 1 + workers(d), mine: mines[i], m0: mines[i].map(near) }));
     const effOf = avg => Math.max(M.minEfficiency, 1 - M.distancePenalty * Math.max(0, avg - M.freeRadius));
     const score = t => info.reduce((a, o) => {
         if (!o.mine.length) return a + o.w;

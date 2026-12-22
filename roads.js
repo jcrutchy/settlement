@@ -114,5 +114,7 @@ function roadReachFor(S, tiers, net) {
         for (const [dx, dy, bit] of ROAD.DIRS) if (u.m & bit) { const v = net.tiles.get(K(u.x + dx, u.y + dy)); if (!v) continue; const nc = c + roadStepOf(S, roadLevel(v.t), tiers), kv = K(v.x, v.y); if (nc < (best.get(kv) === undefined ? Infinity : best.get(kv))) { best.set(kv, nc); push([nc, v]); } }
     }
     const range = (G.map.roads.range === undefined ? 2 : G.map.roads.range);
-    return { best, via: t => { let m = Infinity; for (let dx = -range; dx <= range; dx++) for (let dy = -range; dy <= range; dy++) { const c = best.get(K(t.x + dx, t.y + dy)); if (c !== undefined && c + Math.abs(dx) + Math.abs(dy) < m) m = c + Math.abs(dx) + Math.abs(dy); } return m; } };
+    const scan = t => { let m = Infinity; for (let dx = -range; dx <= range; dx++) for (let dy = -range; dy <= range; dy++) { const c = best.get(K(t.x + dx, t.y + dy)); if (c !== undefined && c + Math.abs(dx) + Math.abs(dy) < m) m = c + Math.abs(dx) + Math.abs(dy); } return m; };
+    const seen = new WeakMap(); // a tile does not move, and these answers stand as long as this network does
+    return { best, via: t => { let v = seen.get(t); if (v === undefined) seen.set(t, v = scan(t)); return v; } };
 }
