@@ -2,6 +2,10 @@
 
 What was done and measured, with the numbers behind it, moved out of [ROADMAP.md](ROADMAP.md) so that stays short and forward-looking. Dates are 2026.
 
+## Sea and shore (Dec 23, 2026)
+
+`gl-fx.js` now takes a small grid of the tiles around the view (water, distance to land, beachable) and draws depth colour, swell, sun glitter, whitecaps, surf and sandy beaches on plain coasts. Terrain sprites are still the 2D painter's. Checked with a software GPU only.
+
 ## Glow-up (Dec 23, 2026)
 
 - `gl-fx.js`: a WebGL2 pass over the map (moving water, bloom on warm lights, sun shafts, soft edges when close, grading). The sparkle button on the map turns it off; off by default with reduced motion.
