@@ -2,6 +2,17 @@
 
 What was done and measured, with the numbers behind it, moved out of [ROADMAP.md](ROADMAP.md) so that stays short and forward-looking. Dates are 2026.
 
+## Glow-up (Dec 23, 2026)
+
+- `gl-fx.js`: a WebGL2 pass over the map (moving water, bloom on warm lights, sun shafts, soft edges when close, grading). The sparkle button on the map turns it off; off by default with reduced motion.
+- New backdrop, panels, title and button styling (end of `style.css`).
+- Painted is now the default renderer (a saved choice of Classic is kept).
+- Checked in headless Chromium with a software GPU only; frame cost not measured on real hardware, a large game or a phone.
+
+## Wildlife (Dec 23, 2026)
+
+Painted renderer, on by default ("Birds, jumping fish and fireflies" under Life): flocks of birds with shadows by day, fish jumping when zoomed in, fireflies in the woods at night. Drawn live from the clock, nothing saved. Checked in headless Chromium; frame cost not measured on a large game or a phone.
+
 ## Hauling speed-up (Dec 22, 2026)
 
 On a synthetic large game (8 neighbours, about 2100 tiles) most of a tick was `haul()`. Each tile's deposits and its distance to the nearest depot are now kept (`nearDepot` in `map.js`), and so is each tile's walk by road (`roads.js`). About 195 ms a tick to about 85 ms in Node; no change to how a game plays. Not yet measured in a browser.

@@ -179,7 +179,7 @@ function seasonAtRow(y) { // the season on a row of tiles (world.seasonAt): the 
 
 function atmosphere(opts) {
     const o = opts || {}, dl = DAYLEN[o.daynight] || 0, yl = YEARLEN[o.seasons] || 0, t = (typeof S !== "undefined" && S && S.time) || 0, earth = earthMap(), cp = earth ? centreLL() : null;
-    const a = { on: false, night: 0, glow: 0, tint: [1, 1, 1], sh: SUN_STILL, season: null, hour: -1, bkey: "", tkey: "", world: null, latseason: false, sunE: 0.55, sf: 0, sstep: 0, lights: o.lights !== false, clouds: o.clouds || "off", life: !!o.life, glint: o.glint !== false, roads: o.roads !== false, sky: o.weather !== false ? skyNow() : null };
+    const a = { on: false, night: 0, glow: 0, tint: [1, 1, 1], sh: SUN_STILL, season: null, hour: -1, bkey: "", tkey: "", world: null, latseason: false, sunE: 0.55, sf: 0, sstep: 0, lights: o.lights !== false, clouds: o.clouds || "off", life: !!o.life, wildlife: !!o.wildlife, glint: o.glint !== false, roads: o.roads !== false, sky: o.weather !== false ? skyNow() : null };
     let bk = [], dayTint = [1, 1, 1];
     if (dl) {
         const hour = (6 + 24 * t / dl) % 24; a.on = true; a.hour = hour;
@@ -404,9 +404,58 @@ function drawSky(c, W, H, a) {
     }
 }
 
+// --- WILDLIFE ---
+// Birds in loose flocks with their shadows (by day), fish jumping in the water (zoomed in) and fireflies in the woods (close up, at night). All worked out from tile positions and the clock: nothing is kept or saved.
+function drawBirds(c, W, H, a) {
+    const z = zoom, t = performance.now() / 1000; if (z < 8 || a.night > 0.5 || (a.sky && ["rain", "snow", "dust", "fire"].includes(a.sky.kind))) return;
+    const sh = a.sh || SUN_STILL, L = 30, wrap = (v, c0) => ((((v - c0 + L / 2) % L) + L) % L) - L / 2; // flocks repeat every L tiles, so there is usually one near the view
+    c.save(); c.lineCap = "round"; c.lineWidth = Math.max(1, z * 0.045);
+    for (let f = 0; f < 3; f++) {
+        const dir = f % 2 ? -1 : 1, x = cam.x + wrap(hash(f, 1, 81) * L + t * dir * (1.1 + 0.4 * hash(f, 2, 81)), cam.x), y = cam.y + wrap(hash(f, 3, 81) * L + t * 0.25 + Math.sin(t * 0.2 + f * 2) * 2, cam.y);
+        for (let i = 0, n = 4 + Math.floor(hash(f, 4, 81) * 4); i < n; i++) {
+            const row = Math.ceil(i / 2), side = i % 2 ? 1 : -1, px = (x - dir * row * 0.45 - cam.x) * z + W / 2, py = (y + side * row * 0.3 + Math.sin(t * 1.7 + i) * 0.06 - cam.y) * z + H / 2, s = z * 0.24, flap = Math.sin(t * 7 + i * 1.3 + f) * s * 0.6;
+            if (px < -z * 3 || py < -z * 3 || px > W + z * 3 || py > H + z * 3) continue;
+            c.fillStyle = "rgba(0,0,0,.18)"; c.beginPath(); c.ellipse(px + sh.dx * z * 1.4, py + sh.dy * z * 1.4, s * 0.7, s * 0.25, 0, 0, 6.2832); c.fill();
+            c.strokeStyle = "#2f2a26"; c.beginPath(); c.moveTo(px - s, py - flap); c.quadraticCurveTo(px - s * 0.4, py - s * 0.25, px, py); c.quadraticCurveTo(px + s * 0.4, py - s * 0.25, px + s, py - flap); c.stroke();
+        }
+    }
+    c.restore();
+}
+function eachVisibleTile(W, H, chance, seed, fn) { // a fixed random few of the tiles in view
+    const z = zoom, x0 = Math.floor(cam.x - W / 2 / z), x1 = Math.ceil(cam.x + W / 2 / z), y0 = Math.floor(cam.y - H / 2 / z), y1 = Math.ceil(cam.y + H / 2 / z);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (hash(x, y, seed) < chance) fn(x, y, (x - cam.x) * z + W / 2, (y - cam.y) * z + H / 2);
+}
+function drawFish(c, W, H, a) {
+    const z = zoom, t = performance.now() / 1000; if (z < 14) return;
+    c.save(); c.lineWidth = Math.max(1, z * 0.025);
+    eachVisibleTile(W, H, 0.12, 82, (x, y, px, py) => {
+        const age = (t + hash(x, y, 83) * 11) % 11; if (age > 1.6 || !TD[terrainAt(x, y)].water) return;
+        const cx = px + z * 0.5, cy = py + z * 0.55;
+        c.strokeStyle = `rgba(235,248,255,${(0.7 * (1 - age / 1.6)).toFixed(3)})`; c.beginPath(); c.ellipse(cx, cy, z * (0.08 + age * 0.22), z * (0.04 + age * 0.1), 0, 0, 6.2832); c.stroke();
+        if (age < 0.6) { const p = age / 0.6; c.save(); c.translate(cx + (p - 0.5) * z * 0.4, cy - Math.sin(p * Math.PI) * z * 0.35); c.rotate((p - 0.5) * 2); c.fillStyle = "#b9cbd6"; c.beginPath(); c.ellipse(0, 0, z * 0.11, z * 0.04, 0, 0, 6.2832); c.moveTo(-z * 0.09, 0); c.lineTo(-z * 0.17, -z * 0.05); c.lineTo(-z * 0.17, z * 0.05); c.fill(); c.restore(); }
+    });
+    c.restore();
+}
+function drawFireflies(c, W, H, a) { // after the night wash, so that they shine
+    const z = zoom, t = performance.now() / 1000; if (z < 18 || a.night < 0.45 || (a.season && a.season.snow > 0.1) || (a.sky && ["rain", "snow"].includes(a.sky.kind))) return;
+    c.save(); c.globalCompositeOperation = "lighter";
+    eachVisibleTile(W, H, 0.3, 84, (x, y, px, py) => {
+        if (terrainAt(x, y) !== "forest") return;
+        for (let i = 0; i < 3; i++) {
+            const s = hash(x, y, 85 + i) * 20, on = Math.max(0, Math.sin(t * 1.9 + s * 7)); if (on < 0.1) continue;
+            const fx = px + z * (0.5 + 0.4 * Math.sin(t * 0.5 + s)), fy = py + z * (0.5 + 0.35 * Math.sin(t * 0.8 + s * 2)), r = Math.max(1.2, z * 0.028);
+            c.fillStyle = `rgba(210,255,110,${(0.22 * on).toFixed(3)})`; c.beginPath(); c.arc(fx, fy, r * 3, 0, 6.2832); c.fill();
+            c.fillStyle = `rgba(245,255,190,${(0.95 * on).toFixed(3)})`; c.beginPath(); c.arc(fx, fy, r, 0, 6.2832); c.fill();
+        }
+    });
+    c.restore();
+}
+
 function drawAtmosphere(c, W, H, a, near) { // sky and life, then the time of day and the season as one multiplied wash over the picture, then the glow of the towns and windows at night (near: the renderer's own picture is showing, not the far view)
     if (!a) return;
     if (near && a.life) safely("villagers", () => drawLife(c, W, H, a));
+    const wild = near && a.wildlife;
+    if (wild) safely("wildlife", () => { drawFish(c, W, H, a); drawBirds(c, W, H, a); });
     if (a.clouds !== "off" || (a.sky && a.sky.kind === "mist")) safely("clouds", () => drawClouds(c, W, H, a));
     if (a.sky) { a.near = near; safely("weather", () => drawSky(c, W, H, a)); }
     if (!a.on) { if (near && a.sky && (a.sky.kind === "fire" || a.sky.kind === "festive")) safely("lights", () => drawLights(c, W, H, a)); return; }
@@ -414,6 +463,7 @@ function drawAtmosphere(c, W, H, a, near) { // sky and life, then the time of da
     const t = a.tint;
     if (!done && (t[0] < 0.995 || t[1] < 0.995 || t[2] < 0.995)) { c.save(); c.globalCompositeOperation = "multiply"; c.fillStyle = `rgb(${Math.round(t[0] * 255)},${Math.round(t[1] * 255)},${Math.round(t[2] * 255)})`; c.fillRect(0, 0, W, H); c.restore(); }
     if (near && ((a.world ? a.lights : a.glow > 0.05) || (a.sky && (a.sky.kind === "fire" || a.sky.kind === "festive")))) safely("lights", () => drawLights(c, W, H, a));
+    if (wild) safely("fireflies", () => drawFireflies(c, W, H, a));
 }
 const FXOFF = {};
 function safely(name, fn) { // an effect that throws is switched off for the session (and says so once) rather than breaking the map
@@ -468,7 +518,7 @@ async function useRenderer() { // load the selected renderer script on first use
 }
 
 const skyOn = () => { // drifting clouds are showing, or villagers and smoke are (they need a close zoom)
-    const r = curRenderer(); if (!r || !S || !r.options) return false; const o = optsOf(r); return (o.weather !== false && !!skyNow() && !FXOFF.weather) || (!!o.clouds && o.clouds !== "off" && !FXOFF.clouds) || (!!o.life && zoom >= 18 && !FXOFF.villagers);
+    const r = curRenderer(); if (!r || !S || !r.options) return false; const o = optsOf(r); return (o.weather !== false && !!skyNow() && !FXOFF.weather) || (!!o.clouds && o.clouds !== "off" && !FXOFF.clouds) || (!!o.life && zoom >= 18 && !FXOFF.villagers) || (!!o.wildlife && zoom >= 8 && zoom >= ZFAR && !FXOFF.wildlife);
 };
 
 function syncAnim() { // renderers with animated: true, and the resource flow lines when they are showing, get a repaint every frame while the tab is visible

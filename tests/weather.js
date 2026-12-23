@@ -21,7 +21,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); 
     const place = list => { ctx.__l = list; run(`S.own = {}; for (const [x, y, b] of __l) S.own[K(x, y)] = { x, y, b }; S.rev++; S.rivals = []`); };
     place([[0, 0, "center"], ...[1, 2, 3, 4, 5, 6].map(x => [x, 0, "hut"]), ...[1, 2, 3, 4].map(x => [x, 1, "hut"])]);
     const sky = (kind, id, age) => run(`S.time = 5000; S.sky = { id: "${id}", kind: "${kind}", t: 5000 - ${age}, dur: 400, seed: 7 }`);
-    const go = (z, o) => { for (const k in cnt) delete cnt[k]; ctx.__c = mk(); ctx.__o = o || {}; run(`SETTINGS.render.options.painted = __o; zoom = ${z}; cam = { x: 3.5, y: 0.5 }; globalThis.__a = atmosphere(optsOf(RENDERERS.painted)); drawAtmosphere(__c, 800, 500, __a, ${z >= 6})`); return { ...cnt }; };
+    const go = (z, o) => { for (const k in cnt) delete cnt[k]; ctx.__c = mk(); ctx.__o = { wildlife: false, ...o }; run(`SETTINGS.render.renderer = "painted"; SETTINGS.render.options.painted = __o; zoom = ${z}; cam = { x: 3.5, y: 0.5 }; globalThis.__a = atmosphere(optsOf(RENDERERS.painted)); drawAtmosphere(__c, 800, 500, __a, ${z >= 6})`); return { ...cnt }; };
     for (const [kind, id] of [["rain", "storm"], ["rain", "flood"], ["snow", "hard_winter"], ["mist", "mild_winter"], ["dry", "drought"], ["fire", "fire"], ["dust", "earthquake"], ["eclipse", "eclipse"], ["comet", "comet"], ["festive", "fair"]]) {
         sky(kind, id, 200); let bad = 0, thrown = false; for (const z of [2, 6, 14, 40, 120]) { const r = go(z); bad += r.bad || 0; }
         thrown = !!run(`FXOFF.weather || false`); ok(bad === 0 && !thrown, `${id} (${kind}) draws at every zoom without a bad coordinate or an exception`); run("delete FXOFF.weather");
@@ -30,7 +30,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); 
     sky("fire", "fire", 200); const fireA = go(50); ok(fireA.quadraticCurveTo >= 5, "fire is flames, on some of your buildings"); sky("fire", "fire", 200); ok(go(8).quadraticCurveTo === undefined, "but not a speck at a far zoom");
     ok(run("skyFires(__a).length") >= 1 && run("skyFires(__a).length") <= 5 && run("skyFires(__a).every(t => t.b && t.b !== 'center')"), "a handful of buildings burn, never the town centre");
     sky("festive", "fair", 200); const fe = go(40); ok(fe.quadraticCurveTo >= 5 && fe.fillRect >= 10, "a festival is bunting between the buildings and sparks over the town"); sky("festive", "fair", 200); ok((go(8).quadraticCurveTo || 0) === 0, "bunting only when you can see it");
-    sky("rain", "storm", 200); run("SETTINGS.render.options.painted = {}; for (const k in FXOFF) delete FXOFF[k]"); ok(run("skyOn()") === true, "weather keeps the map repainting while it lasts"); run("S.sky = null"); run(`SETTINGS.render.options.painted = { clouds: "off", life: false }`); ok(run("skyOn()") === false, "and not when it is over");
+    sky("rain", "storm", 200); run("SETTINGS.render.options.painted = {}; for (const k in FXOFF) delete FXOFF[k]"); ok(run("skyOn()") === true, "weather keeps the map repainting while it lasts"); run("S.sky = null"); run(`SETTINGS.render.options.painted = { clouds: "off", life: false, wildlife: false }`); ok(run("skyOn()") === false, "and not when it is over");
     sky("dry", "drought", 200); const dry = run(`(() => { const a = atmosphere({ clouds: "shadow" }); return a.sky.k; })()`); ok(dry === 1, "a drought is at full strength after the first eighth of its time");
 
     // clouds in weather (they need offscreen canvases: stand-ins that record what they are given)

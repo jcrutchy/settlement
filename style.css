@@ -323,3 +323,26 @@ body .p-land.mapfs .mapwrap canvas { height: 100% !important; border-radius: 4px
 body .p-land.mapfs .maphud { display: block; }
 body .p-land.mapfs .button-row { margin: 6px 0 0 !important; }
 body.mapfs-on { overflow: hidden; }
+
+/* --- Glow-up: a living backdrop, glassy panels and responsive controls --- */
+:root { --surface: #171b25; --border: #303748; }
+body { background: transparent; }
+html { background: var(--bg); }
+body::before { content: ""; position: fixed; inset: -25%; z-index: -1; pointer-events: none; will-change: transform;
+    background: radial-gradient(38% 34% at 22% 26%, rgba(217,119,6,.22), transparent 70%), radial-gradient(34% 38% at 80% 30%, rgba(56,132,255,.18), transparent 70%), radial-gradient(40% 34% at 55% 82%, rgba(34,197,140,.14), transparent 70%);
+    animation: aurora 36s ease-in-out infinite alternate; }
+@keyframes aurora { to { transform: translate3d(6%, -5%, 0) rotate(9deg) scale(1.08); } }
+.panel { background: linear-gradient(160deg, rgba(35,41,56,.86), rgba(20,23,32,.86)); box-shadow: 0 14px 40px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.06); border-radius: 14px; animation: rise .6s ease both; }
+@keyframes rise { from { opacity: 0; } }
+h1 { background: linear-gradient(90deg, #f59e0b, #fde68a, #f97316, #f59e0b); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: sheen 9s linear infinite; }
+@keyframes sheen { to { background-position: -300% 0; } }
+button { transition: transform .14s ease, box-shadow .2s ease, border-color .2s ease; }
+button:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 5px 18px rgba(245,158,11,.25); border-color: var(--accent-hover); }
+button:active:not(:disabled) { transform: translateY(1px) scale(.97); }
+.stat-card, .row-item { border-radius: 10px; transition: border-color .2s ease, box-shadow .2s ease; }
+.stat-card:hover, .row-item:hover { border-color: rgba(245,158,11,.55); box-shadow: 0 0 22px rgba(245,158,11,.12); }
+.mapwrap canvas { border-radius: 12px; box-shadow: 0 10px 34px rgba(0,0,0,.5); }
+.mapwrap #mapfx { position: absolute; pointer-events: none; background: none; }
+.mapbtns button { backdrop-filter: blur(8px); background: rgba(20,24,34,.62); border-radius: 10px; }
+.mapbtns button[aria-pressed="true"] { border-color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { body::before, h1, .panel { animation: none; } button:hover:not(:disabled) { transform: none; } }

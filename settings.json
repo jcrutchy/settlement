@@ -3,6 +3,6 @@
     ["classic", "Classic (flat colours and emoji)"],
     ["painted", "Painted (terrain, water, trees, buildings)"]
   ],
-  "render": { "renderer": "classic", "options": {} },
+  "render": { "renderer": "painted", "options": {} },
   "layout": { "mapHeightVh": 60 }
 }

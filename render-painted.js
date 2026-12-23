@@ -532,6 +532,7 @@
             { id: "latseasons", label: "Seasons follow latitude (Earth maps)", type: "bool", default: true, group: "Life" },
             { id: "roads", label: "Paths and roads between your buildings", type: "bool", default: true, group: "Life" },
             { id: "life", label: "Smoke and villagers when zoomed in", type: "bool", default: true, group: "Life" },
+            { id: "wildlife", label: "Birds, jumping fish and fireflies", type: "bool", default: true, group: "Life" },
             { id: "tall", label: "Oaks, and taller, more varied buildings", type: "bool", default: true, group: "Life" },
             { id: "village", label: "Cottages spread round towns as they grow", type: "bool", default: true, group: "Life" }
         ],

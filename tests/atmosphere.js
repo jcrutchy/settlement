@@ -93,6 +93,6 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); 
     ctx.document.createElement = oce;
     ok(run(`(() => { const a = atmosphere({ daynight: "normal", clouds: "full", life: true }); let n = 0; try { drawAtmosphere(__rec, ${W}, ${H}, a, true); } catch (e) { n = 1; } return n; })()`) === 0, "clouds, villagers and tint draw together without throwing");
     run(`SETTINGS.render.options.painted = { clouds: "shadow", life: true }`); run("zoom = 30"); ok(run("skyOn()") === true, "drifting clouds or villagers keep the map repainting");
-    run("FXOFF.clouds = true; FXOFF.villagers = true"); ok(run("skyOn()") === false, "and an effect that has failed is switched off for the session, so the map stops repainting for it");
+    run("FXOFF.clouds = true; FXOFF.villagers = FXOFF.wildlife = true"); ok(run("skyOn()") === false, "and an effect that has failed is switched off for the session, so the map stops repainting for it");
     console.log(fails ? fails + " FAILED" : "all passed"); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error("ERROR", e.stack || e); process.exit(2); });
