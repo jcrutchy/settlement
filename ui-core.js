@@ -55,6 +55,7 @@ const applyLayout = () => { // resources: "bar" is the compact Civ-style top bar
     const r = SETTINGS.layout.resources;
     document.body.classList.toggle("resbar-mode", !LINK.sat && (r === "bar" || (r === "auto" && window.innerWidth < 900))); // a second screen has no mode: its stockpile boxes stay, and the bar shows if placed there
     document.body.classList.toggle("sticky-map", !!SETTINGS.layout.stickyMap);
+    for (const n of [2, 3]) document.body.classList.toggle("mapw-" + n, !LINK.sat && SETTINGS.layout.mapWidth === n);
 };
 
 async function loadSettings() {

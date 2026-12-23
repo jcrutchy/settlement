@@ -2,6 +2,10 @@
 
 What was done and measured, with the numbers behind it, moved out of [ROADMAP.md](ROADMAP.md) so that stays short and forward-looking. Dates are 2026.
 
+## Map width, and the pinned map (Dec 23, 2026)
+
+Fixed: panels under the map scrolled over it (the glow-up's panel fade made them paint on top). New: Display > Map width (one column, two, or full width) on wide screens; column arrangement is unchanged.
+
 ## Sea and shore (Dec 23, 2026)
 
 `gl-fx.js` now takes a small grid of the tiles around the view (water, distance to land, beachable) and draws depth colour, swell, sun glitter, whitecaps, surf and sandy beaches on plain coasts. Terrain sprites are still the 2D painter's. Checked with a software GPU only.
