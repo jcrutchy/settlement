@@ -22,7 +22,8 @@
                 sand = mix(sand, sand * vec3(0.62, 0.6, 0.58), smoothstep(0.34, 0.5, T.r + 0.03 * sin(t * 1.3 + wob.x * 9.0)));
                 c = mix(c, sand * clamp(lum0 / 0.34, 0.2, 1.1), sandy);
             }
-            float sea = m * smoothstep(0.3, 0.55, T.r);
+            // lamplight shifts the colour of water, so where the tiles say water anything still bluish counts
+            float sea = max(m * smoothstep(0.3, 0.55, T.r), smoothstep(0.45, 0.6, T.r) * smoothstep(1.03, 1.15, c.b / (max(c.r, c.g) + 0.01)) * (1.0 - smoothstep(0.5, 0.65, lum0)));
             if (sea > 0.0) {
                 float d = max(T.g * 6.0 + (n(w * 0.7) - 0.5) * 0.8, 0.0), deep = smoothstep(0.6, 4.5, d);
                 vec2 p = w + wob * 0.8, slope = vec2(0); float height = 0.0, amp = 1.0;
@@ -39,7 +40,7 @@
                 float foam = smoothstep(0.75, 0.98, surf + (lace - 0.5) * 0.35) + smoothstep(0.82, 1.0, sin(surf * 11.0 + t * 1.8 + wob.y * 5.0)) * surf * smoothstep(0.35, 0.65, lace); // the lapping edge and the lines rolling in
                 float caps = smoothstep(1.5, 2.1, height) * smoothstep(0.6, 0.8, n(w * 5.0 - t * 0.5)) * deep * 0.6;
                 water = mix(water, vec3(0.93, 0.97, 0.98), clamp(foam + caps, 0.0, 1.0) * mix(0.35, 0.92, near));
-                c = mix(c, water * clamp(lum0 / 0.25, 0.16, 1.15), sea);
+                c = mix(c, water * clamp(lum0 / (0.25 + max(c.r - c.b * 0.35, 0.0) * 1.4), 0.16, 1.15) + vec3(1.0, 0.65, 0.25) * max(c.r - c.b * 0.35, 0.0) * 0.55, sea);
             }
         }
         vec2 q = st - 0.5; float edge = smoothstep(0.3, 0.55, abs(q.y)) * smoothstep(10.0, 40.0, zoom); // soft top and bottom when close: the miniature look

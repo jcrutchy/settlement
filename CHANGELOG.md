@@ -2,6 +2,10 @@
 
 What was done and measured, with the numbers behind it, moved out of [ROADMAP.md](ROADMAP.md) so that stays short and forward-looking. Dates are 2026.
 
+## Lamplit water (Dec 23, 2026)
+
+Fixed: water near lights at night drew flat (no swell or surf), because `gl-fx.js` told water by colour alone.
+
 ## Map width, and the pinned map (Dec 23, 2026)
 
 Fixed: panels under the map scrolled over it (the glow-up's panel fade made them paint on top). New: Display > Map width (one column, two, or full width) on wide screens; column arrangement is unchanged.
