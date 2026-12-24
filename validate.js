@@ -242,14 +242,14 @@
             if (!Array.isArray(b.effects)) return err(w, "effects must be an array (use [] for none)");
             b.effects.forEach(e => {
                 if (!isNum(e.value, 1e-12)) err(w, "effect value must be a positive number");
-                if (e.type === "housing" || e.type === "depot" || e.type === "port" || e.type === "water") return; // port: the reach, in water tiles, of a colony port
+                if (e.type === "housing" || e.type === "depot" || e.type === "port" || e.type === "water" || e.type === "power") return; // port: the reach, in water tiles, of a colony port
                 if (e.type === "berths") { if (!(Array.isArray(G.pools) && G.pools.some(q => q.id === e.pool))) err(w, `berths effect references unknown pool "${e.pool}"`); return; }
                 if (e.type === "gauge") { if (!gaugeIds.has(e.resource)) err(w, `gauge effect references unknown gauge "${e.resource}"`); return; }
                 if (e.type === "capacity" || e.type === "outputMult" || e.type === "preserve") {
                     if (e.type === "capacity" && e.resource === "*") { (capGivers["*"] = capGivers["*"] || []).push(b.id); return; }
                     if (!hasRes(e.resource)) err(w, `${e.type} effect references unknown resource "${e.resource}"`);
                     else if (e.type === "capacity") (capGivers[e.resource] = capGivers[e.resource] || []).push(b.id);
-                } else err(w, `unknown effect type "${e.type}" (housing, capacity, outputMult, preserve, depot, gauge, port, berths, water)`);
+                } else err(w, `unknown effect type "${e.type}" (housing, capacity, outputMult, preserve, depot, gauge, port, berths, water, power)`);
             });
         });
 

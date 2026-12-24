@@ -489,31 +489,52 @@ function drawActivity(c, W, H) {
     c.restore();
 }
 
-// The water view (the drop button on the map): what each source reaches, water running down the pipes to the homes, and the homes left dry.
-let WATERVIEW = false;
+// The network views (the drop and bolt buttons on the map): what each source reaches, the flow along its lines to those it serves, and whoever is left out.
+let NETVIEW = null;
+const NETS = {
+    water: { icon: "\uD83D\uDCA7", net: () => waterNet(S), radius: waterRadius, rgb: "60,220,220", dark: "rgba(30,120,130,.9)", light: "#b8fff4", text: n => `Water: ${Math.round(n.cover * 100)}% of ${n.homes} homes` },
+    power: { icon: "\u26A1", net: () => powerNet(S), radius: powerRadius, rgb: "255,200,60", dark: "rgba(150,100,20,.9)", light: "#fff3b0", text: n => `Power: ${Math.round(n.cover * 100)}% of ${n.shops} workshops` },
+};
 function drawAtmosphere(c, W, H, a, near) {
     drawSkyAll(c, W, H, a, near);
+    drawMills(c, W, H);
     const bar = document.querySelector && document.querySelector(".mapbtns");
-    if (bar && !bar.querySelector("#waterbtn")) { const b = document.createElement("button"); b.id = "waterbtn"; b.textContent = "\uD83D\uDCA7"; b.title = "Water view"; b.onclick = () => { WATERVIEW = !WATERVIEW; b.setAttribute("aria-pressed", String(WATERVIEW)); drawMap(); }; bar.append(b); }
-    if (WATERVIEW) drawWater(c, W, H);
+    if (bar && !bar.querySelector("[data-net]")) for (const id in NETS) {
+        const b = document.createElement("button"); b.dataset.net = id; b.textContent = NETS[id].icon; b.title = id + " view";
+        b.onclick = () => { NETVIEW = NETVIEW === id ? null : id; bar.querySelectorAll("[data-net]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.net === NETVIEW))); drawMap(); };
+        bar.append(b);
+    }
+    if (NETVIEW) drawNet(c, W, H, NETS[NETVIEW]);
 }
-function drawWater(c, W, H) {
-    const z = zoom, t = performance.now() / 1000, net = waterNet(S), X = p => (p.x + 0.5 - cam.x) * z + W / 2, Y = p => (p.y + 0.5 - cam.y) * z + H / 2;
+function drawMills(c, W, H) { // turning sails and wheels
+    const z = zoom, t = performance.now() / 1000; if (z < 16) return;
+    c.save(); c.lineCap = "round";
+    for (const p of powerNet(S).sources) {
+        const x = (p.x + 0.5 - cam.x) * z + W / 2, y = (p.y + 0.4 - cam.y) * z + H / 2, wheel = p.b === "waterwheel", r = z * (wheel ? 0.3 : 0.45);
+        if (x < -z || y < -z || x > W + z || y > H + z) continue;
+        c.strokeStyle = wheel ? "#6b4524" : "#f4ead2"; c.lineWidth = Math.max(1.5, z * 0.07);
+        for (let i = 0, n = wheel ? 8 : 4; i < n; i++) { const an = t * (wheel ? 1.1 : 1.8) + i * 6.2832 / n; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(an) * r, y + Math.sin(an) * r); c.stroke(); }
+        if (wheel) { c.beginPath(); c.arc(x, y, r, 0, 6.2832); c.stroke(); }
+    }
+    c.restore();
+}
+function drawNet(c, W, H, k) {
+    const z = zoom, t = performance.now() / 1000, net = k.net(), X = p => (p.x + 0.5 - cam.x) * z + W / 2, Y = p => (p.y + 0.5 - cam.y) * z + H / 2;
     c.save(); c.fillStyle = "rgba(8,10,20,.55)"; c.fillRect(0, 0, W, H);
     for (const p of net.sources) {
-        const r = waterRadius(p.b) * z, x = X(p), y = Y(p), wave = (t * 0.5 + p.x * 0.13) % 1;
-        c.fillStyle = "rgba(60,220,220,.10)"; c.strokeStyle = "rgba(120,240,235,.55)"; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, r, 0, 6.2832); c.fill(); c.stroke();
-        c.strokeStyle = `rgba(140,250,240,${(0.5 * (1 - wave)).toFixed(2)})`; c.beginPath(); c.arc(x, y, r * wave, 0, 6.2832); c.stroke();
+        const r = k.radius(p.b) * z, x = X(p), y = Y(p), wave = (t * 0.5 + p.x * 0.13) % 1;
+        c.fillStyle = `rgba(${k.rgb},.025)`; c.strokeStyle = `rgba(${k.rgb},.4)`; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, r, 0, 6.2832); c.fill(); c.stroke();
+        c.strokeStyle = `rgba(${k.rgb},${(0.5 * (1 - wave)).toFixed(2)})`; c.beginPath(); c.arc(x, y, r * wave, 0, 6.2832); c.stroke();
     }
-    const pipes = () => { c.beginPath(); for (const [h, p] of net.links) { c.moveTo(X(p), Y(p)); c.lineTo(X(h), Y(p)); c.lineTo(X(h), Y(h)); } c.stroke(); };
-    c.strokeStyle = "rgba(30,120,130,.9)"; c.lineWidth = Math.max(1.5, z * 0.12); c.lineJoin = "round"; pipes();
-    c.strokeStyle = "#b8fff4"; c.lineWidth = Math.max(1, z * 0.05); c.setLineDash([z * 0.12, z * 0.28]); c.lineDashOffset = -t * z * 0.9; pipes(); c.setLineDash([]);
+    const lines = () => { c.beginPath(); for (const [h, p] of net.links) { c.moveTo(X(p), Y(p)); c.lineTo(X(h), Y(p)); c.lineTo(X(h), Y(h)); } c.stroke(); };
+    c.strokeStyle = k.dark; c.lineWidth = Math.max(1.5, z * 0.12); c.lineJoin = "round"; lines();
+    c.strokeStyle = k.light; c.lineWidth = Math.max(1, z * 0.05); c.setLineDash([z * 0.12, z * 0.28]); c.lineDashOffset = -t * z * 0.9; lines(); c.setLineDash([]);
     c.textAlign = "center"; c.textBaseline = "middle"; c.font = `${Math.max(9, z * 0.55)}px sans-serif`; c.fillStyle = "#fff";
     for (const p of net.sources) c.fillText(p.b === "center" ? "\u26F2" : bOf(p.b).icon, X(p), Y(p));
     const beat = 0.5 + 0.5 * Math.sin(t * 4);
     for (const h of net.dry) { c.fillStyle = `rgba(255,90,70,${(0.35 + 0.4 * beat).toFixed(2)})`; c.beginPath(); c.arc(X(h), Y(h), z * (0.25 + 0.08 * beat), 0, 6.2832); c.fill(); }
-    const label = `Water: ${Math.round(net.cover * 100)}% of ${net.homes} homes`;
-    c.font = "600 13px sans-serif"; c.fillStyle = "rgba(10,14,24,.85)"; c.fillRect(10, 10, c.measureText(label).width + 20, 26); c.fillStyle = "#b8fff4"; c.textAlign = "left"; c.fillText(label, 20, 23);
+    const label = k.text(net);
+    c.font = "600 13px sans-serif"; c.fillStyle = "rgba(10,14,24,.85)"; c.fillRect(10, 10, c.measureText(label).width + 20, 26); c.fillStyle = k.light; c.textAlign = "left"; c.fillText(label, 20, 23);
     c.restore();
 }
 
@@ -585,7 +606,7 @@ async function useRenderer() { // load the selected renderer script on first use
 }
 
 const skyOn = () => { // drifting clouds are showing, or villagers and smoke are (they need a close zoom)
-    const r = curRenderer(); if (!r || !S || !r.options) return false; const o = optsOf(r); return WATERVIEW || (o.weather !== false && !!skyNow() && !FXOFF.weather) || (!!o.clouds && o.clouds !== "off" && !FXOFF.clouds) || (!!o.life && zoom >= 18 && !FXOFF.villagers) || (!!o.wildlife && zoom >= 8 && zoom >= ZFAR && !FXOFF.wildlife) || (!!o.activity && zoom >= 16 && !FXOFF.activity && activityList().length > 0);
+    const r = curRenderer(); if (!r || !S || !r.options) return false; const o = optsOf(r); return !!NETVIEW || (o.weather !== false && !!skyNow() && !FXOFF.weather) || (!!o.clouds && o.clouds !== "off" && !FXOFF.clouds) || (!!o.life && zoom >= 18 && !FXOFF.villagers) || (!!o.wildlife && zoom >= 8 && zoom >= ZFAR && !FXOFF.wildlife) || (!!o.activity && zoom >= 16 && !FXOFF.activity && activityList().length > 0);
 };
 
 function syncAnim() { // renderers with animated: true, and the resource flow lines when they are showing, get a repaint every frame while the tab is visible
@@ -781,7 +802,7 @@ function drawMap() {
             drawAtmosphere(c, W, Hh, ATMO, true);
             if (rd.animated) { /* the renderer draws the selection itself */ } else drawSelection(c, W, Hh);
         } else { drawAtmosphere(c, W, Hh, ATMO, true); drawSelection(c, W, Hh); }
-        if (flowsOn()) drawFlows(c, W, Hh);
+        if (flowsOn() && !NETVIEW) drawFlows(c, W, Hh);
         drawSea(c, W, Hh);
         MAPSEEN = mapSig();
         syncAnim(); // starts or stops the per-frame repaint as the flow lines come into and out of view

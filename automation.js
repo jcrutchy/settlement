@@ -355,8 +355,16 @@ function buyBuilding(S, b, reserve, R) { // build it if affordable, otherwise ea
 
 function waterPlan(S) { // while homes go dry, the widest-reaching water source that can be paid for now, else a well to save for
     const net = waterNet(S); if (net.homes < 4 || net.cover >= 0.9) return null;
-    const can = ["aqueduct", "water_tower", "well"].map(bOf).filter(b => b && S.unlocked["bld:" + b.id]);
+    const can = ["aqueduct", "water_tower", "well"].map(bOf).filter(b => b && S.unlocked["bld:" + b.id] && (!canPlace(S, b) || reaches(S, b, net.dry, waterRadius)));
     return can.find(b => canPlace(S, b) && afford1(S, costOf(S, b), AT(S, "cushion"))) || can[can.length - 1] || null;
+}
+
+function reaches(S, b, dry, radius) { const t = bestTile(S, b.id); return !!t && dry.some(h => dist(h, t) <= radius(b.id)); } // no second wheel where it would serve nobody new
+
+function powerPlan(S) { // while workshops stand unpowered, a wheel or a mill
+    const net = powerNet(S); if (net.shops < 3 || net.cover >= 0.75) return null;
+    const can = ["waterwheel", "windmill"].map(bOf).filter(b => b && S.unlocked["bld:" + b.id] && canPlace(S, b) && reaches(S, b, net.dry, powerRadius));
+    return can.find(b => afford1(S, costOf(S, b), AT(S, "cushion"))) || can[can.length - 1] || null;
 }
 
 function welfarePlan(S) { // the building that best lifts the gauge whose target is furthest below its warning level
@@ -491,7 +499,7 @@ const AUTO_STEPS = {
     food: (S, R, rs) => { if (autoFeed(S, R)) return true; const f = foodPlan(S, R); return f ? buyBuilding(S, f.b, rs, R) : false; },
     storage: (S, R, rs, a) => { const b = storagePlan(S, R); if (!b) return false; return canPlace(S, b) ? buyBuilding(S, b, rs, R) : !!a.claim && autoClaim(S, true, rs); },
     research: (S, R, rs) => autoResearch(S, R, rs),
-    production: (S, R, rs) => { const p = producePlan(S, R); return p ? buyBuilding(S, p.b, rs, R) : false; },
+    production: (S, R, rs) => { const w = powerPlan(S); if (w && buyBuilding(S, w, rs, R)) return true; const p = producePlan(S, R); return p ? buyBuilding(S, p.b, rs, R) : false; },
     housing: (S, R, rs, a) => { const w = waterPlan(S); if (w && (canPlace(S, w) ? buyBuilding(S, w, rs, R) : !!a.claim && autoClaim(S, true, rs))) return true; return autoHousing(S, rs); },
     welfare: (S, R, rs) => { const b = welfarePlan(S); return b ? buyBuilding(S, b, rs, R) : false; },
     policy: (S, R, rs) => autoPolicy(S, R, rs),

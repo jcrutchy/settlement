@@ -2,6 +2,10 @@
 
 What was done and measured, with the numbers behind it, moved out of [ROADMAP.md](ROADMAP.md) so that stays short and forward-looking. Dates are 2026.
 
+## Power (Dec 23, 2026)
+
+Waterwheels (by fresh water) and windmills power workshops in reach: 30% more output from the same inputs. Auto production builds them. Bolt button on the map for the power view; sails and wheels turn; hauling lines are hidden in the water and power views.
+
 ## Water (Dec 23, 2026)
 
 Homes need water (wells, the new water tower, aqueducts, the town centre, or a river or lake next door); the share reached is now a term of health. Auto welfare builds sources. The drop button on the map shows coverage, pipes and dry homes. Old saves are not considered.

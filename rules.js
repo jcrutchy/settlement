@@ -39,7 +39,7 @@ function met(S, c) {
 function effText(list) { // short readable form of an effect list
     const pc = v => (v > 0 ? "+" : "") + Math.round(v * 100) + "%", nm = k => (RES[k] ? RES[k].name.toLowerCase() : k);
     return list.map(e => e.type === "output" ? `${pc(e.value)} output` : e.type === "growth" ? `${pc(e.value)} arrivals` : e.type === "outputMult" ? `${pc(e.value)} ${nm(e.resource)}`
-        : e.type === "water" ? `water for homes within ${e.value} tiles` : e.type === "gauge" ? `${pc(e.value)} ${((G.gauges || []).find(g => g.id === e.resource) || { name: e.resource }).name.toLowerCase()}` : e.type === "capacity" ? `+${e.value} ${e.resource === "*" ? "storage" : nm(e.resource) + " storage"}`
+        : e.type === "power" ? `power for workshops within ${e.value} tiles` : e.type === "water" ? `water for homes within ${e.value} tiles` : e.type === "gauge" ? `${pc(e.value)} ${((G.gauges || []).find(g => g.id === e.resource) || { name: e.resource }).name.toLowerCase()}` : e.type === "capacity" ? `+${e.value} ${e.resource === "*" ? "storage" : nm(e.resource) + " storage"}`
         : e.type === "housing" ? `+${e.value} housing` : e.type === "preserve" ? `slower ${nm(e.resource)} spoilage` : e.type).join(", ");
 }
 

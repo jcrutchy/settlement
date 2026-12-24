@@ -243,11 +243,28 @@ function waterNet(S) {
     const net = { key, sources, links, dry, homes, cover: homes ? 1 - dry.length / homes : 1 }; WNET.set(S.own, net); return net;
 }
 
+// --- POWER ---
+// Workshops (where a job turns one thing into another) within reach of a waterwheel or windmill make more from the same inputs.
+const POWER_BOOST = 0.3;
+const powerRadius = bid => bid && bid !== "center" ? (bOf(bid).effects.find(e => e.type === "power") || {}).value || 0 : 0;
+const isWorkshop = bid => !!bid && G.jobs.some(j => j.inputs && j.slots && j.slots.building === bid);
+const PNET = new WeakMap();
+function powerNet(S) {
+    const key = S.rev + "|" + Math.floor(S.time / 3), had = PNET.get(S.own); if (had && had.key === key) return had;
+    const ts = Object.values(S.own), sources = ts.filter(t => powerRadius(t.b)), links = [], dry = []; let shops = 0;
+    for (const t of ts) {
+        if (!isWorkshop(t.b)) continue; shops++;
+        const src = sources.find(p => dist(t, p) <= powerRadius(p.b));
+        if (src) links.push([t, src]); else dry.push(t);
+    }
+    const net = { key, sources, links, dry, shops, cover: shops ? 1 - dry.length / shops : 0 }; PNET.set(S.own, net); return net;
+}
+
 function bestTile(S, bid) { // depots go where hauling improves most; everything else hugs the town centre
     const b = bOf(bid), tw = towns(S), cand = owned(S).filter(t => !t.b && allowed(b, t.x, t.y) && !heldFrom(S, t, b) && spaceOk(b, tw, t));
     if (!cand.length) return null;
-    const reach = waterRadius(bid);
-    if (reach) { const dry = waterNet(S).dry, score = t => dry.reduce((n, h) => n + (dist(t, h) <= reach ? 1 : 0), 0) - townDist(tw, t) * 1e-3; let best = cand[0], top = -Infinity; for (const t of cand) { const v = score(t); if (v > top) { top = v; best = t; } } return best; }
+    const wr = waterRadius(bid), reach = wr || powerRadius(bid);
+    if (reach) { const dry = (wr ? waterNet(S) : powerNet(S)).dry, score = t => dry.reduce((n, h) => n + (dist(t, h) <= reach ? 1 : 0), 0) - townDist(tw, t) * 1e-3; let best = cand[0], top = -Infinity; for (const t of cand) { const v = score(t); if (v > top) { top = v; best = t; } } return best; }
     const depot = b.effects.some(e => e.type === "depot");
     if (!depot) return cand.reduce((best, t) => (townDist(tw, t) < townDist(tw, best) ? t : best), cand[0]);
     // a depot: work out how much each candidate would shorten every deposit's mean haul. The distance of every deposit tile to its nearest
