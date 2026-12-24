@@ -2,6 +2,10 @@
 
 What was done and measured, with the numbers behind it, moved out of [ROADMAP.md](ROADMAP.md) so that stays short and forward-looking. Dates are 2026.
 
+## Pop-out windows (Dec 24, 2026)
+
+Fixed: popping out the Land panel failed to load ("reading 'own'"), as the map drew before the first state arrived. Popped-out panels now take the full width, with lists in as many compact columns as fit.
+
 ## Power (Dec 23, 2026)
 
 Waterwheels (by fresh water) and windmills power workshops in reach: 30% more output from the same inputs. Auto production builds them. Bolt button on the map for the power view; sails and wheels turn; hauling lines are hidden in the water and power views.

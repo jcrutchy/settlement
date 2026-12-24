@@ -358,3 +358,10 @@ button:active:not(:disabled) { transform: translateY(1px) scale(.97); }
     body.mapw-2.sticky-map .p-land { position: sticky; }
     body.mapw-3 .cols.cols.cols { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "map map map" "a a c"; }
 }
+
+/* Popped-out windows: panels take the full width, one under another, and their lists flow into as many columns as fit, packed tighter */
+body.satellite .col-x { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+body.satellite .col-x > .panel { padding: 10px 12px; }
+body.satellite .stack-list, body.satellite .grid-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 6px; align-items: stretch; }
+body.satellite .stack-list > :not(.row-item):not(.stat-card) { grid-column: 1 / -1; } /* headings and notes keep a line to themselves */
+body.satellite .row-item, body.satellite .stat-card { padding: 7px 9px; margin: 0; }

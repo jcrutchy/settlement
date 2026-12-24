@@ -787,7 +787,7 @@ function drawSelection(c, W, H) { // the selected tile's box (drawn here, over t
 
 function drawMap() {
     const rd = curRenderer(), cv = $("map");
-    if (!rd || !cv) return;
+    if (!rd || !cv || !S) return; // a popped-out window has no state until the main one sends it
     const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, Hh = cv.clientHeight;
     if (!W) return;
     perfT("mapDraw", () => {
