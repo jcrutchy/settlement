@@ -82,10 +82,10 @@ function growthEd(obj, opt) { // cost growth: flat / linear / exp
 
 function effectsEd(obj) { // housing / capacity / outputMult / depot / port (reach) / berths (a pool's capacity)
     const box = h("div"), arr = obj.effects = obj.effects || [];
-    const noRes = t => t === "housing" || t === "depot" || t === "port" || t === "berths";
+    const noRes = t => t === "water" || t === "housing" || t === "depot" || t === "port" || t === "berths";
     const fix = e => { if (noRes(e.type)) delete e.resource; else if (!e.resource) e.resource = e.type === "capacity" ? "*" : ids("resources")[0] || ""; if (e.type === "berths") e.pool = e.pool || ids("pools")[0] || ""; else delete e.pool; };
     const draw = () => box.replaceChildren(...arr.map((e, i) => h("div", { class: "ed-row" },
-        sel(["housing", "capacity", "outputMult", "preserve", "depot", "port", "berths"], e.type, v => { e.type = v; fix(e); changed(); draw(); }),
+        sel(["housing", "capacity", "outputMult", "preserve", "depot", "port", "berths", "water"], e.type, v => { e.type = v; fix(e); changed(); draw(); }),
         e.type === "berths" ? sel(ids("pools"), e.pool, v => { e.pool = v; changed(); }) : null,
         noRes(e.type) ? null : sel(e.type === "capacity" ? ["*", ...ids("resources")] : ids("resources"), e.resource, v => { e.resource = v; changed(); }),
         numIn(e.value, v => { e.value = v ?? 0; changed(); }),

@@ -2,6 +2,16 @@
 
 What was done and measured, with the numbers behind it, moved out of [ROADMAP.md](ROADMAP.md) so that stays short and forward-looking. Dates are 2026.
 
+## Water (Dec 23, 2026)
+
+Homes need water (wells, the new water tower, aqueducts, the town centre, or a river or lake next door); the share reached is now a term of health. Auto welfare builds sources. The drop button on the map shows coverage, pipes and dry homes. Old saves are not considered.
+
+## Work you can see (Dec 23, 2026)
+
+Fixed: the soft top and bottom edges of the map flattened the sea there.
+
+Painted renderer, zoom 16 up: at worked deposits the goods rise, chips fly and porters carry loads to the nearest depot (straight lines, not by road). Display only. Option under Life.
+
 ## Lamplit water (Dec 23, 2026)
 
 Fixed: water near lights at night drew flat (no swell or surf), because `gl-fx.js` told water by colour alone.

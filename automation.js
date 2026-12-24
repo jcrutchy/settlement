@@ -353,6 +353,12 @@ function buyBuilding(S, b, reserve, R) { // build it if affordable, otherwise ea
     addReserve(S, reserve, c, R); return false;
 }
 
+function waterPlan(S) { // while homes go dry, the widest-reaching water source that can be paid for now, else a well to save for
+    const net = waterNet(S); if (net.homes < 4 || net.cover >= 0.9) return null;
+    const can = ["aqueduct", "water_tower", "well"].map(bOf).filter(b => b && S.unlocked["bld:" + b.id]);
+    return can.find(b => canPlace(S, b) && afford1(S, costOf(S, b), AT(S, "cushion"))) || can[can.length - 1] || null;
+}
+
 function welfarePlan(S) { // the building that best lifts the gauge whose target is furthest below its warning level
     const sig = gaugeSignals(S, flows(S, 1));
     let gauge = null, worst = 0;
@@ -486,7 +492,7 @@ const AUTO_STEPS = {
     storage: (S, R, rs, a) => { const b = storagePlan(S, R); if (!b) return false; return canPlace(S, b) ? buyBuilding(S, b, rs, R) : !!a.claim && autoClaim(S, true, rs); },
     research: (S, R, rs) => autoResearch(S, R, rs),
     production: (S, R, rs) => { const p = producePlan(S, R); return p ? buyBuilding(S, p.b, rs, R) : false; },
-    housing: (S, R, rs) => autoHousing(S, rs),
+    housing: (S, R, rs, a) => { const w = waterPlan(S); if (w && (canPlace(S, w) ? buyBuilding(S, w, rs, R) : !!a.claim && autoClaim(S, true, rs))) return true; return autoHousing(S, rs); },
     welfare: (S, R, rs) => { const b = welfarePlan(S); return b ? buyBuilding(S, b, rs, R) : false; },
     policy: (S, R, rs) => autoPolicy(S, R, rs),
     land: (S, R, rs) => autoClaim(S, false, rs),

@@ -179,7 +179,7 @@ function seasonAtRow(y) { // the season on a row of tiles (world.seasonAt): the 
 
 function atmosphere(opts) {
     const o = opts || {}, dl = DAYLEN[o.daynight] || 0, yl = YEARLEN[o.seasons] || 0, t = (typeof S !== "undefined" && S && S.time) || 0, earth = earthMap(), cp = earth ? centreLL() : null;
-    const a = { on: false, night: 0, glow: 0, tint: [1, 1, 1], sh: SUN_STILL, season: null, hour: -1, bkey: "", tkey: "", world: null, latseason: false, sunE: 0.55, sf: 0, sstep: 0, lights: o.lights !== false, clouds: o.clouds || "off", life: !!o.life, wildlife: !!o.wildlife, glint: o.glint !== false, roads: o.roads !== false, sky: o.weather !== false ? skyNow() : null };
+    const a = { on: false, night: 0, glow: 0, tint: [1, 1, 1], sh: SUN_STILL, season: null, hour: -1, bkey: "", tkey: "", world: null, latseason: false, sunE: 0.55, sf: 0, sstep: 0, lights: o.lights !== false, clouds: o.clouds || "off", life: !!o.life, wildlife: !!o.wildlife, activity: !!o.activity, glint: o.glint !== false, roads: o.roads !== false, sky: o.weather !== false ? skyNow() : null };
     let bk = [], dayTint = [1, 1, 1];
     if (dl) {
         const hour = (6 + 24 * t / dl) % 24; a.on = true; a.hour = hour;
@@ -451,9 +451,76 @@ function drawFireflies(c, W, H, a) { // after the night wash, so that they shine
     c.restore();
 }
 
-function drawAtmosphere(c, W, H, a, near) { // sky and life, then the time of day and the season as one multiplied wash over the picture, then the glow of the towns and windows at night (near: the renderer's own picture is showing, not the far view)
+// --- ACTIVITY ---
+// What the settlement is doing: at each worked deposit the goods rise from the ground, chips and dust fly, and porters carry loads to the nearest depot. Only for show: nothing here changes the game.
+let ACT = { at: -1e9, S: null, list: [] };
+function activityList() {
+    const now = performance.now(); if (ACT.S === S && now - ACT.at < 2000) return ACT.list;
+    const ts = Object.values(S.own), mines = minesOf(ts), depots = ts.filter(t => isDepot(t.b)), list = [];
+    G.jobs.forEach(j => {
+        const n = S.jobs[j.id] || 0, i = G.deposits.findIndex(d => d.id === j.deposit); if (!n || i < 0 || !mines[i].length) return;
+        const res = G.resources.find(r => r.id === Object.keys(j.outputs)[0]); if (!res) return;
+        const spots = mines[i].slice().sort((p, q) => hash(p.x, p.y, 90 + i) - hash(q.x, q.y, 90 + i)).slice(0, Math.min(14, Math.ceil(Math.sqrt(n) * 2))); // more hands, more places at work
+        for (const t of spots) { let to = null, m = Infinity; for (const d of depots) { const v = dist(t, d); if (v < m) { m = v; to = d; } } list.push({ x: t.x, y: t.y, to, far: m, icon: res.icon || "\u2022", s: hash(t.x, t.y, 91 + i) }); }
+    });
+    ACT = { at: now, S, list }; return list;
+}
+function drawActivity(c, W, H) {
+    const z = zoom, t = performance.now() / 1000; if (z < 16) return;
+    const X = x => (x + 0.5 - cam.x) * z + W / 2, Y = y => (y + 0.5 - cam.y) * z + H / 2;
+    c.save(); c.textAlign = "center"; c.textBaseline = "middle";
+    for (const a of activityList()) {
+        const x = X(a.x), y = Y(a.y);
+        if (a.to && a.far > 0 && a.far < 40) { // a porter: out empty, back to the depot laden
+            const u = (t * 0.9 / a.far + a.s * 2) % 2, laden = u < 1, p = laden ? u : 2 - u, px = x + (X(a.to.x) - x) * p, py = y + (Y(a.to.y) - y) * p + z * 0.2 - Math.abs(Math.sin(t * 9 + a.s * 9)) * z * 0.05;
+            if (px > -z && py > -z && px < W + z && py < H + z) {
+                c.fillStyle = "rgba(0,0,0,.3)"; c.beginPath(); c.ellipse(px, py + z * 0.13, z * 0.1, z * 0.045, 0, 0, 6.2832); c.fill();
+                c.fillStyle = "#c8673a"; c.fillRect(px - z * 0.055, py - z * 0.05, z * 0.11, z * 0.16); c.fillStyle = "#f1c9a0"; c.beginPath(); c.arc(px, py - z * 0.1, z * 0.055, 0, 6.2832); c.fill();
+                if (laden) { c.font = `${z * 0.24}px sans-serif`; c.fillStyle = "#fff"; c.fillText(a.icon, px, py - z * 0.27); }
+            }
+        }
+        if (x < -z || y < -z || x > W + z || y > H + z) continue;
+        const beat = (t * 1.6 + a.s * 7) % 1; // chips at each stroke of the work
+        c.fillStyle = `rgba(255,226,160,${(1 - beat).toFixed(2)})`;
+        for (let k = 0; k < 4; k++) { const an = -0.4 - k * 0.75; c.fillRect(x + Math.cos(an) * beat * z * 0.32, y + Math.sin(an) * beat * z * 0.32 + beat * beat * z * 0.22, Math.max(1.5, z * 0.035), Math.max(1.5, z * 0.035)); }
+        const rise = (t * 0.33 + a.s) % 1;
+        c.globalAlpha = Math.min(1, (1 - rise) * 2.2); c.font = `${z * 0.36}px sans-serif`; c.fillStyle = "#fff"; c.fillText(a.icon, x, y - rise * z * 0.85); c.globalAlpha = 1;
+    }
+    c.restore();
+}
+
+// The water view (the drop button on the map): what each source reaches, water running down the pipes to the homes, and the homes left dry.
+let WATERVIEW = false;
+function drawAtmosphere(c, W, H, a, near) {
+    drawSkyAll(c, W, H, a, near);
+    const bar = document.querySelector && document.querySelector(".mapbtns");
+    if (bar && !bar.querySelector("#waterbtn")) { const b = document.createElement("button"); b.id = "waterbtn"; b.textContent = "\uD83D\uDCA7"; b.title = "Water view"; b.onclick = () => { WATERVIEW = !WATERVIEW; b.setAttribute("aria-pressed", String(WATERVIEW)); drawMap(); }; bar.append(b); }
+    if (WATERVIEW) drawWater(c, W, H);
+}
+function drawWater(c, W, H) {
+    const z = zoom, t = performance.now() / 1000, net = waterNet(S), X = p => (p.x + 0.5 - cam.x) * z + W / 2, Y = p => (p.y + 0.5 - cam.y) * z + H / 2;
+    c.save(); c.fillStyle = "rgba(8,10,20,.55)"; c.fillRect(0, 0, W, H);
+    for (const p of net.sources) {
+        const r = waterRadius(p.b) * z, x = X(p), y = Y(p), wave = (t * 0.5 + p.x * 0.13) % 1;
+        c.fillStyle = "rgba(60,220,220,.10)"; c.strokeStyle = "rgba(120,240,235,.55)"; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, r, 0, 6.2832); c.fill(); c.stroke();
+        c.strokeStyle = `rgba(140,250,240,${(0.5 * (1 - wave)).toFixed(2)})`; c.beginPath(); c.arc(x, y, r * wave, 0, 6.2832); c.stroke();
+    }
+    const pipes = () => { c.beginPath(); for (const [h, p] of net.links) { c.moveTo(X(p), Y(p)); c.lineTo(X(h), Y(p)); c.lineTo(X(h), Y(h)); } c.stroke(); };
+    c.strokeStyle = "rgba(30,120,130,.9)"; c.lineWidth = Math.max(1.5, z * 0.12); c.lineJoin = "round"; pipes();
+    c.strokeStyle = "#b8fff4"; c.lineWidth = Math.max(1, z * 0.05); c.setLineDash([z * 0.12, z * 0.28]); c.lineDashOffset = -t * z * 0.9; pipes(); c.setLineDash([]);
+    c.textAlign = "center"; c.textBaseline = "middle"; c.font = `${Math.max(9, z * 0.55)}px sans-serif`; c.fillStyle = "#fff";
+    for (const p of net.sources) c.fillText(p.b === "center" ? "\u26F2" : bOf(p.b).icon, X(p), Y(p));
+    const beat = 0.5 + 0.5 * Math.sin(t * 4);
+    for (const h of net.dry) { c.fillStyle = `rgba(255,90,70,${(0.35 + 0.4 * beat).toFixed(2)})`; c.beginPath(); c.arc(X(h), Y(h), z * (0.25 + 0.08 * beat), 0, 6.2832); c.fill(); }
+    const label = `Water: ${Math.round(net.cover * 100)}% of ${net.homes} homes`;
+    c.font = "600 13px sans-serif"; c.fillStyle = "rgba(10,14,24,.85)"; c.fillRect(10, 10, c.measureText(label).width + 20, 26); c.fillStyle = "#b8fff4"; c.textAlign = "left"; c.fillText(label, 20, 23);
+    c.restore();
+}
+
+function drawSkyAll(c, W, H, a, near) { // sky and life, then the time of day and the season as one multiplied wash over the picture, then the glow of the towns and windows at night (near: the renderer's own picture is showing, not the far view)
     if (!a) return;
     if (near && a.life) safely("villagers", () => drawLife(c, W, H, a));
+    if (near && a.activity) safely("activity", () => drawActivity(c, W, H));
     const wild = near && a.wildlife;
     if (wild) safely("wildlife", () => { drawFish(c, W, H, a); drawBirds(c, W, H, a); });
     if (a.clouds !== "off" || (a.sky && a.sky.kind === "mist")) safely("clouds", () => drawClouds(c, W, H, a));
@@ -518,7 +585,7 @@ async function useRenderer() { // load the selected renderer script on first use
 }
 
 const skyOn = () => { // drifting clouds are showing, or villagers and smoke are (they need a close zoom)
-    const r = curRenderer(); if (!r || !S || !r.options) return false; const o = optsOf(r); return (o.weather !== false && !!skyNow() && !FXOFF.weather) || (!!o.clouds && o.clouds !== "off" && !FXOFF.clouds) || (!!o.life && zoom >= 18 && !FXOFF.villagers) || (!!o.wildlife && zoom >= 8 && zoom >= ZFAR && !FXOFF.wildlife);
+    const r = curRenderer(); if (!r || !S || !r.options) return false; const o = optsOf(r); return WATERVIEW || (o.weather !== false && !!skyNow() && !FXOFF.weather) || (!!o.clouds && o.clouds !== "off" && !FXOFF.clouds) || (!!o.life && zoom >= 18 && !FXOFF.villagers) || (!!o.wildlife && zoom >= 8 && zoom >= ZFAR && !FXOFF.wildlife) || (!!o.activity && zoom >= 16 && !FXOFF.activity && activityList().length > 0);
 };
 
 function syncAnim() { // renderers with animated: true, and the resource flow lines when they are showing, get a repaint every frame while the tab is visible

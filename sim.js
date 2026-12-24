@@ -67,7 +67,7 @@ function gaugeSignals(S, fl) { // what the gauges feed on, each from 0 (bad) to 
     if (S.pop > 0) for (const k in G.pop.needs) { const cover = clamp01(S.res[k] / (S.pop * G.pop.needs[k] * 10)); if (fl.R[k].p - fl.R[k].c < 0) food = Math.min(food, cover); }
     const hs = housing(S), f = G.upkeep ? G.upkeep.floor : 0.5;
     let cnt = 0, str = 0; G.buildings.forEach(b => { if (b.upkeep && S.bld[b.id]) { cnt += S.bld[b.id]; str += S.bld[b.id] * strength(S, b.id); } });
-    return { food, housing: S.pop > hs && S.pop > 0 ? hs / S.pop : 1, tiers: fl.mood, wear: cnt && f < 1 ? clamp01((str / cnt - f) / (1 - f)) : 1 };
+    return { food, water: waterNet(S).cover, housing: S.pop > hs && S.pop > 0 ? hs / S.pop : 1, tiers: fl.mood, wear: cnt && f < 1 ? clamp01((str / cnt - f) / (1 - f)) : 1 };
 }
 
 function gaugeTarget(S, g, sig) { let t = g.base || 0; for (const k in g.terms || {}) t += g.terms[k] * (sig[k] ?? 0); return clamp01(t - (g.expect || 0) * (S.era || 0) - (g.expectPop || 0) * Math.max(0, S.pop - eraStart(1)) / 1000 + eff(S, "gauge", g.id)); } // what people expect rises with the settlement: g.expect per era, g.expectPop per 1000 settlers beyond the first era, so a gauge that is full in the hamlet needs more to stay full in the city

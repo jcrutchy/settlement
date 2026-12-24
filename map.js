@@ -226,9 +226,28 @@ function haul(S, id) { // delivery efficiency: mean distance from owned deposit 
     return RUN(S).hc[id];
 }
 
+// --- WATER ---
+// Homes need water: from a well, tower or aqueduct within its radius, the town centre, or a river or lake next door. The share of homes reached feeds health.
+const waterRadius = bid => bid === "center" ? 3 : bid ? (bOf(bid).effects.find(e => e.type === "water") || {}).value || 0 : 0;
+const isHome = bid => !!bid && bid !== "center" && bOf(bid).effects.some(e => e.type === "housing");
+const freshBy = t => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([i, j]) => ["river", "lake"].includes(terrainAt(t.x + i, t.y + j)));
+const WNET = new WeakMap();
+function waterNet(S) {
+    const key = S.rev + "|" + Math.floor(S.time / 3), had = WNET.get(S.own); if (had && had.key === key) return had;
+    const ts = Object.values(S.own), sources = ts.filter(t => waterRadius(t.b)), links = [], dry = []; let homes = 0;
+    for (const t of ts) {
+        if (!isHome(t.b)) continue; homes++;
+        const src = sources.find(p => dist(t, p) <= waterRadius(p.b));
+        if (src) links.push([t, src]); else if (!freshBy(t)) dry.push(t);
+    }
+    const net = { key, sources, links, dry, homes, cover: homes ? 1 - dry.length / homes : 1 }; WNET.set(S.own, net); return net;
+}
+
 function bestTile(S, bid) { // depots go where hauling improves most; everything else hugs the town centre
     const b = bOf(bid), tw = towns(S), cand = owned(S).filter(t => !t.b && allowed(b, t.x, t.y) && !heldFrom(S, t, b) && spaceOk(b, tw, t));
     if (!cand.length) return null;
+    const reach = waterRadius(bid);
+    if (reach) { const dry = waterNet(S).dry, score = t => dry.reduce((n, h) => n + (dist(t, h) <= reach ? 1 : 0), 0) - townDist(tw, t) * 1e-3; let best = cand[0], top = -Infinity; for (const t of cand) { const v = score(t); if (v > top) { top = v; best = t; } } return best; }
     const depot = b.effects.some(e => e.type === "depot");
     if (!depot) return cand.reduce((best, t) => (townDist(tw, t) < townDist(tw, best) ? t : best), cand[0]);
     // a depot: work out how much each candidate would shorten every deposit's mean haul. The distance of every deposit tile to its nearest

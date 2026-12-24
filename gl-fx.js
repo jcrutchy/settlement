@@ -12,6 +12,7 @@
     void main() {
         vec2 st = vec2(uv.x, 1.0 - uv.y), w = cam + (st - 0.5) * size / zoom, px = 1.0 / size;
         vec3 c = texture(map, st).rgb; float m = water(c), near = smoothstep(3.0, 14.0, zoom);
+        float wet = m; // water is left out of the soft edge below, which blurs the unprocessed picture
         if (dim.x > 0.0) { // tiles: r = water, g = distance to land (6 tiles = 1), b = land that can have a beach
             vec2 wob = vec2(n(w * 2.1), n(w * 2.1 + 19.0)) - 0.5;
             vec4 T = texture(tiles, (w + wob * 0.34 - org) / dim);
@@ -24,6 +25,7 @@
             }
             // lamplight shifts the colour of water, so where the tiles say water anything still bluish counts
             float sea = max(m * smoothstep(0.3, 0.55, T.r), smoothstep(0.45, 0.6, T.r) * smoothstep(1.03, 1.15, c.b / (max(c.r, c.g) + 0.01)) * (1.0 - smoothstep(0.5, 0.65, lum0)));
+            wet = max(wet, sea);
             if (sea > 0.0) {
                 float d = max(T.g * 6.0 + (n(w * 0.7) - 0.5) * 0.8, 0.0), deep = smoothstep(0.6, 4.5, d);
                 vec2 p = w + wob * 0.8, slope = vec2(0); float height = 0.0, amp = 1.0;
@@ -52,7 +54,7 @@
             glow += s * smoothstep(0.55, 0.95, dot(s, vec3(0.45, 0.45, 0.1))) * smoothstep(0.02, 0.2, s.r - s.b);
             soft += texture(map, st + dir * px * 0.9).rgb;
         }
-        c = mix(c, soft / 24.0, edge) + glow / 24.0 * 1.3;
+        c = mix(c, soft / 24.0, edge * (1.0 - wet)) + glow / 24.0 * 1.3;
         float ray = n(vec2((w.x + w.y * 0.6) * 0.09 - t * 0.06, t * 0.03)) * n(vec2((w.x + w.y * 0.6) * 0.23 + t * 0.04, 3.0));
         float lum = dot(c, vec3(0.3, 0.6, 0.1));
         c += vec3(1.0, 0.86, 0.55) * smoothstep(0.25, 0.7, ray) * 0.14 * smoothstep(0.08, 0.4, lum); // none at night
