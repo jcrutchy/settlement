@@ -405,16 +405,17 @@
             }
         }
         if (small) {
-            for (let b = 0; b < 3; b++) { const L = tb[b]; if (!L.length) continue; c.fillStyle = leaf("#2f6f3a", [0.82, 0.9, 0.98][b], seC, tall ? 0.5 : 0.9); c.beginPath(); for (let i = 0; i < L.length; i += 3) { const cx = L[i], by = L[i + 1], s = L[i + 2]; c.moveTo(cx, by - s * 0.95); c.lineTo(cx + s * 0.34, by - s * 0.1); c.lineTo(cx - s * 0.34, by - s * 0.1); c.closePath(); } c.fill(); }
+            const flush = i => { if (i % 300 === 297) { c.fill(); c.beginPath(); } }; // one path of thousands of triangles fills far slower than many short ones
+            for (let b = 0; b < 3; b++) { const L = tb[b]; if (!L.length) continue; c.fillStyle = leaf("#2f6f3a", [0.82, 0.9, 0.98][b], seC, tall ? 0.5 : 0.9); c.beginPath(); for (let i = 0; i < L.length; i += 3) { const cx = L[i], by = L[i + 1], s = L[i + 2]; c.moveTo(cx, by - s * 0.95); c.lineTo(cx + s * 0.34, by - s * 0.1); c.lineTo(cx - s * 0.34, by - s * 0.1); flush(i); } c.fill(); }
             if (pb.length) {
-                c.fillStyle = "#8f97a3"; c.beginPath(); for (let i = 0; i < pb.length; i += 3) { const cx = pb[i], by = pb[i + 1], s = pb[i + 2]; c.moveTo(cx, by - s * 0.9); c.lineTo(cx - s * 0.5, by); c.lineTo(cx + s * 0.06, by); c.closePath(); } c.fill();
-                c.fillStyle = "#666e7b"; c.beginPath(); for (let i = 0; i < pb.length; i += 3) { const cx = pb[i], by = pb[i + 1], s = pb[i + 2]; c.moveTo(cx, by - s * 0.9); c.lineTo(cx + s * 0.06, by); c.lineTo(cx + s * 0.5, by); c.closePath(); } c.fill();
+                c.fillStyle = "#8f97a3"; c.beginPath(); for (let i = 0; i < pb.length; i += 3) { const cx = pb[i], by = pb[i + 1], s = pb[i + 2]; c.moveTo(cx, by - s * 0.9); c.lineTo(cx - s * 0.5, by); c.lineTo(cx + s * 0.06, by); flush(i); } c.fill();
+                c.fillStyle = "#666e7b"; c.beginPath(); for (let i = 0; i < pb.length; i += 3) { const cx = pb[i], by = pb[i + 1], s = pb[i + 2]; c.moveTo(cx, by - s * 0.9); c.lineTo(cx + s * 0.06, by); c.lineTo(cx + s * 0.5, by); flush(i); } c.fill();
             }
         }
         if (shp.length || cast.length) { // one path and one fill, so shadows that overlap are not darkened twice
             c.fillStyle = "rgba(0,0,0,.22)"; c.beginPath();
-            for (let i = 0; i < shp.length; i += 4) { c.moveTo(shp[i] + shp[i + 2], shp[i + 1]); c.ellipse(shp[i], shp[i + 1], shp[i + 2], shp[i + 3], 0, 0, 7); c.closePath(); }
-            for (let i = 0; i < cast.length; i += 8) { c.moveTo(cast[i], cast[i + 1]); c.lineTo(cast[i + 2], cast[i + 3]); c.lineTo(cast[i + 4], cast[i + 5]); c.lineTo(cast[i + 6], cast[i + 7]); c.closePath(); }
+            for (let i = 0; i < shp.length; i += 4) { c.moveTo(shp[i] + shp[i + 2], shp[i + 1]); c.ellipse(shp[i], shp[i + 1], shp[i + 2], shp[i + 3], 0, 0, 7); if (i % 400 === 396) { c.fill(); c.beginPath(); } }
+            for (let i = 0; i < cast.length; i += 8) { c.moveTo(cast[i], cast[i + 1]); c.lineTo(cast[i + 2], cast[i + 3]); c.lineTo(cast[i + 4], cast[i + 5]); c.lineTo(cast[i + 6], cast[i + 7]); if (i % 800 === 792) { c.fill(); c.beginPath(); } }
             c.fill();
         }
         const tri = (ax, ay, bx, by, cx, cy) => { c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.lineTo(cx, cy); c.closePath(); c.fill(); };
