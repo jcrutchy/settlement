@@ -6,7 +6,7 @@ What was done and measured, with the numbers behind it, moved out of [ROADMAP.md
 
 - Great Works with a repeatable Monument; builders come from idle and student settlers.
 - Pollution with four severity levels, the Grove, and an Environment panel. `tests/golden.json` re-recorded for the new building.
-- `gl-fx.js` draws drifting smoke and light on Great Works; it re-uploads the map only when redrawn and steps its quality down when slow.
+- `gl-fx.js` draws drifting smoke and light on Great Works; it only slows its own frame rate when the page is busy, and no longer softens edges.
 - Help: pages for Great Works (`work:`), and new sections in the Help panel.
 - Auto-play: an opt-in Great Works category, and workshops sited away from homes and farms.
 - Tests: `tests/works.js`. Not yet play tested; frame cost not measured on real hardware.

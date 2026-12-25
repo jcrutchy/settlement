@@ -180,7 +180,7 @@ Change the level at New Game or in the Environment panel. With pressures above H
 
 ## Performance
 
-The ✨ button on the map switches the GPU effects. They lower their resolution and frame rate when the page is slow, and switch off for the visit if that is not enough. Add `?perf` to the address to see timings.
+The ✨ button on the map switches the GPU effects. They redraw less often while the page is busy, and the map itself is repainted less often when a repaint is costly. Add `?perf` to the address to see timings.
 
 ## Running locally
 

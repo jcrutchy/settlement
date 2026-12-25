@@ -614,7 +614,7 @@ function syncAnim() { // renderers with animated: true, and the resource flow li
     const want = () => { const r = curRenderer(); return !!((r && r.animated) || flowsOn() || skyOn()); };
     if (!want()) return;
     animOn = true;
-    let last = 0; const tick = (now) => { if (!want()) { animOn = false; return; } const r = curRenderer(); if (!document.hidden && ((r && r.animated) || now - last >= (flowsOn() ? FLOW_MS : skyNow() ? 40 : SKY_MS))) { last = now; drawMap(); } requestAnimationFrame(tick); }; // flow lines alone repaint at about 30 frames a second (the dashes move slowly), clouds and villagers at about 12; an animated renderer at the full rate
+    let last = 0, cost = 0; const tick = (now) => { if (!want()) { animOn = false; return; } const r = curRenderer(); if (!document.hidden && ((r && r.animated) || now - last >= (flowsOn() ? FLOW_MS : skyNow() ? 40 : SKY_MS)) && now - last >= cost * 3) { last = now; const t0 = performance.now(); drawMap(); cost += (Math.min(performance.now() - t0, 250) - cost) * 0.3; } requestAnimationFrame(tick); }; // flow lines alone repaint at about 30 frames a second (the dashes move slowly), clouds and villagers at about 12; an animated renderer at the full rate
     requestAnimationFrame(tick);
 }
 
@@ -769,6 +769,8 @@ function paintBase(c, rd, W, H, dpr) { // draws the renderer's picture through t
         if (BASE.timer) { clearTimeout(BASE.timer); BASE.timer = 0; }
         const bc = BASE.cv.getContext("2d"); bc.setTransform(dpr, 0, 0, dpr, 0, 0);
         perfN("mapBuild");
+        const was = String(BASE.key || "").split("|"), is = key.split("|"), part = ["renderer", "options", "width", "height", "dpr", "placing", "seed", "map", "wrap", "water", "light"];
+        perfN("why:" + (!BASE.key ? "first" : BASE.key !== key ? part.filter((p, i) => was[i] !== is[i]).join("+") || "key" : !same ? "state" : BASE.zoom !== zoom ? "zoom" : BASE.force ? "forced" : "move-or-tiles"));
         perfT("mapBase", () => rd.draw({ ctx: bc, W: L.Wp, H: L.Hp, cam: { x: cam.x, y: cam.y }, zoom, time: performance.now() / 1000, world: BASEWORLD, opts }));
         Object.assign(BASE, { S, key, sig, snap: tileSnap(), cam: { x: cam.x, y: cam.y }, zoom, Wp: L.Wp, Hp: L.Hp, mx: L.mx, my: L.my, dpr, force: false, holdZoom: 0 });
     }

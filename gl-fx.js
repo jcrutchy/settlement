@@ -12,7 +12,6 @@
     void main() {
         vec2 st = vec2(uv.x, 1.0 - uv.y), w = cam + (st - 0.5) * size / zoom, px = 1.0 / size;
         vec3 c = texture(map, st).rgb; float m = water(c), near = smoothstep(3.0, 14.0, zoom);
-        float wet = m; // water is left out of the soft edge below, which blurs the unprocessed picture
         if (dim.x > 0.0) { // tiles: r = water, g = distance to land (6 tiles = 1), b = land that can have a beach
             vec2 wob = vec2(n(w * 2.1), n(w * 2.1 + 19.0)) - 0.5;
             vec4 T = texture(tiles, (w + wob * 0.34 - org) / dim);
@@ -25,7 +24,6 @@
             }
             // lamplight shifts the colour of water, so where the tiles say water anything still bluish counts
             float sea = max(m * smoothstep(0.3, 0.55, T.r), smoothstep(0.45, 0.6, T.r) * smoothstep(1.03, 1.15, c.b / (max(c.r, c.g) + 0.01)) * (1.0 - smoothstep(0.5, 0.65, lum0)));
-            wet = max(wet, sea);
             if (sea > 0.0) {
                 float d = max(T.g * 6.0 + (n(w * 0.7) - 0.5) * 0.8, 0.0), deep = smoothstep(0.6, 4.5, d);
                 vec2 p = w + wob * 0.8, slope = vec2(0); float height = 0.0, amp = 1.0;
@@ -45,16 +43,14 @@
                 c = mix(c, water * clamp(lum0 / (0.25 + max(c.r - c.b * 0.35, 0.0) * 1.4), 0.16, 1.15) + vec3(1.0, 0.65, 0.25) * max(c.r - c.b * 0.35, 0.0) * 0.55, sea);
             }
         }
-        vec2 q = st - 0.5; float edge = smoothstep(0.3, 0.55, abs(q.y)) * smoothstep(10.0, 40.0, zoom); // soft top and bottom when close: the miniature look
-        vec3 glow = vec3(0), soft = vec3(0);
+        vec2 q = st - 0.5;
+        vec3 glow = vec3(0);
         for (int i = 0; i < 12; i++) {
             float k = float(i), an = k * 2.39996, rd = sqrt(k * 2.0 + 1.0);
-            vec2 dir = vec2(cos(an), sin(an)) * rd;
-            vec3 s = texture(map, st + dir * px * 3.6).rgb;
+            vec3 s = texture(map, st + vec2(cos(an), sin(an)) * rd * px * 3.6).rgb;
             glow += s * smoothstep(0.55, 0.95, dot(s, vec3(0.45, 0.45, 0.1))) * smoothstep(0.02, 0.2, s.r - s.b);
-            soft += texture(map, st + dir * px * 0.9).rgb;
         }
-        c = mix(c, soft / 12.0, edge * (1.0 - wet)) + glow / 12.0 * 1.3;
+        c += glow / 12.0 * 1.3;
         float ray = n(vec2((w.x + w.y * 0.6) * 0.09 - t * 0.06, t * 0.03)) * n(vec2((w.x + w.y * 0.6) * 0.23 + t * 0.04, 3.0));
         float lum = dot(c, vec3(0.3, 0.6, 0.1));
         c += vec3(1.0, 0.86, 0.55) * smoothstep(0.25, 0.7, ray) * 0.14 * smoothstep(0.08, 0.4, lum); // none at night
@@ -82,7 +78,7 @@
     const KEY = "settlement.gpufx", calm = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
     let on = !calm; try { const v = localStorage.getItem(KEY); if (v !== null) on = v === "1"; } catch (e) { /* no storage */ }
     let src, cv, gl, U, btn, last = 0, dead = false;
-    const QUALITY = [[1, 32], [0.7, 40], [0.5, 66], [0.4, 100]]; // [resolution, ms between frames]: steps down while the page cannot keep up
+    const QUALITY = [32, 50, 100]; // ms between frames: stretched while the page is busy, shortened again when it recovers
     let sent, sentCv, level = 0, gap = 16, tick = 0, since = 0;
     let key = "", airKey = "";
     function sendAir(x0, y0, cols, rows) { // smoke over the same window of tiles, sent when the field or the window changes
@@ -144,16 +140,16 @@
         if (document.hidden) { tick = 0; return; }
         if (tick && on) { // judged every couple of seconds: step down while slow, and give up (for this visit only) if even the lowest step crawls
             gap += (Math.min(now - tick, 500) - gap) * 0.2; since += now - tick;
-            if (since > 2000) { since = 0; if (gap > 34 && level < QUALITY.length - 1) { level++; gap = 16; } else if (gap > 120) { on = false; if (btn) btn.setAttribute("aria-pressed", "false"); } }
+            if (since > 2000) { since = 0; if (gap > 34 && level < QUALITY.length - 1) level++; else if (gap < 22 && level > 0) level--; }
         }
         tick = now;
-        if (now - last < QUALITY[level][1]) return; last = now;
+        if (now - last < QUALITY[level]) return; last = now;
         try {
             src = document.getElementById("map"); if (!src || !src.width || typeof zoom === "undefined") return;
             if (!cv || cv.previousSibling !== src) { if (cv) cv.remove(); setup(); }
             cv.style.display = on ? "block" : "none"; if (!on) window.gpuSmoke = false;
             const box = src.getBoundingClientRect(); if (!on || box.bottom < 0 || box.top > innerHeight) return;
-            const cw = Math.round(src.width * QUALITY[level][0]), ch = Math.round(src.height * QUALITY[level][0]); if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; gl.viewport(0, 0, cv.width, cv.height); }
+            const cw = src.width, ch = src.height; if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; gl.viewport(0, 0, cv.width, cv.height); }
             cv.style.left = src.offsetLeft + "px"; cv.style.top = src.offsetTop + "px"; cv.style.width = src.offsetWidth + "px"; cv.style.height = src.offsetHeight + "px";
             if (sent !== window.mapDrawn || sentCv !== cv) { sent = window.mapDrawn; sentCv = cv; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, src); }
             gl.uniform2f(U.size, src.clientWidth, src.clientHeight); gl.uniform2f(U.cam, cam.x, cam.y); gl.uniform1f(U.zoom, zoom); gl.uniform1f(U.t, (now / 1000) % 3600);
