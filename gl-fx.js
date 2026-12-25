@@ -138,7 +138,7 @@
         if (dead) return;
         requestAnimationFrame(frame);
         if (document.hidden) { tick = 0; return; }
-        if (tick && on) { // judged every couple of seconds: step down while slow, and give up (for this visit only) if even the lowest step crawls
+        if (tick && on) { // judged every couple of seconds: fewer frames while the page is slow, more again once it recovers
             gap += (Math.min(now - tick, 500) - gap) * 0.2; since += now - tick;
             if (since > 2000) { since = 0; if (gap > 34 && level < QUALITY.length - 1) level++; else if (gap < 22 && level > 0) level--; }
         }
@@ -151,10 +151,12 @@
             const box = src.getBoundingClientRect(); if (!on || box.bottom < 0 || box.top > innerHeight) return;
             const cw = src.width, ch = src.height; if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; gl.viewport(0, 0, cv.width, cv.height); }
             cv.style.left = src.offsetLeft + "px"; cv.style.top = src.offsetTop + "px"; cv.style.width = src.offsetWidth + "px"; cv.style.height = src.offsetHeight + "px";
-            if (sent !== window.mapDrawn || sentCv !== cv) { sent = window.mapDrawn; sentCv = cv; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, src); }
+            if (sent !== window.mapDrawn || sentCv !== cv) { sent = window.mapDrawn; sentCv = cv; perfT("gpuUpload", () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, src)); }
+            perfT("gpuFrame", () => {
             gl.uniform2f(U.size, src.clientWidth, src.clientHeight); gl.uniform2f(U.cam, cam.x, cam.y); gl.uniform1f(U.zoom, zoom); gl.uniform1f(U.t, (now / 1000) % 3600);
             sendTiles(src.clientWidth, src.clientHeight); if (typeof S !== "undefined" && S) sendWorks();
             gl.drawArrays(gl.TRIANGLES, 0, 3);
+            });
         } catch (e) { dead = true; window.gpuSmoke = false; if (cv) cv.remove(); console.warn("Settlement: GPU map effects are off (" + e.message + ")"); }
     }
     requestAnimationFrame(frame);
