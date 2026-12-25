@@ -5,7 +5,7 @@
     const VS = `#version 300 es
     out vec2 uv; void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); uv = p; gl_Position = vec4(p * 2.0 - 1.0, 0, 1); }`;
     const FS = `#version 300 es
-    precision highp float; in vec2 uv; out vec4 o; uniform sampler2D map, tiles; uniform vec2 size, cam, org, dim; uniform float zoom, t;
+    precision highp float; in vec2 uv; out vec4 o; uniform sampler2D map, tiles, air; uniform vec2 size, cam, org, dim; uniform float zoom, t; uniform vec4 works[8];
     float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.0), f.x), f.y); }
     float water(vec3 c) { return smoothstep(1.35, 1.7, c.b / (c.g + 0.01)) * smoothstep(1.55, 1.9, c.g / (c.r + 0.01)) * smoothstep(0.12, 0.22, c.b); }
@@ -47,29 +47,60 @@
         }
         vec2 q = st - 0.5; float edge = smoothstep(0.3, 0.55, abs(q.y)) * smoothstep(10.0, 40.0, zoom); // soft top and bottom when close: the miniature look
         vec3 glow = vec3(0), soft = vec3(0);
-        for (int i = 0; i < 24; i++) {
-            float k = float(i), an = k * 2.39996, rd = sqrt(k + 0.5);
+        for (int i = 0; i < 12; i++) {
+            float k = float(i), an = k * 2.39996, rd = sqrt(k * 2.0 + 1.0);
             vec2 dir = vec2(cos(an), sin(an)) * rd;
             vec3 s = texture(map, st + dir * px * 3.6).rgb;
             glow += s * smoothstep(0.55, 0.95, dot(s, vec3(0.45, 0.45, 0.1))) * smoothstep(0.02, 0.2, s.r - s.b);
             soft += texture(map, st + dir * px * 0.9).rgb;
         }
-        c = mix(c, soft / 24.0, edge * (1.0 - wet)) + glow / 24.0 * 1.3;
+        c = mix(c, soft / 12.0, edge * (1.0 - wet)) + glow / 12.0 * 1.3;
         float ray = n(vec2((w.x + w.y * 0.6) * 0.09 - t * 0.06, t * 0.03)) * n(vec2((w.x + w.y * 0.6) * 0.23 + t * 0.04, 3.0));
         float lum = dot(c, vec3(0.3, 0.6, 0.1));
         c += vec3(1.0, 0.86, 0.55) * smoothstep(0.25, 0.7, ray) * 0.14 * smoothstep(0.08, 0.4, lum); // none at night
         c = mix(vec3(lum), c, 1.18); c = c * c * (3.0 - 2.0 * c) * 0.3 + c * 0.7; // saturation and a gentle S curve
+        if (dim.x > 0.0) { // smoke: the pollution field, torn and carried downwind by two layers of noise
+            vec2 wind = vec2(t * 0.22, t * 0.06), curl = vec2(n(w * 0.8 - wind), n(w * 0.8 - wind + 31.0)) - 0.5;
+            float dense = texture(air, (w + curl * 1.6 - org) / dim).r;
+            if (dense > 0.0) {
+                float puff = n(w * 1.3 - wind * 2.0 + curl) * 0.65 + n(w * 3.7 - wind * 4.0) * 0.35;
+                float a = clamp(dense * smoothstep(0.15, 0.7, puff) * 1.9, 0.0, 0.75);
+                c = mix(c, mix(vec3(0.24, 0.19, 0.15), vec3(0.62, 0.55, 0.45), puff) * clamp(lum * 1.8, 0.25, 1.0), a);
+            }
+        }
+        for (int i = 0; i < 8; i++) { // Great Works: finished ones stand in a column of light with rising motes; the site throws sparks
+            vec4 k = works[i]; if (k.z <= 0.0) continue;
+            vec2 d = (w - k.xy) * zoom; float r = max(zoom * 0.6, 10.0);
+            float up = smoothstep(r * 0.3, -r * 0.3, d.y), beam = exp(-pow(d.x / (r * 0.35), 2.0)) * up * exp(d.y / (r * 6.0)), halo = exp(-dot(d, d) / (r * r * 1.5));
+            float motes = step(0.975, h(floor(vec2(d.x / 2.0, (d.y + t * 24.0) / 2.0)))) * exp(-pow(d.x / r, 2.0)) * smoothstep(-r * 3.0, 0.0, d.y) * step(d.y, r * 0.4);
+            if (k.z > 1.5) c += vec3(1.0, 0.8, 0.4) * (beam * (0.35 + 0.1 * sin(t * 1.7 + k.x)) + halo * 0.22 + motes * 0.8);
+            else c += vec3(1.0, 0.6, 0.2) * (motes * (0.6 + k.w) + halo * (0.08 + 0.06 * sin(t * 9.0)));
+        }
         c *= 1.0 - 0.42 * smoothstep(0.35, 0.8, length(q));
         o = vec4(c, 1);
     }`;
     const KEY = "settlement.gpufx", calm = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
     let on = !calm; try { const v = localStorage.getItem(KEY); if (v !== null) on = v === "1"; } catch (e) { /* no storage */ }
     let src, cv, gl, U, btn, last = 0, dead = false;
-    let key = "";
+    const QUALITY = [[1, 32], [0.7, 40], [0.5, 66], [0.4, 100]]; // [resolution, ms between frames]: steps down while the page cannot keep up
+    let sent, sentCv, level = 0, gap = 16, tick = 0, since = 0;
+    let key = "", airKey = "";
+    function sendAir(x0, y0, cols, rows) { // smoke over the same window of tiles, sent when the field or the window changes
+        const p = typeof pollution === "function" ? pollution(S) : null, k = [x0, y0, cols, rows, p && p.key, S.seed].join(); if (k === airKey) return; airKey = k;
+        const data = new Uint8Array(cols * rows * 4);
+        if (p) for (const at in p.at) { const i = at.indexOf(","), x = +at.slice(0, i) - x0, y = +at.slice(i + 1) - y0; if (x >= 0 && y >= 0 && x < cols && y < rows) data[(y * cols + x) * 4] = Math.round(255 * p.at[at]); }
+        gl.activeTexture(gl.TEXTURE2); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, cols, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, data); gl.activeTexture(gl.TEXTURE0);
+    }
+    function sendWorks() {
+        const v = new Float32Array(32), w = S.works; let n = 0;
+        const put = (at, kind, frac) => { if (n < 8) { const [x, y] = at.split(",").map(Number); v.set([x + 0.5, y + 0.5, kind, frac], n++ * 4); } };
+        if (w) { for (const id in w.done) if (!w.site || w.site.id !== id) put(w.done[id], 2, 1); if (w.site) put(w.site.key, 1, workProgress(S, w.site)); }
+        gl.uniform4fv(U.works, v);
+    }
     function sendTiles(w, h) { // the land and water around the view, sent again only when the view has moved some tiles or the world has changed
         const x0 = (Math.floor((cam.x - w / zoom / 2) / 8) - 1) * 8, y0 = (Math.floor((cam.y - h / zoom / 2) / 8) - 1) * 8, cols = Math.ceil(w / zoom / 8 + 3) * 8, rows = Math.ceil(h / zoom / 8 + 3) * 8;
-        if (cols > 320 || rows > 320) { gl.uniform2f(U.dim, 0, 0); return; } // too far out to be worth it
-        gl.uniform2f(U.org, x0, y0); gl.uniform2f(U.dim, cols, rows);
+        if (cols > 320 || rows > 320) { gl.uniform2f(U.dim, 0, 0); window.gpuSmoke = false; return; } // too far out to be worth it
+        gl.uniform2f(U.org, x0, y0); gl.uniform2f(U.dim, cols, rows); sendAir(x0, y0, cols, rows); window.gpuSmoke = true;
         let probe = ""; for (let i = 0; i < 12; i++) probe += terrainAt(x0 + (i * 37) % cols, y0 + (i * 23) % rows)[0]; // a new game at the same place
         const k = [x0, y0, cols, rows, probe].join(); if (k === key) return; key = k;
         const data = new Uint8Array(cols * rows * 4), dist = new Float32Array(cols * rows);
@@ -92,10 +123,12 @@
         gl.linkProgram(prog); if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
         gl.useProgram(prog); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
         for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-        U = {}; for (const k of ["size", "cam", "zoom", "t", "org", "dim", "tiles"]) U[k] = gl.getUniformLocation(prog, k);
+        U = {}; for (const k of ["size", "cam", "zoom", "t", "org", "dim", "tiles", "air", "works"]) U[k] = gl.getUniformLocation(prog, k);
         gl.uniform1i(U.tiles, 1); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
         for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-        gl.activeTexture(gl.TEXTURE0); key = "";
+        gl.uniform1i(U.air, 2); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+        for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+        gl.activeTexture(gl.TEXTURE0); key = ""; airKey = "";
         cv.addEventListener("webglcontextlost", () => { cv.remove(); cv = null; }); // built again on a later frame
         src.after(cv);
         if (!btn) {
@@ -108,19 +141,25 @@
     function frame(now) {
         if (dead) return;
         requestAnimationFrame(frame);
-        if (now - last < 32 || document.hidden) return; last = now;
+        if (document.hidden) { tick = 0; return; }
+        if (tick && on) { // judged every couple of seconds: step down while slow, and give up (for this visit only) if even the lowest step crawls
+            gap += (Math.min(now - tick, 500) - gap) * 0.2; since += now - tick;
+            if (since > 2000) { since = 0; if (gap > 34 && level < QUALITY.length - 1) { level++; gap = 16; } else if (gap > 120) { on = false; if (btn) btn.setAttribute("aria-pressed", "false"); } }
+        }
+        tick = now;
+        if (now - last < QUALITY[level][1]) return; last = now;
         try {
             src = document.getElementById("map"); if (!src || !src.width || typeof zoom === "undefined") return;
             if (!cv || cv.previousSibling !== src) { if (cv) cv.remove(); setup(); }
-            cv.style.display = on ? "block" : "none";
+            cv.style.display = on ? "block" : "none"; if (!on) window.gpuSmoke = false;
             const box = src.getBoundingClientRect(); if (!on || box.bottom < 0 || box.top > innerHeight) return;
-            if (cv.width !== src.width || cv.height !== src.height) { cv.width = src.width; cv.height = src.height; gl.viewport(0, 0, cv.width, cv.height); }
+            const cw = Math.round(src.width * QUALITY[level][0]), ch = Math.round(src.height * QUALITY[level][0]); if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; gl.viewport(0, 0, cv.width, cv.height); }
             cv.style.left = src.offsetLeft + "px"; cv.style.top = src.offsetTop + "px"; cv.style.width = src.offsetWidth + "px"; cv.style.height = src.offsetHeight + "px";
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, src);
+            if (sent !== window.mapDrawn || sentCv !== cv) { sent = window.mapDrawn; sentCv = cv; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, src); }
             gl.uniform2f(U.size, src.clientWidth, src.clientHeight); gl.uniform2f(U.cam, cam.x, cam.y); gl.uniform1f(U.zoom, zoom); gl.uniform1f(U.t, (now / 1000) % 3600);
-            sendTiles(src.clientWidth, src.clientHeight);
+            sendTiles(src.clientWidth, src.clientHeight); if (typeof S !== "undefined" && S) sendWorks();
             gl.drawArrays(gl.TRIANGLES, 0, 3);
-        } catch (e) { dead = true; if (cv) cv.remove(); console.warn("Settlement: GPU map effects are off (" + e.message + ")"); }
+        } catch (e) { dead = true; window.gpuSmoke = false; if (cv) cv.remove(); console.warn("Settlement: GPU map effects are off (" + e.message + ")"); }
     }
     requestAnimationFrame(frame);
 })();

@@ -780,12 +780,15 @@ function paintBase(c, rd, W, H, dpr) { // draws the renderer's picture through t
 }
 
 function drawSelection(c, W, H) { // the selected tile's box (drawn here, over the cached picture, so renderers need not)
+    if (typeof drawPollution === "function") drawPollution(c, W, H);
+    if (typeof drawWorks === "function") drawWorks(c, W, H);
     if (!selTile) return;
     const p = selTile.split(","), z = zoom; c.strokeStyle = "#f1f5f9"; c.lineWidth = 2;
     c.strokeRect((+p[0] - cam.x) * z + W / 2 + 1, (+p[1] - cam.y) * z + H / 2 + 1, z - 2, z - 2);
 }
 
 function drawMap() {
+    if (typeof window !== "undefined") window.mapDrawn = (window.mapDrawn || 0) + 1; // the GPU pass re-reads the canvas only when this moves
     const rd = curRenderer(), cv = $("map");
     if (!rd || !cv || !S) return; // a popped-out window has no state until the main one sends it
     const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, Hh = cv.clientHeight;

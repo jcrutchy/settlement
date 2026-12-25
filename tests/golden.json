@@ -2,95 +2,95 @@
  "manual": [
   [
    "t90",
-   "1be994cda451d1cf"
+   "c397f911e4de9006"
   ],
   [
    "t540",
-   "7eb966252ceb54c1"
+   "fde563d57633696a"
   ],
   [
    "t1260",
-   "b01e3c0186ca75ae"
+   "e4b05e0a4df0125e"
   ],
   [
    "t3060",
-   "c2ffcd5bfb643856"
+   "30cb2106700ae526"
   ]
  ],
  "solo": [
   [
    "t600",
-   "67587b0540c1abfc"
+   "12d2aa2da0e17796"
   ],
   [
    "t1200",
-   "140651a93c038b6a"
+   "68c3fa1e6aaa4d8b"
   ],
   [
    "t1800",
-   "6d3906cfc08bfb74"
+   "e590de20c2de8e0a"
   ],
   [
    "t2400",
-   "25a8bc433b9aeb1d"
+   "efbcb4e4e98470f3"
   ],
   [
    "t3000",
-   "adaf05bd8684596e"
+   "0e508d279b05fbcd"
   ],
   [
    "t3600",
-   "df44a45faece45f5"
+   "0a67df9196220e78"
   ],
   [
    "pol",
-   "32992c6887166fed"
+   "8b0847bff7e7a827"
   ],
   [
    "reload",
-   "1b01f93f9baa1d22"
+   "3a4826c5a27185ae"
   ],
   [
    "away6h",
-   "f76b7fe2ab7cccb4"
+   "d09a39ab0e9bd8fe"
   ]
  ],
  "neighbours": [
   [
    "t750",
-   "8398226bb8ae68d9"
+   "a0103428f0c3f023"
   ],
   [
    "t1500",
-   "b058f3e89752eb72"
+   "ec5b03010216fccb"
   ],
   [
    "t2250",
-   "dded1319384d472a"
+   "6bf47002d84d725b"
   ],
   [
    "t3000",
-   "d8644008dbeb35b2"
+   "23e7f832c200c83b"
   ],
   [
    "trade",
-   "f52c605ceb3b59c2"
+   "3478f2c16516b35e"
   ],
   [
    "addRival",
-   "9cee4ebcc1dbbdf5"
+   "7b2c64a3adc3d707"
   ],
   [
    "reload",
-   "93659aebded32ada"
+   "0c5588a94b88f171"
   ],
   [
    "away8h",
-   "7b91e296f7017353"
+   "df5ef09891d66e43"
   ],
   [
    "after",
-   "2e30f20129f281df"
+   "20b1d5528d5ee758"
   ]
  ]
 }

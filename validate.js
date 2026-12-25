@@ -242,14 +242,14 @@
             if (!Array.isArray(b.effects)) return err(w, "effects must be an array (use [] for none)");
             b.effects.forEach(e => {
                 if (!isNum(e.value, 1e-12)) err(w, "effect value must be a positive number");
-                if (e.type === "housing" || e.type === "depot" || e.type === "port" || e.type === "water" || e.type === "power") return; // port: the reach, in water tiles, of a colony port
+                if (e.type === "housing" || e.type === "depot" || e.type === "port" || e.type === "water" || e.type === "power" || e.type === "clean") return; // port: the reach, in water tiles, of a colony port
                 if (e.type === "berths") { if (!(Array.isArray(G.pools) && G.pools.some(q => q.id === e.pool))) err(w, `berths effect references unknown pool "${e.pool}"`); return; }
                 if (e.type === "gauge") { if (!gaugeIds.has(e.resource)) err(w, `gauge effect references unknown gauge "${e.resource}"`); return; }
                 if (e.type === "capacity" || e.type === "outputMult" || e.type === "preserve") {
                     if (e.type === "capacity" && e.resource === "*") { (capGivers["*"] = capGivers["*"] || []).push(b.id); return; }
                     if (!hasRes(e.resource)) err(w, `${e.type} effect references unknown resource "${e.resource}"`);
                     else if (e.type === "capacity") (capGivers[e.resource] = capGivers[e.resource] || []).push(b.id);
-                } else err(w, `unknown effect type "${e.type}" (housing, capacity, outputMult, preserve, depot, gauge, port, berths, water, power)`);
+                } else err(w, `unknown effect type "${e.type}" (housing, capacity, outputMult, preserve, depot, gauge, port, berths, water, power, clean)`);
             });
         });
 
@@ -319,7 +319,7 @@ if (G.pop) ["growthRate", "growthFoodMin", "starveRate", "overcrowdRate"].forEac
             }
         }
         if (G.automation !== undefined) {
-            const A = G.automation, cats = ["food", "storage", "research", "production", "housing", "welfare", "policy", "land", "sea", "military"];
+            const A = G.automation, cats = ["food", "storage", "research", "production", "housing", "welfare", "works", "policy", "land", "sea", "military"];
             if (!Array.isArray(A.order) || A.order.some(c => !cats.includes(c))) err("automation", `order must list categories from: ${cats.join(", ")}`);
             ["claimMaxMult", "storageWantMult"].forEach(k => { if (!isNum(A[k], 1)) err("automation", `${k} must be a number >= 1`); });
             if (A.expansion !== undefined) {
@@ -346,7 +346,7 @@ if (G.pop) ["growthRate", "growthFoodMin", "starveRate", "overcrowdRate"].forEac
             if (!ids.buildings.has("market")) warn("trade", "no building with id \"market\": AI neighbours build one as soon as it is unlocked, and you need one to trade");
         }
         if (G.ai !== undefined) {
-            const A = G.ai, cats = ["food", "storage", "research", "production", "housing", "welfare", "policy", "land", "sea", "military"];
+            const A = G.ai, cats = ["food", "storage", "research", "production", "housing", "welfare", "works", "policy", "land", "sea", "military"];
             ["spacing", "max", "minFrontier", "awayStepSec", "awayMaxSec", "tradeEverySec", "offerEverySec", "offerTtl"].forEach(k => { if (A[k] !== undefined && !isNum(A[k], 1)) err("ai", `${k} must be a number >= 1`); });
             if (A.names !== undefined && (!Array.isArray(A.names) || !A.names.length || A.names.some(n => typeof n !== "string"))) err("ai", "names must be a non-empty list of strings");
             const ngIds = new Set(((G.newGame || {}).options || []).map(o => o.id));
@@ -359,7 +359,7 @@ if (G.pop) ["growthRate", "growthFoodMin", "starveRate", "overcrowdRate"].forEac
                 }
             }
             if (A.levels !== undefined) {
-                const autoKeys = ["idle", "feed", "storage", "research", "production", "housing", "welfare", "policy", "claim", "sea", "military"], XL = ((G.automation || {}).expansion || {}).levels || [];
+                const autoKeys = ["idle", "feed", "storage", "research", "production", "housing", "welfare", "works", "policy", "claim", "sea", "military"], XL = ((G.automation || {}).expansion || {}).levels || [];
                 if (!Array.isArray(A.levels) || !A.levels.length) err("ai", "levels must be a non-empty list");
                 else {
                     if (!Number.isInteger(A.defaultLevel) || A.defaultLevel < 0 || A.defaultLevel >= A.levels.length) err("ai", "defaultLevel must be the index of one of the levels");
@@ -388,12 +388,12 @@ if (G.pop) ["growthRate", "growthFoodMin", "starveRate", "overcrowdRate"].forEac
             (G.newGame.options || []).forEach(o => {
                 const w = `newGame option "${o.id}"`;
                 if (!o.id || oid.has(o.id)) err(w, "missing or duplicate id"); oid.add(o.id);
-                if (!["settlers", "building", "resource", "rule", "auto", "rivals", "map", "mapstart", "wrap", "ailevel", "expand", "aispread"].includes(o.kind)) err(w, "kind must be settlers, building, resource, rule, auto, rivals, map, mapstart, wrap, ailevel, expand or aispread");
+                if (!["settlers", "building", "resource", "rule", "auto", "rivals", "map", "mapstart", "wrap", "ailevel", "expand", "aispread", "pressure"].includes(o.kind)) err(w, "kind must be settlers, building, resource, rule, auto, rivals, map, mapstart, wrap, ailevel, expand or aispread");
                 if (o.kind === "building" && !ids.buildings.has(o.building)) err(w, `unknown building "${o.building}"`);
                 if (o.kind === "resource" && !hasRes(o.resource)) err(w, `unknown resource "${o.resource}"`);
                 if (o.kind === "rule" && typeof getP(G, o.path) !== "number") err(w, `path "${o.path}" does not point at a number in this file`);
                 if (o.kind === "auto" && !o.auto) err(w, "needs an auto key");
-                if (o.kind !== "auto" && o.kind !== "map" && o.kind !== "mapstart" && o.kind !== "wrap" && o.kind !== "ailevel" && o.kind !== "expand" && o.kind !== "aispread" && (!isNum(o.min) || !isNum(o.max) || o.max < o.min)) err(w, "needs numeric min and max (max >= min)");
+                if (o.kind !== "auto" && o.kind !== "map" && o.kind !== "mapstart" && o.kind !== "wrap" && o.kind !== "ailevel" && o.kind !== "expand" && o.kind !== "aispread" && o.kind !== "pressure" && (!isNum(o.min) || !isNum(o.max) || o.max < o.min)) err(w, "needs numeric min and max (max >= min)");
             });
             (G.newGame.presets || []).forEach(p => { for (const k in p.values || {}) if (!oid.has(k)) err(`newGame preset "${p.id}"`, `sets unknown option "${k}"`); });
         }

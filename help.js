@@ -11,7 +11,8 @@ const HELP_KINDS = {
     tech: { label: "Technology", list: () => G.techs },
     pol: { label: "Policy", list: () => G.policies || [] },
     tier: { label: "Need", list: () => (G.pop && G.pop.tiers) || [] },
-    dep: { label: "Deposit", list: () => G.deposits || [] }
+    dep: { label: "Deposit", list: () => G.deposits || [] },
+    work: { label: "Great Work", list: () => G.greatWorks || [] }
 };
 
 const helpFind = key => {
@@ -102,6 +103,11 @@ function helpFacts(key, x) { // the numbers, as { label, parts }: a part is plai
         if (x.effects) F.push({ label: "When supplied", parts: [T(fx(x.effects) || "no effect")] });
         if (x.lack) F.push({ label: "When short", parts: [T(fx(x.lack) || "no effect")] });
     }
+    if (kind === "work") {
+        x.stages.forEach((s, i) => F.push({ label: `Stage ${i + 1}`, parts: map(s.cost, v => v).concat(T(`, ${s.crew} builders, at least ${Math.round(s.time / 60)} min`)) }));
+        if (x.repeat) F.push({ label: "Repeatable", parts: [T("The costs listed are for the first. Each one after costs 60% more and takes 30% longer.")] });
+        F.push({ label: "Needs", parts: [T(`${x.pop} settlers and a free, dry tile`)] });
+    }
     if (kind === "dep") {
         F.push({ label: "Yields", parts: [L("res:" + x.resource), T(`: about ${x.perTile} per tile`)] });
         F.push({ label: "Terrain", parts: [T([].concat(x.terrain || []).join(", "))] });
@@ -117,6 +123,7 @@ function helpStatus(key, x, S) { // a one-line state, or "" when there is no gam
     if (kind === "bld") return S.bld[id] ? `You have built ${S.bld[id]}` : S.unlocked["bld:" + id] ? "Available to build" : "Not yet available";
     if (kind === "job") return S.jobs[id] ? `${S.jobs[id]} settlers working` : S.unlocked["job:" + id] ? "Available" : "Not yet available";
     if (kind === "pol") return S.pol[id] ? "Adopted" : S.unlocked["pol:" + id] ? "Available to adopt" : "Not yet available";
+    if (kind === "work") { const n = (S.works && (S.works.levels || {})[id]) || 0; return S.works && S.works.site && S.works.site.id === id ? "Under construction" : n ? (x.repeat ? "Level " + n : "Complete") : "Not yet built"; }
     if (kind === "res" || kind === "tier") return S.unlocked[kind + ":" + id] ? "Unlocked" : "Not yet unlocked";
     return "";
 }
@@ -146,7 +153,7 @@ function helpNeedsHTML(list) {
 
 function helpHTML(m) {
     const facts = m.facts.map(f => `<div class="pedia-fact"><span>${esc(f.label)}</span><div>${f.parts.map(p => p.key ? helpLink(p.key) : esc(p.text)).join("")}</div></div>`).join("");
-    const needs = m.needs.length ? `<h4>Needs</h4>${helpNeedsHTML(m.needs)}` : m.kind === "res" || m.kind === "dep" ? "" : `<h4>Needs</h4><p class="hint">Nothing. Available from the start.</p>`;
+    const needs = m.needs.length ? `<h4>Needs</h4>${helpNeedsHTML(m.needs)}` : m.kind === "res" || m.kind === "dep" || m.kind === "work" ? "" : `<h4>Needs</h4><p class="hint">Nothing. Available from the start.</p>`;
     const leads = m.leads.map(g => `<h4>${esc(g.label)}</h4><div class="pedia-links">${g.keys.map(k => helpLink(k)).join("")}</div>`).join("");
     const see = m.see.length ? `<h4>See also</h4><div class="pedia-links">${m.see.map(k => helpLink(k)).join("")}</div>` : "";
     return `<div class="pedia-head"><button type="button" class="pedia-nav" data-help-nav="back" ${helpHist.length > 1 ? "" : "disabled"} aria-label="Back">‹</button>`

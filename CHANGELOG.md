@@ -2,6 +2,15 @@
 
 What was done and measured, with the numbers behind it, moved out of [ROADMAP.md](ROADMAP.md) so that stays short and forward-looking. Dates are 2026.
 
+## Great Works, pollution, GPU smoke and speed (Dec 25, 2026)
+
+- Great Works with a repeatable Monument; builders come from idle and student settlers.
+- Pollution with four severity levels, the Grove, and an Environment panel. `tests/golden.json` re-recorded for the new building.
+- `gl-fx.js` draws drifting smoke and light on Great Works; it re-uploads the map only when redrawn and steps its quality down when slow.
+- Help: pages for Great Works (`work:`), and new sections in the Help panel.
+- Auto-play: an opt-in Great Works category, and workshops sited away from homes and farms.
+- Tests: `tests/works.js`. Not yet play tested; frame cost not measured on real hardware.
+
 ## Pop-out windows (Dec 24, 2026)
 
 Fixed: popping out the Land panel failed to load ("reading 'own'"), as the map drew before the first state arrived. Popped-out panels now take the full width, with lists in as many compact columns as fit.

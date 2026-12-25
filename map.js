@@ -169,7 +169,7 @@ const spaceOk = (b, tw, t) => !b.spacing || townDist(tw, t) >= b.spacing;
 const ALLOWED = new WeakMap();
 function allowedOn(b, t) { let m = ALLOWED.get(t); if (!m) ALLOWED.set(t, m = Object.create(null)); const v = m[b.id]; return v !== undefined ? v : (m[b.id] = allowed(b, t.x, t.y)); }
 
-const canPlace = (S, b) => { const tw = b.spacing ? towns(S) : null; return owned(S).some(t => !t.b && allowedOn(b, t) && !heldFrom(S, t, b) && (!tw || spaceOk(b, tw, t))); };
+const canPlace = (S, b) => { const tw = b.spacing ? towns(S) : null; return owned(S).some(t => !t.b && !t.gw && allowedOn(b, t) && !heldFrom(S, t, b) && (!tw || spaceOk(b, tw, t))); };
 
 // On foot you can claim a chain of water tiles only up to a limit (land.water in the data: a base number, raised by techs), so a settlement cannot bridge an ocean tile by tile;
 // a river or a narrow strait can be crossed, anything wider has to go by sea (colony.js). waterSpan is how many water tiles the chain through this tile would be, counting it.
@@ -261,8 +261,9 @@ function powerNet(S) {
 }
 
 function bestTile(S, bid) { // depots go where hauling improves most; everything else hugs the town centre
-    const b = bOf(bid), tw = towns(S), cand = owned(S).filter(t => !t.b && allowed(b, t.x, t.y) && !heldFrom(S, t, b) && spaceOk(b, tw, t));
+    const b = bOf(bid), tw = towns(S), cand = owned(S).filter(t => !t.b && !t.gw && allowed(b, t.x, t.y) && !heldFrom(S, t, b) && spaceOk(b, tw, t));
     if (!cand.length) return null;
+    const sited = typeof siteFor === "function" && siteFor(S, b, cand, tw); if (sited) return sited;
     const wr = waterRadius(bid), reach = wr || powerRadius(bid);
     if (reach) { const dry = (wr ? waterNet(S) : powerNet(S)).dry, score = t => dry.reduce((n, h) => n + (dist(t, h) <= reach ? 1 : 0), 0) - townDist(tw, t) * 1e-3; let best = cand[0], top = -Infinity; for (const t of cand) { const v = score(t); if (v > top) { top = v; best = t; } } return best; }
     const depot = b.effects.some(e => e.type === "depot");

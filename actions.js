@@ -88,7 +88,7 @@ function seedStart(S, opts, val, withAuto) { // applies the start options (settl
 
 function moveBuilding(S, srcKey, dstKey) { // moves the building on one of your tiles to another empty tile and pays for it; the caller has checked it is allowed and affordable
     const src = S.own[srcKey], t = S.own[dstKey], b = bOf(src.b);
-    spend(S, moveCost(S, b)); t.b = src.b; src.b = null; S.rev++; RUN(S).hc = null;
+    if (t.gw) return false; spend(S, moveCost(S, b)); t.b = src.b; src.b = null; S.rev++; RUN(S).hc = null;
     log(S, `Moved ${b.name}.`);
 }
 

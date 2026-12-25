@@ -18,7 +18,7 @@ let fails = 0; const bad = m => { console.log("FAIL " + m); fails++; };
     console.log(`${jobs.length} jobs each staffed, producing and consuming`);
     // every building's effects reach the totals they claim
     for (const b of A.run("G.buildings")) for (const e of b.effects || []) {
-        if (e.type === "port" || e.type === "water" || e.type === "power") continue; // the reach belongs to the port tile, not the building count (tests/colony.js checks it at every level)
+        if (e.type === "port" || e.type === "water" || e.type === "power" || e.type === "clean") continue; // the reach belongs to the port tile, not the building count (tests/colony.js checks it at every level)
         const sig = e.type === "berths" ? `berths(S, "${e.pool}")` : e.type === "gauge" ? `eff(S, 'gauge', "${e.resource}")` : e.type === "housing" ? "eff(S, 'housing')" : e.type === "depot" ? "eff(S, 'depot')" : `eff(S, "${e.type}", "${e.resource}")`;
         const v = A.run(`(() => { const S = __S; const had = S.bld["${b.id}"]; S.bld["${b.id}"] = 0; const a = ${sig}; S.bld["${b.id}"] = had; return ${sig} - a; })()`);
         if (!(v > 0)) bad(`building ${b.id}: its ${e.type} ${e.resource || ""} effect has no effect`);

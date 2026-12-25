@@ -4,6 +4,9 @@ What is scheduled, in order, and what is known to be weak. Ideas that are not sc
 
 ## Next up
 
+Great Works (with a repeatable Monument) and pollution are in but **not yet seen in a browser or played**. Play them before adding the next pressure (crowding and unrest).
+
+
 1. ~~Housekeeping~~ done: roadmap split out of the parking lot, README status, preview images in `docs/`, a quick test tier (`node tests/run.js --quick`), and the history moved out of this file into the changelog.
 2. **Long-game depth.** Repeatable techs, the student job, eras, gauge expectations, era-gated needs and culture policy slots are done (8 h relaxed soaks on seeds 1 to 3: population 3460, 4088, 3602, no idle settlers, 17 policies, eras 3 and 4 at about 2 h and 4 h; numbers in the changelog). Open:
    - **Idle bursts, and the silver chain.** The silver seam runs out by about 5 h on seed 1, and the silver and gold traders never get a worker because their inputs (cloth, leather) have no surplus: the clothing need eats every cloth, the looms are full, and `producePlan` only adds workplaces when more than 5% of settlers are idle. A trial fix (let a badly supplied need earn a workplace, and grow the input's maker when a job's input is short and flat) doubled cloth and cleared silver, but left 38 to 47% of settlers idle in bursts while about 25 jobs had free slots, so it was not kept. **A lead, not yet checked:** in `autoAssign`, `top` starts at 0 and the test is `score > top`, so a job scoring 0 is never chosen and the loop ends at `if (!best) break` with settlers still idle. A fallback (the Student reserve job, or the job with the most slack) would be the thing to try before the planner change.

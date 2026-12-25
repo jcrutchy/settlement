@@ -1,10 +1,12 @@
 # Settlement
 
-A small, graphics-free settlement builder that runs in the browser. Gather food and wood, house and assign settlers, claim land, and build up a production chain. Everything is numbers, rates and emoji, so it plays the same on a phone, laptop or desktop.
+A settlement builder and idle game that runs in the browser, with no frameworks, libraries or build step. Gather food and wood, house and assign settlers, claim land, and build up a production chain. Everything is numbers, rates and emoji, so it plays the same on a phone, laptop or desktop.
 
 **Play:** https://jcrutchy.github.io/settlement/
 
-Status: early (v0.13). The engine is stable enough to play and covers the economy, research, policies and events, an endless or real-Earth map, AI neighbours with trade, colonies and towns by sea, land war with diplomacy and a first sea war, mod packs (including a macro-economy model) and a Painted renderer with relief, seasons, a day and night cycle and growing towns. Balance is soaked headlessly for 8 hours on three seeds with every automation on (`node tests/balance.js`), but it has had little play testing by hand, and the graphics have not yet been seen in a real browser by the author of the latest changes. Speed: the simulation costs about 1% of a core a second to 4 hours of game time with one neighbour, but a 108 hour game with 5000 tiles and eight neighbours measured 228 ms a tick in a real browser (`?perf`), with the page rebuilding its panels and map as much as it simulates; that and the catch-up after a long absence are what the performance work in the roadmap is about. The late game is the weakest part. See [ROADMAP.md](ROADMAP.md) for what is next and what is known to be weak, and [CHANGELOG.md](CHANGELOG.md) for what was done and measured.
+Status: early (v0.13). The engine is stable enough to play and covers the economy, research, policies and events, an endless or real-Earth map, AI neighbours with trade, colonies and towns by sea, land war with diplomacy and a first sea war, mod packs (including a macro-economy model) a Painted renderer with relief, seasons, a day and night cycle and growing towns, a WebGL2 effects pass, Great Works and pollution. Balance is soaked headlessly for 8 hours on three seeds with every automation on (`node tests/balance.js`), but it has had little play testing by hand, and the newest features have only been checked headlessly (software GPU) and not yet play tested. Speed: the simulation costs about 1% of a core a second to 4 hours of game time with one neighbour, but a 108 hour game with 5000 tiles and eight neighbours measured 228 ms a tick in a real browser (`?perf`), with the page rebuilding its panels and map as much as it simulates; that and the catch-up after a long absence are what the performance work in the roadmap is about. The late game is the weakest part. See [ROADMAP.md](ROADMAP.md) for what is next and what is known to be weak, and [CHANGELOG.md](CHANGELOG.md) for what was done and measured.
+
+**Contents:** [How to play](#how-to-play) · [Cloud sync (optional)](#cloud-sync-optional) · [Project layout](#project-layout) · [New game options and automation](#new-game-options-and-automation) · [What there is to find](#what-there-is-to-find) · [The real Earth](#the-real-earth) · [Neighbours and trade](#neighbours-and-trade) · [Panels and second screens](#panels-and-second-screens) · [Display and graphics](#display-and-graphics) · [Stats](#stats) · [Help pages](#help-pages) · [Checking the game data](#checking-the-game-data) · [Great Works](#great-works) · [Pressures](#pressures) · [Performance](#performance) · [Running locally](#running-locally) · [Modules and mods](#modules-and-mods) · [License](#license)
 
 ## How to play
 
@@ -139,11 +141,11 @@ The history is stored per device (it isn't synced through the gist), starts agai
 
 ## Help pages
 
-Buildings, jobs, techs and policies have a small `?` at the top right of their box. It opens a page built from `gamedata.json`: description, what the item needs (the whole prerequisite chain, with a tick against what you already have), cost, upkeep, what it produces, and what it leads to (techs, buildings and jobs it unlocks, where a resource is found, what uses it). Every name on a page is a link, so you can walk the tree, and the back button returns. Escape or a click outside closes it.
+Buildings, jobs, techs, policies and Great Works have a `?` at the top right of their box. It opens a page built from `gamedata.json`: description, what the item needs (the whole prerequisite chain, with a tick against what you already have), cost, upkeep, what it produces, and what it leads to (techs, buildings and jobs it unlocks, where a resource is found, what uses it). Every name on a page is a link, so you can walk the tree, and the back button returns. Escape or a click outside closes it.
 
 The `?` also appears on goals, needs tiers, stockpile cards and, in the resource bar, beside the details of the selected resource. The long lists (jobs, techs, buildings) have a filter box: type to narrow by name or description, or tick "Available now" to keep only what you can act on. The box stays hidden until a list has 8 or more rows.
 
-There is nothing to maintain: a new item in `gamedata.json` gets a page. Two optional fields on any item improve it: `"help"` (longer text, shown instead of `desc`) and `"see"` (a list of related keys such as `["tech:masonry", "bld:farm"]`, shown as "See also"). Keys are `res:`, `job:`, `bld:`, `tech:`, `pol:`, `tier:` or `dep:` followed by the id; the data checker rejects a `see` that points at nothing.
+There is nothing to maintain: a new item in `gamedata.json` gets a page. Two optional fields on any item improve it: `"help"` (longer text, shown instead of `desc`) and `"see"` (a list of related keys such as `["tech:masonry", "bld:farm"]`, shown as "See also"). Keys are `res:`, `job:`, `bld:`, `tech:`, `pol:`, `tier:`, `dep:` or `work:` followed by the id; the data checker rejects a `see` that points at nothing.
 
 ## Checking the game data
 
@@ -152,6 +154,33 @@ Run the checker after editing `gamedata.json` by opening `validate.html` next to
 It flags broken references, unknown effect types and bad numbers. It also does a reachability pass over the whole economy, so it catches resources nothing can produce, buildings that can never be afforded, and costs that exceed a stockpile's capacity with nothing to raise it. Dead-end resources and buildings that do nothing show up as warnings.
 
 The engine is data-driven. Adding a resource, job or building is a JSON edit. Buildings declare `effects` (`housing`, `capacity`, `outputMult`), and unlock rules are conditions such as `{ "resource": "stone", "gte": 10 }`, combinable with `all` / `any`.
+
+## Great Works
+
+Staged megaprojects (`greatworks.js`; data under `greatWorks` in `gamedata.json`): Great Aqueduct, Great Storehouse, Great Cathedral, Great Forest and a repeatable Monument. They give a large settlement something to do with surplus goods and free hands.
+
+- One at a time, on a tile you select (or the free tile nearest home). That tile is then kept for it.
+- Idle settlers and students build, taking only stock you can spare. Auto production makes what the current stage lacks.
+- Each finished work changes a rule (housing, storage, culture, happiness, smoke). The Monument adds storage every time, costing 60% more and taking 30% longer.
+- Tick **Great Works** under Automation and auto-play starts them when hands are spare (off by default).
+- Neighbours do not build them.
+
+## Pressures
+
+`pressures.js`: problems that grow with success. So far there is one, pollution, from workshops; woodland, Groves and the Great Forest clear it.
+
+| Level | Effect |
+|---|---|
+| Harmless | Smoke is shown, nothing else (older saves start here) |
+| Gentle | Lower farm output and health (the default for new games) |
+| Harsh | Stronger penalties and outbreaks of sickness |
+| Brutal | As Harsh, and outbreaks kill. While you are away it is treated as Harsh |
+
+Change the level at New Game or in the Environment panel. With pressures above Harmless, auto-placing keeps workshops away from homes and farms.
+
+## Performance
+
+The ✨ button on the map switches the GPU effects. They lower their resolution and frame rate when the page is slow, and switch off for the visit if that is not enough. Add `?perf` to the address to see timings.
 
 ## Running locally
 

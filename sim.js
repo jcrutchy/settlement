@@ -108,6 +108,8 @@ function eff(S, type, key) { // sum of an effect type across everything built an
     const X = effProviders(type);
     X.b.forEach(([b, l]) => { if (S.bld[b.id]) add(l, S.bld[b.id] * (type === "housing" ? 1 : strength(S, b.id))); });
     X.t.forEach(([q, l]) => { const n = techLvl(S, q.id); if (n) add(l, n); });
+    if (type === "gauge" && key === "health" && typeof pollHealth === "function") t += pollHealth(S);
+    if (S.works) (G.greatWorks || []).forEach(w => { if (S.works.done[w.id]) add((w.effects || []).filter(e => e.type === type), workLevel(S, w.id)); });
     X.p.forEach(([p, l]) => { if (S.pol[p.id]) add(l, S.pol[p.id].str); }); // a policy fades while its upkeep goes unpaid
     S.mods.forEach(m => m.effects.forEach(e => { if (e.type === type && (key === undefined || e.resource === key || (type === "capacity" && e.resource === "*"))) t += e.value; })); // timed conditions from events
     return t;
@@ -117,7 +119,7 @@ const capOf = (S, id) => RES[id].cap + eff(S, "capacity", id);
 
 const housing = (S) => eff(S, "housing");
 
-const getIdle = (S) => Math.max(0, S.pop - sum(S.jobs));
+const getIdle = (S) => Math.max(0, S.pop - sum(S.jobs) - ((S.works && S.works.crew) || 0));
 
 // A reserve job ("reserve": true, e.g. the student) is where people go when there is no other work. They still count as available when a soldier or sailor is needed.
 const reserveWorkers = S => G.jobs.reduce((n, j) => n + (j.reserve ? S.jobs[j.id] || 0 : 0), 0);

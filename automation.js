@@ -190,6 +190,7 @@ function wants(S) { // the biggest single purchase of each resource that is curr
     const m = {}, add = c => { for (const k in c) m[k] = Math.max(m[k] || 0, c[k]); };
     if (claimOk(S)) add(claimCost(S)); G.buildings.forEach(b => { if (S.unlocked["bld:" + b.id]) add(costOf(S, b)); });
     G.techs.forEach(q => { if (S.unlocked["tech:" + q.id] && !techDone(S, q)) add(techCost(S, q)); });
+    if (typeof workNeeds === "function") add(workNeeds(S)); // an unfinished Great Work stage is demand too
     const req = c => { if (!c) return; (c.all || c.any || []).forEach(req); if (c.resource !== undefined) m[c.resource] = Math.max(m[c.resource] || 0, c.gte); };
     G.buildings.forEach(b => { if (!S.unlocked["bld:" + b.id]) req(b.requires); }); // e.g. stone for a storehouse that is still locked
     G.techs.forEach(q => { if (!S.unlocked["tech:" + q.id] && !techDone(S, q)) req(q.requires); }); // e.g. hides for a technology that is still locked: without this, nothing ever builds the trapper's hut
