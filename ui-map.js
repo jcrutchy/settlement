@@ -533,7 +533,7 @@ function drawNet(c, W, H, k) {
     const z = zoom, t = performance.now() / 1000, net = k.net(), X = p => (p.x + 0.5 - cam.x) * z + W / 2, Y = p => (p.y + 0.5 - cam.y) * z + H / 2;
     c.save(); c.fillStyle = "rgba(8,10,20,.55)"; c.fillRect(0, 0, W, H);
     for (const p of net.sources) {
-        const r = k.radius(p.b) * z, x = X(p), y = Y(p), wave = (t * 0.5 + p.x * 0.13) % 1;
+        const r = k.radius(p.b) * z, x = X(p), y = Y(p), wave = (((t * 0.5 + p.x * 0.13) % 1) + 1) % 1; // kept in 0..1: west of the origin % is negative, and arc() throws on a negative radius
         c.fillStyle = `rgba(${k.rgb},.025)`; c.strokeStyle = `rgba(${k.rgb},.4)`; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, r, 0, 6.2832); c.fill(); c.stroke();
         c.strokeStyle = `rgba(${k.rgb},${(0.5 * (1 - wave)).toFixed(2)})`; c.beginPath(); c.arc(x, y, r * wave, 0, 6.2832); c.stroke();
     }
@@ -625,7 +625,17 @@ function syncAnim() { // renderers with animated: true, and the resource flow li
     const want = () => { const r = curRenderer(); return !!((r && r.animated) || flowsOn() || skyOn()); };
     if (!want()) return;
     animOn = true;
-    let last = 0, cost = 0; const tick = (now) => { if (!want()) { animOn = false; return; } const r = curRenderer(); if (!document.hidden && ((r && r.animated) || now - last >= (flowsOn() ? FLOW_MS : skyNow() ? 40 : SKY_MS)) && now - last >= cost * 3) { last = now; const t0 = performance.now(); drawMap(); cost += (Math.min(performance.now() - t0, 250) - cost) * 0.3; } requestAnimationFrame(tick); }; // flow lines alone repaint at about 30 frames a second (the dashes move slowly), clouds and villagers at about 12; an animated renderer at the full rate
+    let last = 0, cost = 0, failed = false;
+    const tick = (now) => { // flow lines alone repaint at about 30 frames a second (the dashes move slowly), clouds and villagers at about 12; an animated renderer at the full rate
+        try {
+            if (!want()) { animOn = false; return; }
+            const r = curRenderer();
+            if (!document.hidden && ((r && r.animated) || now - last >= (flowsOn() ? FLOW_MS : skyNow() ? 40 : SKY_MS)) && now - last >= cost * 3) {
+                last = now; const t0 = performance.now(); drawMap(); cost += (Math.min(performance.now() - t0, 250) - cost) * 0.3;
+            }
+        } catch (e) { if (!failed) console.error("Settlement: a map animation frame failed", e); failed = true; } // one bad frame must not stop the animation for good
+        requestAnimationFrame(tick);
+    };
     requestAnimationFrame(tick);
 }
 

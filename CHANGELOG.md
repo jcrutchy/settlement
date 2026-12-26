@@ -4,6 +4,8 @@
 - Neighbours are stepped every few seconds (`ai.stepEvery`, never less often than they make decisions), spread across ticks.
 - Panel rebuilds caused by automation are gathered up and drawn at most every 3 s. Your own actions and new unlocks still draw at once.
 - A long simulation step can deliver more than one settler or death (at most one per second of step), which also applies to away catch-up.
+- Fixed the water and power views freezing all map animation west of the map origin (the pulsing ring was given a negative radius).
+- The map animation loop now carries on after a frame that throws, and logs the error once.
 - Golden test results re-recorded.
 
 ## Commuting
