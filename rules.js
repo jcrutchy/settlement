@@ -75,7 +75,9 @@ const afford = (S, c) => Object.entries(c).every(([k, v]) => S.res[k] >= v);
 
 const spend = (S, c) => { for (const k in c) S.res[k] -= c[k]; };
 
-const K = (x, y) => (WWRAP ? wrapX(x) : x) + "," + y, bOf = id => G.buildings.find(x => x.id === id);
+const K = (x, y) => (WWRAP ? wrapX(x) : x) + "," + y, bOf = id => byId(G.buildings).get(id);
+const BYID = new WeakMap(); // looked up thousands of times a step, so indexed once per list (again if a mod adds to it)
+function byId(list) { let m = BYID.get(list); if (!m || m.n !== list.length) { m = new Map(); for (const x of list) if (!m.has(x.id)) m.set(x.id, x); m.n = list.length; BYID.set(list, m); } return m; }
 
 const nb4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 

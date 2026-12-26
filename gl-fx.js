@@ -54,7 +54,7 @@
         float ray = n(vec2((w.x + w.y * 0.6) * 0.09 - t * 0.06, t * 0.03)) * n(vec2((w.x + w.y * 0.6) * 0.23 + t * 0.04, 3.0));
         float lum = dot(c, vec3(0.3, 0.6, 0.1));
         c += vec3(1.0, 0.86, 0.55) * smoothstep(0.25, 0.7, ray) * 0.14 * smoothstep(0.08, 0.4, lum); // none at night
-        c = mix(vec3(lum), c, 1.18); c = c * c * (3.0 - 2.0 * c) * 0.3 + c * 0.7; // saturation and a gentle S curve
+        c = clamp(mix(vec3(lum), c, 1.18), 0.0, 1.0); c = c * c * (3.0 - 2.0 * c) * 0.3 + c * 0.7; // saturation and a gentle S curve
         if (dim.x > 0.0) { // smoke: the pollution field, torn and carried downwind by two layers of noise
             vec2 wind = vec2(t * 0.22, t * 0.06), curl = vec2(n(w * 0.8 - wind), n(w * 0.8 - wind + 31.0)) - 0.5;
             float dense = texture(air, (w + curl * 1.6 - org) / dim).r;

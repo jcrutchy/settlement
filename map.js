@@ -263,7 +263,9 @@ function waterNet(S) {
 // Workshops (where a job turns one thing into another) within reach of a waterwheel or windmill make more from the same inputs.
 const POWER_BOOST = 0.3;
 const powerRadius = bid => bid && bid !== "center" ? (bOf(bid).effects.find(e => e.type === "power") || {}).value || 0 : 0;
-const isWorkshop = bid => !!bid && G.jobs.some(j => j.inputs && j.slots && j.slots.building === bid);
+const JOBB = new WeakMap(); // the buildings jobs work in: all of them, and those that turn one thing into another
+function jobBuildings() { let c = JOBB.get(G.jobs); if (!c || c.n !== G.jobs.length) { const js = G.jobs.filter(j => j.slots); c = { n: G.jobs.length, all: new Set(js.map(j => j.slots.building)), shops: new Set(js.filter(j => j.inputs).map(j => j.slots.building)) }; JOBB.set(G.jobs, c); } return c; }
+const isWorkshop = bid => !!bid && jobBuildings().shops.has(bid);
 const PNET = new WeakMap();
 function powerNet(S) {
     const key = S.rev + "|" + Math.floor(S.time / 3), had = PNET.get(S.own); if (had && had.key === key) return had;
@@ -278,12 +280,14 @@ function powerNet(S) {
 
 // --- COMMUTING ---
 // Workers walk from the nearest home (or town centre). Up to map.commute.free of travel costs nothing; beyond it a workplace makes less, down to commute.min.
-const isWorkplace = bid => !!bid && G.jobs.some(j => j.slots && j.slots.building === bid);
+const isWorkplace = bid => !!bid && jobBuildings().all.has(bid);
 const commuteRule = () => ({ free: 5, penalty: 0.08, min: 0.4, ...(G.map.commute || {}) });
-const CNET = new WeakMap();
-function commuteNet(S) {
-    const ts = owned(S), sources = ts.filter(t => t.b === "center" || isHome(t.b)), f = travelFrom(S, sources);
-    let net = CNET.get(f); if (net) return net;
+const CNET = new WeakMap(), CLAST = new WeakMap();
+function commuteNet(S) { // asked for by every job in every step, so it must cost nothing until a tile or a building changes
+    const ts = owned(S), last = CLAST.get(ts);
+    if (last && last.rev === S.rev) return last.net;
+    const sources = ts.filter(t => t.b === "center" || isHome(t.b)), f = travelFrom(S, sources);
+    let net = CNET.get(f); if (net) { CLAST.set(ts, { rev: S.rev, net }); return net; }
     const R = commuteRule(), links = [], dry = [], sum = {}, num = {}, at = new Map();
     for (const t of ts) {
         if (!isWorkplace(t.b)) continue;
@@ -293,7 +297,7 @@ function commuteNet(S) {
     }
     const eff = {}; for (const b in sum) eff[b] = sum[b] / num[b];
     const total = Object.values(num).reduce((a, n) => a + n, 0);
-    net = { sources, links, dry, at, eff, shops: total, cover: total ? 1 - dry.length / total : 1 }; CNET.set(f, net); return net;
+    net = { sources, links, dry, at, eff, shops: total, cover: total ? 1 - dry.length / total : 1 }; CNET.set(f, net); CLAST.set(ts, { rev: S.rev, net }); return net;
 }
 
 function bestTile(S, bid) { // depots go where hauling improves most; everything else hugs the town centre
