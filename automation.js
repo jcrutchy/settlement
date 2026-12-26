@@ -517,7 +517,7 @@ function autoOrder(S) { // the player's order first, then any categories they ha
 
 function runAuto(S, sim) { // live ticks only. Assignment every tick; purchases at most one every 3 s, in priority order, each keeping what higher ones are saving for.
     // sim: an AI neighbour, paced by its own game clock instead (everything, assignment included, once per 3 s of game time), so it can also play on in coarse steps while you are away
-    if (sim) { if (S.time - (S.autoT ?? -99) < ((S.aiP && S.aiP.every) || 3)) return false; S.autoT = S.time; } // S.aiP: a neighbour's skill (world.js), absent for the default level
+    if (sim) { if (S.time - (S.autoT ?? -99) < ((S.aiP && S.aiP.every) || 3) - 0.5) return false; S.autoT = S.time; } // S.aiP: a neighbour's skill (world.js), absent for the default level
     const a = S.auto || {}; let acted = false;
     if (a.idle && getIdle(S) > 0 && autoAssign(S)) acted = true;
     if (!sim) { const now = Date.now(); if (now - lastAuto < 3000) return acted; lastAuto = now; }

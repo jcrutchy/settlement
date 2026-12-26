@@ -1,5 +1,11 @@
 # Changelog and findings
 
+## Smoother late games with neighbours
+- Neighbours are stepped every few seconds (`ai.stepEvery`, never less often than they make decisions), spread across ticks.
+- Panel rebuilds caused by automation are gathered up and drawn at most every 3 s. Your own actions and new unlocks still draw at once.
+- A long simulation step can deliver more than one settler or death (at most one per second of step), which also applies to away catch-up.
+- Golden test results re-recorded.
+
 ## Commuting
 
 Workplaces beyond `map.commute.free` travel from a home make less. Auto-placement puts workplaces near homes and homes near far workplaces. The walker button on the map shows who is too far. Only distance counts, not how many people a home holds.

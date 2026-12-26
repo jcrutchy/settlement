@@ -68,7 +68,7 @@ async function init() {
     setInterval(() => PERF.t("tick", () => {
         const a = PERF.t("advance", () => advance(S)), b = PERF.t("auto", () => runAuto(S));
         if (++ticks % 60 === 0) PERF.t("sanity", () => { sanity(S); (S.rivals || []).forEach(r => sanity(r.st)); });
-        a || b ? PERF.t("renderAll", renderAll) : PERF.t("renderDynamic", renderDynamic);
+        renderTick(a, b);
         PERF.t("atmo", atmoTick); // the time of day and season, if the renderer shows them
         PERF.t("history", () => sampleHist()); PERF.t("link", () => LINK.publish()); // second-screen windows, if any, get the new state
         PERF.tick();

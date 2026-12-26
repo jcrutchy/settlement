@@ -282,11 +282,11 @@ function baseStep(S, dt) {
         S.starve = 0;
         if (S.pop < housing(S) && S.res.food >= G.pop.growthFoodMin) {
             S.growth += (G.pop.growthRate + (G.pop.birthRate || 0) * S.pop) * foodFactor(S, R) * dt * Math.max(0, 1 + gMult); // newcomers (growthRate) plus births in proportion to the people already here (birthRate), both held back by a thin food store
-            if (S.growth >= 1) { S.growth -= 1; S.pop++; log(S, "A new settler arrived at your camp.", true); }
+            for (let n = Math.ceil(dt); n > 0 && S.growth >= 1 && S.pop < housing(S); n--) { S.growth -= 1; S.pop++; log(S, "A new settler arrived at your camp.", true); } // at most one a second, however long the step
         }
         if (G.pop.deathRate && S.pop > 1) { // natural deaths in proportion to the population, more of them when health is poor; deterministic like starvation
             S.dying = (S.dying || 0) + G.pop.deathRate * S.pop * (1 + (G.pop.deathHealth || 0) * (1 - clamp01(S.gauge && Number.isFinite(S.gauge.health) ? S.gauge.health : 1))) * dt;
-            if (S.dying >= 1) { S.dying -= 1; if (S.pop > RUN(S).popFloor) { S.pop--; trimJobs(S); S.deaths = (S.deaths || 0) + 1; } }
+            for (let n = Math.ceil(dt); n > 0 && S.dying >= 1; n--) { S.dying -= 1; if (S.pop > RUN(S).popFloor) { S.pop--; trimJobs(S); S.deaths = (S.deaths || 0) + 1; } }
         }
     }
 }

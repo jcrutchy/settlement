@@ -160,7 +160,19 @@ function runPanel(p, fn, arg) { // one panel failing (a broken mod, say) must no
     timed("p:" + p.id, () => { try { fn.call(p, arg); } catch (e) { if (!p.error) console.error(`Settlement: panel "${p.id}" failed`, e); p.error = e; } });
 }
 
+// Rebuilding every panel is costly and automation changes something most seconds, so its changes are gathered up and drawn every few seconds.
+// The player's own actions, and anything newly unlocked, are still drawn at once.
+const REBUILD_EVERY_MS = 3000;
+let panelsStale = false, panelsBuiltAt = 0, panelsUnlocked = 0;
+
+function renderTick(unlocked, automated) { // the once-a-second redraw
+    if (automated) panelsStale = true;
+    const due = unlocked || (panelsStale && (Date.now() - panelsBuiltAt >= REBUILD_EVERY_MS || Object.keys(S.unlocked).length !== panelsUnlocked));
+    due ? timed("renderAll", renderAll) : timed("renderDynamic", renderDynamic);
+}
+
 function renderAll() { // the structure of everything on screen, then the numbers
+    panelsStale = false; panelsBuiltAt = Date.now(); panelsUnlocked = Object.keys(S.unlocked).length;
     LINK.dirty = true;
     PANELS.forEach(p => { if (p.mounted && p.build) runPanel(p, p.build); });
     renderDynamic();

@@ -88,10 +88,17 @@ function addRival(S) { // settles a new AI neighbour roughly ai.spacing tiles fr
 function stepRivals(S, dt, away, floors) { // one game-clock step for every neighbour
     const rs = S.rivals; if (!rs || !rs.length) return;
     S.rclock = (S.rclock || 0) + dt;
+    const max = AIC().stepEvery || 4;
     rs.forEach((r, i) => {
         const st = r.st, run = RUN(st);
+        // Live, each neighbour is stepped every few seconds (never less often than it makes decisions), offset by its index so they do not all land on the same tick.
+        // The clock and the time owed are both saved, so the schedule is the same after a reload. Away catch-up is already coarse and steps everyone.
+        const every = Math.min(max, (st.aiP && st.aiP.every) || 3);
+        const d = (st.owed || 0) + dt;
+        if (!away && Math.floor((S.rclock + i) / every) === Math.floor((S.rclock - dt + i) / every)) { st.owed = d; return; }
+        st.owed = 0;
         run.quiet = away; run.popFloor = (floors && floors[i]) || 0;
-        step(st, dt); if (typeof poolLaunch === "function") poolLaunch(st); if (typeof tripsStep === "function") tripsStep(st); runAuto(st, true); aiMarket(st); checkUnlocks(st, true);
+        step(st, d); if (typeof poolLaunch === "function") poolLaunch(st); if (typeof tripsStep === "function") tripsStep(st); runAuto(st, true); aiMarket(st); checkUnlocks(st, true);
     });
 }
 function catchUpRivals(S, total) { // you were away: neighbours play on in coarse steps, but only for ai.awayMaxSec of it, which keeps coming back quick and means sleeping costs you less land

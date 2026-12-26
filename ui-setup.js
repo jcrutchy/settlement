@@ -128,7 +128,7 @@ function newRun(seed, vals) { // a fresh run replaces the current one; the stats
     S = startNew(seed, S, vals); recenter();
 }
 Settlement.on("log", st => { if (st === S) renderLogs(); });
-Settlement.on("changed", st => { if (st === S) renderAll(); });
+Settlement.on("changed", st => { if (st !== S) return; if (RUN(S).autoNote) panelsStale = true; else renderAll(); });
 Settlement.on("dirty", st => { if (st === S) renderDynamic(); });
 Settlement.on("built", (st, t) => { if (st === S) { selTile = K(t.x, t.y); placing = null; } });
 Settlement.on("demolished", st => { if (st === S) placing = null; });
