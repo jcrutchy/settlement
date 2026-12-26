@@ -206,9 +206,9 @@ function baseFlows(S, dt) { // production/consumption per second for the next dt
         if (j.inputs && Object.keys(j.outputs).every(k => S.res[k] >= capOf(S, k) - 1e-6)) e = 0; // a processing job whose products are all at capacity stops, instead of burning inputs to make what would be thrown away
         const d = j.deposit && S.dep[j.deposit], wear = j.slots ? strength(S, j.slots.building) : 1;
         for (const k in j.outputs) {
-            let o = n * j.outputs[k] * e * (1 + eff(S, "outputMult", k)) * om * wear * (j.inputs && j.slots ? 1 + POWER_BOOST * powerNet(S).cover : 1);
+            let o = n * j.outputs[k] * e * (1 + eff(S, "outputMult", k)) * om * wear * ((j.slots && commuteNet(S).eff[j.slots.building]) || 1) * (j.inputs && j.slots ? 1 + POWER_BOOST * powerNet(S).cover : 1);
             let kept = 1;
-            if (d) { const dens = DEP[j.deposit].regrow ? (d.cap > 0 ? d.amt / d.cap : 0) : (d.amt > 0 ? 1 : 0); o = d.cap > 0 ? Math.min(o * dens, d.amt / dt) : 0; harvest[j.deposit] = (harvest[j.deposit] || 0) + o; kept = haul(S, j.deposit).eff; (hv[k] = hv[k] || []).push([j.deposit, o, o * kept]); }
+            if (d) { const dens = DEP[j.deposit].regrow ? (d.cap > 0 ? d.amt / d.cap : 0) : (d.amt > 0 ? 1 : 0); o = d.cap > 0 ? Math.min(o * dens * haul(S, j.deposit).open, d.amt / dt) : 0; harvest[j.deposit] = (harvest[j.deposit] || 0) + o; kept = haul(S, j.deposit).eff; (hv[k] = hv[k] || []).push([j.deposit, o, o * kept]); }
             R[k].p += o * kept;
         }
         for (const k in j.inputs || {}) R[k].c += n * j.inputs[k] * e;

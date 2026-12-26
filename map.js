@@ -193,20 +193,35 @@ const claimable = (S, x, y) => !S.own[K(x, y)] && !WS.owner.has(K(x, y)) && nb4.
 
 // Hauling is worked out again after almost every build or claim, so the parts that rarely change are kept. Which deposits a tile holds never changes; its distance to the nearest
 // depot changes only with the set of depots (a few sets are kept, because depotPlan tries a depot and takes it away again).
-const TDEPS = new WeakMap(), NEAR = new WeakMap();
+const TDEPS = new WeakMap();
 function depositsOn(t) { // indexes into G.deposits
     let v = TDEPS.get(t);
     if (!v) { const id = terrainAt(t.x, t.y); v = []; G.deposits.forEach((d, i) => { if (dterr(d).includes(id)) v.push(i); }); TDEPS.set(t, v); }
     return v;
 }
 function minesOf(ts) { const m = G.deposits.map(() => []); for (const t of ts) for (const i of depositsOn(t)) m[i].push(t); return m; } // each deposit's tiles, in the order of ts
-function nearDepot(S, depots) { // returns tile => distance to the nearest of these depots
-    const sig = (WWRAP ? "w" : "") + depots.map(p => p.x + "," + p.y).join(";");
-    let sets = NEAR.get(S.own); if (!sets) NEAR.set(S.own, sets = new Map());
-    let known = sets.get(sig);
-    if (!known) { if (sets.size >= 8) sets.delete(sets.keys().next().value); sets.set(sig, known = new WeakMap()); }
-    return t => { let v = known.get(t); if (v === undefined) { v = Infinity; for (const p of depots) v = Math.min(v, dist(t, p)); known.set(t, v); } return v; };
+// Travel cost from the nearest source over your own land: each terrain has a "move" cost (gamedata.json), with diagonals so open ground grows round rather than
+// diamond-shaped, and a little per-tile unevenness. A tile not connected to any source falls back to the straight count. Kept until the tiles owned or the sources change.
+const TRAVEL = new WeakMap();
+const moveCost1 = (x, y) => (TD[terrainAt(x, y)].move || 1) * (0.85 + 0.3 * hk(x, y));
+function travelFrom(S, src) { // returns tile => cost
+    const arr = owned(S), sig = (WWRAP ? "w" : "") + S.rev + "|" + src.map(p => p.x + "," + p.y).join(";");
+    let sets = TRAVEL.get(arr); if (!sets) TRAVEL.set(arr, sets = new Map());
+    let f = sets.get(sig); if (f) return f;
+    const best = new Map(), q = [], put = (x, y, c) => { const k = K(x, y); if (!S.own[k] || c >= (best.get(k) ?? Infinity)) return; best.set(k, c); (q[c * 4 | 0] || (q[c * 4 | 0] = [])).push([x, y, c]); };
+    src.forEach(p => put(p.x, p.y, 0));
+    for (let i = 0; i < q.length; i++) for (let j = 0; q[i] && j < q[i].length; j++) { // bucket queue: every step costs more than a bucket is wide
+        const [x, y, c] = q[i][j]; if (c > best.get(K(x, y))) continue;
+        for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if (dx || dy) put(x + dx, y + dy, c + moveCost1(x + dx, y + dy) * (S.own[K(x + dx, y + dy)]?.r ? 0.4 : 1) * (dx && dy ? 1.41 : 1));
+    }
+    f = t => best.get(K(t.x, t.y)) ?? src.reduce((m, p) => Math.min(m, dist(t, p)), Infinity);
+    if (sets.size >= 8) sets.delete(sets.keys().next().value);
+    sets.set(sig, f); return f;
 }
+
+// Land: a building takes some of its tile's map.landPerTile units, and that share of the tile's deposit can no longer be worked.
+const landOf = bid => { if (!bid || bid === "center") return 0; const b = bOf(bid); return b.land ?? (b.effects.some(e => e.type === "housing") ? 2 : 4); };
+const landShare = bid => Math.min(1, landOf(bid) / (G.map.landPerTile || 16));
 
 function haul(S, id) { // delivery efficiency: mean distance from owned deposit tiles to the nearest depot
     if (!RUN(S).hc) {
@@ -214,13 +229,14 @@ function haul(S, id) { // delivery efficiency: mean distance from owned deposit 
         const ts = owned(S), depots = ts.filter(t => isDepot(t.b)), M = G.map, tw = towns(S), lk = tw.length > 1 && typeof colonyLink === "function" ? colonyLink(S) : 1;
         const colonial = t => { let bi = 0, bd = Infinity; tw.forEach((q, i) => { const d = dist(t, q); if (d < bd) { bd = d; bi = i; } }); return bi > 0; }; // nearer a colony town than the capital
         const rr = typeof roadReach === "function" ? roadReach(S) : null; // roads (roads.js) make a deposit tile nearer to a depot than the crow flies, once you have the tech and a road to it
-        const mines = minesOf(ts), near = nearDepot(S, depots);
+        const mines = minesOf(ts), near = travelFrom(S, depots);
         G.deposits.forEach((d, i) => {
             const mine = mines[i];
             const avg = mine.length ? mine.reduce((a, t) => a + Math.min(rr ? rr.via(t) : Infinity, near(t)), 0) / mine.length : 0;
             let eff = Math.max(M.minEfficiency, 1 - M.distancePenalty * Math.max(0, avg - M.freeRadius));
             if (lk < 1 && mine.length) eff *= mine.reduce((a, t) => a + (colonial(t) ? lk : 1), 0) / mine.length; // goods from colony land reach home only as fast as the boats allow (pools.js)
-            RUN(S).hc[d.id] = { avg, eff, road: !!rr };
+            const open = mine.length ? mine.reduce((a, t) => a + 1 - landShare(t.b), 0) / mine.length : 1;
+            RUN(S).hc[d.id] = { avg, eff, open, road: !!rr };
         });
     }
     return RUN(S).hc[id];
@@ -260,6 +276,26 @@ function powerNet(S) {
     const net = { key, sources, links, dry, shops, cover: shops ? 1 - dry.length / shops : 0 }; PNET.set(S.own, net); return net;
 }
 
+// --- COMMUTING ---
+// Workers walk from the nearest home (or town centre). Up to map.commute.free of travel costs nothing; beyond it a workplace makes less, down to commute.min.
+const isWorkplace = bid => !!bid && G.jobs.some(j => j.slots && j.slots.building === bid);
+const commuteRule = () => ({ free: 5, penalty: 0.08, min: 0.4, ...(G.map.commute || {}) });
+const CNET = new WeakMap();
+function commuteNet(S) {
+    const ts = owned(S), sources = ts.filter(t => t.b === "center" || isHome(t.b)), f = travelFrom(S, sources);
+    let net = CNET.get(f); if (net) return net;
+    const R = commuteRule(), links = [], dry = [], sum = {}, num = {}, at = new Map();
+    for (const t of ts) {
+        if (!isWorkplace(t.b)) continue;
+        const e = Math.max(R.min, 1 - R.penalty * Math.max(0, f(t) - R.free));
+        at.set(K(t.x, t.y), e); sum[t.b] = (sum[t.b] || 0) + e; num[t.b] = (num[t.b] || 0) + 1;
+        if (e < 1) dry.push(t); else if (sources.length) links.push([t, sources.reduce((a, b) => dist(t, b) < dist(t, a) ? b : a)]);
+    }
+    const eff = {}; for (const b in sum) eff[b] = sum[b] / num[b];
+    const total = Object.values(num).reduce((a, n) => a + n, 0);
+    net = { sources, links, dry, at, eff, shops: total, cover: total ? 1 - dry.length / total : 1 }; CNET.set(f, net); return net;
+}
+
 function bestTile(S, bid) { // depots go where hauling improves most; everything else hugs the town centre
     const b = bOf(bid), tw = towns(S), cand = owned(S).filter(t => !t.b && !t.gw && allowed(b, t.x, t.y) && !heldFrom(S, t, b) && spaceOk(b, tw, t));
     if (!cand.length) return null;
@@ -267,12 +303,14 @@ function bestTile(S, bid) { // depots go where hauling improves most; everything
     const wr = waterRadius(bid), reach = wr || powerRadius(bid);
     if (reach) { const dry = (wr ? waterNet(S) : powerNet(S)).dry, score = t => dry.reduce((n, h) => n + (dist(t, h) <= reach ? 1 : 0), 0) - townDist(tw, t) * 1e-3; let best = cand[0], top = -Infinity; for (const t of cand) { const v = score(t); if (v > top) { top = v; best = t; } } return best; }
     const depot = b.effects.some(e => e.type === "depot");
-    if (!depot) return cand.reduce((best, t) => (townDist(tw, t) < townDist(tw, best) ? t : best), cand[0]);
+    if (!depot) { const tf = travelFrom(S, tw), R = commuteRule(), home = isHome(bid), net = home ? commuteNet(S) : null;
+        const th = isWorkplace(bid) ? travelFrom(S, owned(S).filter(t => t.b === "center" || isHome(t.b))) : null;
+        const cost = t => tf(t) + (th ? 2 * Math.max(0, th(t) - R.free) : 0) - (net ? 3 * net.dry.reduce((n, w) => n + (dist(t, w) <= R.free ? 1 : 0), 0) : 0) + (depositsOn(t).length ? 4 * landShare(bid) : 0); return cand.reduce((best, t) => (cost(t) < cost(best) ? t : best), cand[0]); } // close by travel, and off worked land where it can be
     // a depot: work out how much each candidate would shorten every deposit's mean haul. The distance of every deposit tile to its nearest
     // depot is computed once; a candidate only has to compare against that, instead of re-running haul() for each tile.
     const ts = owned(S), depots = ts.filter(t => isDepot(t.b)), M = G.map;
     const workers = d => G.jobs.reduce((w, j) => w + (j.deposit === d.id ? S.jobs[j.id] : 0), 0);
-    const mines = minesOf(ts), near = nearDepot(S, depots);
+    const mines = minesOf(ts), near = travelFrom(S, depots);
     const info = G.deposits.map((d, i) => ({ w: 1 + workers(d), mine: mines[i], m0: mines[i].map(near) }));
     const effOf = avg => Math.max(M.minEfficiency, 1 - M.distancePenalty * Math.max(0, avg - M.freeRadius));
     const score = t => info.reduce((a, o) => {

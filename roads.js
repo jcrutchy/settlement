@@ -56,6 +56,10 @@ function buildRoads(st) {
         let p = near(n, 9); if (!p) { let bd = 15; for (const d of D) { const m = Math.abs(d.x - n.x) + Math.abs(d.y - n.y); if (m < bd) { bd = m; p = d; } } }
         if (p && (p.x !== n.x || p.y !== n.y) && link(n, p, 1)) add(n);
     });
+    for (const o of owned(st)) if (o.r) { // built roads are drawn as full roads, joined to built neighbours
+        const r = tile(o.x, o.y); r.t = Math.max(r.t, 8); if (TD[terrainAt(o.x, o.y)].water) r.br = true;
+        for (const [dx, dy, bit, back] of [ROAD.DIRS[1], ROAD.DIRS[2]]) if (st.own[K(o.x + dx, o.y + dy)]?.r) { r.m |= bit; tile(o.x + dx, o.y + dy).m |= back; }
+    }
     out.routes.forEach((r, k) => { const s = r.pts[0], q = out.tiles.get(K(s[0], s[1])); r.t = q ? q.t : 0; });
     out.list = [...out.tiles.values()];
     for (const r of out.list) if (!r.br && roadLevel(r.t) >= 1 && hash(r.x, r.y, 91) < 0.3) { const hz = (r.m & 10) >= (r.m & 5), side = hash(r.x, r.y, 92) < 0.5 ? -0.3 : 0.3; out.lamps.push({ x: r.x, y: r.y, dx: hz ? hash(r.x, r.y, 93) * 0.4 - 0.2 : side, dy: hz ? side : hash(r.x, r.y, 93) * 0.4 - 0.2 }); } // a lamp beside about every third tile of a track or road
@@ -64,7 +68,7 @@ function buildRoads(st) {
 
 const ROADC = new WeakMap();
 function roadSig(arr) { // a number for where the buildings are and what they are, whatever order they come in (claiming bare land does not change it)
-    let h = 0, n = 0; for (const t of arr) if (t.b) { n++; let b = 0; for (let i = 0; i < t.b.length; i++) b = (Math.imul(b, 31) + t.b.charCodeAt(i)) | 0; h = (h + Math.imul(t.x * 7919 + t.y * 104729 + b, 2654435761)) | 0; }
+    let h = 0, n = 0; for (const t of arr) { if (t.r) h = (h + Math.imul(t.x * 7919 + t.y * 104729 + 1, 40503)) | 0; if (t.b) { n++; let b = 0; for (let i = 0; i < t.b.length; i++) b = (Math.imul(b, 31) + t.b.charCodeAt(i)) | 0; h = (h + Math.imul(t.x * 7919 + t.y * 104729 + b, 2654435761)) | 0; } }
     return h + "/" + n;
 }
 function roadsFor(st) { // one settlement's network, kept until its buildings change. The state's revision and tile count are the free check (a building goes up by changing a tile in place, so the list's identity says nothing);
@@ -82,6 +86,41 @@ function roadsAll(S) { // everyone's roads in one: your own network, then each r
     ROADALL.key = key; ROADALL.v = v; return v;
 }
 
+// --- BUILT ROADS ---
+// A road you pay for is a mark on your tile (t.r), saved and taken with the tile. Travel over it is cheap (travelFrom in map.js), so placement, claiming and hauling follow it.
+function roadRoute(S, x, y) { // the cheapest way over your own tiles from a town to (x, y): { tiles still needing road, cost }, or null when there is nothing to build
+    if (!S.own[K(x, y)]) return null;
+    const best = new Map(), from = new Map(), q = [];
+    for (const p of towns(S)) { best.set(K(p.x, p.y), 0); q.push(S.own[K(p.x, p.y)]); }
+    for (let i = 0; i < q.length; i++) {
+        const u = q[i]; if (!u) continue;
+        for (const [dx, dy] of nb4) {
+            const v = S.own[K(u.x + dx, u.y + dy)]; if (!v) continue;
+            const water = TD[terrainAt(v.x, v.y)].water, c = best.get(K(u.x, u.y)) + (v.r ? 0.05 : moveCost1(v.x, v.y) * (water ? 3 : 1));
+            if (c < (best.get(K(v.x, v.y)) ?? Infinity)) { best.set(K(v.x, v.y), c); from.set(K(v.x, v.y), u); q.push(v); }
+        }
+    }
+    const tiles = []; if (!best.has(K(x, y))) return null;
+    for (let t = S.own[K(x, y)]; t; t = from.get(K(t.x, t.y))) if (!t.r) tiles.push(t);
+    if (!tiles.length) return null;
+    const per = G.map.roads.build || { stone: 4, wood: 2 }, units = tiles.reduce((n, t) => n + (TD[terrainAt(t.x, t.y)].water ? 3 : TD[terrainAt(t.x, t.y)].move || 1), 0);
+    return { tiles, cost: Object.fromEntries(Object.entries(per).map(([k, v]) => [k, Math.ceil(v * units)])) };
+}
+function buildRoad(S, x, y) {
+    const p = roadRoute(S, x, y); if (!p || !afford(S, p.cost)) return false;
+    spend(S, p.cost); p.tiles.forEach(t => { t.r = 1; }); S.rev++; RUN(S).hc = null;
+    log(S, `Built ${p.tiles.length} tiles of road to ${x},${y}.`); Settlement.emit("changed", S); return true;
+}
+function autoRoad(S, reserve) { // a road to the farthest worked deposit among those hauling badly
+    for (const d of G.deposits) {
+        if (!workersOn(S, d) || haul(S, d.id).eff >= 0.85) continue;
+        const f = travelFrom(S, towns(S)), far = owned(S).filter(t => dterr(d).includes(terrainAt(t.x, t.y))).sort((a, b) => f(b) - f(a))[0];
+        const p = far && roadRoute(S, far.x, far.y);
+        if (p && afford1(S, p.cost, 1.5) && keeps(S, p.cost, reserve)) return autoDo(S, () => buildRoad(S, far.x, far.y));
+    }
+    return false;
+}
+
 // --- ROADS SPEED UP HAULING ---
 // G.map.roads: strength (1 = full effect, 0 = none: the new-game rule "How much roads speed up hauling"), range (a deposit tile within this many tiles of a road can use it) and tiers: with the tech, every road
 // tile of at least level "from" is walked at "step" tiles of distance a tile instead of 1 (the lowest step of the tiers you have wins). The haul distance of a deposit tile becomes the smaller of its distance to the nearest
@@ -93,7 +132,7 @@ function roadStepOf(S, level, tiers) { // the cost in tiles of walking one tile 
     return 1 - G.map.roads.strength * strength(S, "roads") * (1 - s);
 }
 function roadUpkeep(S) { // how many road tiles are in use (good enough for a tier you have), which is what the upkeep is paid on
-    const tiers = roadTiers(S); if (!tiers.length) return 0;
+    const tiers = roadTiers(S), built = owned(S).reduce((n, t) => n + (t.r ? 1 : 0), 0); if (!tiers.length) return built;
     const net = roadsFor(S), from = Math.min(...tiers.map(t => t.from)); if (net.use && net.use.from === from) return net.use.n;
     const n = net.list.reduce((a, r) => a + (roadLevel(r.t) >= from ? 1 : 0), 0); net.use = { from, n }; return n;
 }

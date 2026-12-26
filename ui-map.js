@@ -27,6 +27,12 @@ function startMove() {
     placing = selTile; renderMap();
 }
 
+function roadTile() {
+    if (!selTile) return;
+    const [x, y] = selTile.split(",").map(Number);
+    act("buildRoad", x, y); renderAll();
+}
+
 function claimTile() {
     if (!selTile) return;
     const [x, y] = selTile.split(",").map(Number);
@@ -56,8 +62,12 @@ function renderMap() { // info line and buttons, then the canvas
         const ll = tileLL(xy[0], xy[1]);
         msg = `${tid} (${xy[0]}, ${xy[1]})${ll ? " · " + fmtLL(ll) : ""}${ds.map(d => ` · ${tileCap(d, xy[0], xy[1])} ${d.name.toLowerCase()}`).join("")} · ${t ? (t.b ? (t.b === "center" ? "town centre" : bOf(t.b).name) : "yours, empty") : foreignAt(S, xy[0], xy[1]) ? "held by " + foreignAt(S, xy[0], xy[1]).name : claimable(S, xy[0], xy[1]) ? "next to your land" : seaTarget(S, xy[0], xy[1]) ? "shore in reach of your ports" : TD[tid].water && nb4.some(([dx, dy]) => S.own[K(xy[0] + dx, xy[1] + dy)]) ? `too far out to claim on foot (${waterMax(S)} water tiles at most)` : "out of reach"}`;
     }
-    $("tile-info").textContent = msg;
+    const ce = t && !mv && commuteNet(S).at.get(selTile);
+    $("tile-info").textContent = ce !== undefined && ce !== false && ce !== null ? `${msg} · commute ${Math.round(ce * 100)}%` : msg;
     cb.style.display = !mv && xy && !t && claimable(S, xy[0], xy[1]) ? "" : "none";
+    const rb = $("road-btn"), rp = !mv && t ? roadRoute(S, xy[0], xy[1]) : null;
+    rb.style.display = rp ? "" : "none";
+    if (rp) { rb.textContent = `Road to here (${costStr(rp.cost)})`; rb.disabled = !afford(S, rp.cost); }
     cb.textContent = `Claim (${costStr(claimCost(S))})`;
     const sb = $("sea-btn"), tg = !mv && xy && !t && !claimable(S, xy[0], xy[1]) ? seaTarget(S, xy[0], xy[1]) : null; // a shore tile in reach of a port: settle it by boat
     sb.style.display = tg ? "" : "none";
@@ -493,6 +503,7 @@ function drawActivity(c, W, H) {
 let NETVIEW = null;
 const NETS = {
     water: { icon: "\uD83D\uDCA7", net: () => waterNet(S), radius: waterRadius, rgb: "60,220,220", dark: "rgba(30,120,130,.9)", light: "#b8fff4", text: n => `Water: ${Math.round(n.cover * 100)}% of ${n.homes} homes` },
+    commute: { icon: "\uD83D\uDEB6", net: () => commuteNet(S), radius: () => 0, rgb: "150,230,140", dark: "rgba(50,110,50,.9)", light: "#d6ffcc", text: n => `Commute: ${Math.round(n.cover * 100)}% of ${n.shops} workplaces near a home` },
     power: { icon: "\u26A1", net: () => powerNet(S), radius: powerRadius, rgb: "255,200,60", dark: "rgba(150,100,20,.9)", light: "#fff3b0", text: n => `Power: ${Math.round(n.cover * 100)}% of ${n.shops} workshops` },
 };
 function drawAtmosphere(c, W, H, a, near) {
@@ -961,6 +972,7 @@ function bindMap() { // drag to pan, wheel/pinch/buttons to zoom, tap to select
 
 function bindLand() { // the Land panel's buttons and map input; used by the main window and by a second screen that shows the panel
     $("claim-tile-btn").onclick = claimTile;
+    $("road-btn").onclick = roadTile;
     $("sea-btn").onclick = seaTile; $("town-btn").onclick = seaTown;
     $("move-btn").onclick = startMove; bindMap();
     $("demolish-btn").onclick = () => armed($("demolish-btn"), "Tap again: demolish", () => { act("demolish", selTile); if (LINK.sat) { selTile = null; renderAll(); } }, selTile);
@@ -986,6 +998,7 @@ Settlement.panel({
     <div id="map-hud" class="maphud"></div>
 </div>
 <div class="button-row" style="margin: 10px 0; align-items: center;">
+    <button id="road-btn" style="display:none;">Road</button>
     <button id="claim-tile-btn" style="display:none;">Claim tile</button>
     <button id="sea-btn" style="display:none;">Settle by sea</button>
     <button id="town-btn" style="display:none;">Found a town by sea</button>

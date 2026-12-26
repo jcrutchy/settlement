@@ -41,8 +41,8 @@ function siteFor(S, b, cand, tw) { // where auto-placing puts things while there
     if (b.effects.some(e => e.type === "clean")) return cleanTile(S, cand);
     if (!S.pressure) return null;
     const pick = score => cand.reduce((a, t) => score(t) < score(a) ? t : a, cand[0]);
-    if (isWorkshop(b.id)) { const people = owned(S).filter(t => isHome(t.b) || t.b === "farm"); return pick(t => people.reduce((n, h) => n + Math.max(0, 1 - dist(t, h) / 4), 0) + townDist(tw, t) * 0.05); }
-    if (b.id === "farm" || b.effects.some(e => e.type === "housing")) { const at = pollution(S).at; return pick(t => (at[t.x + "," + t.y] || 0) * 10 + townDist(tw, t) * 0.3); }
+    if (isWorkshop(b.id)) { const people = owned(S).filter(t => isHome(t.b) || t.b === "farm"); return pick(t => people.reduce((n, h) => n + Math.max(0, 1 - dist(t, h) / 4), 0) + travelFrom(S, tw)(t) * 0.05); }
+    if (b.id === "farm" || b.effects.some(e => e.type === "housing")) { const at = pollution(S).at; return pick(t => (at[t.x + "," + t.y] || 0) * 10 + travelFrom(S, tw)(t) * 0.3); }
     return null;
 }
 if (typeof AUTO_STEPS !== "undefined") { // auto welfare plants groves while homes are smoky: enough to cope, not to perfect

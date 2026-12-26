@@ -281,14 +281,14 @@ function autoClaim(S, force, reserve) { // when building space runs out, or a wa
         for (let r = 0; r <= 10; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r && goal.has(terrainAt(x + dx, y + dy))) return r;
         return 99;
     };
-    let best = null, top = -Infinity; const tw = towns(S); // claims lean towards the nearest town, so a colony grows around its own Town Hall
+    let best = null, top = -Infinity; const tw = towns(S), tf = travelFrom(S, tw); // claims lean towards the nearest town, so a colony grows around its own Town Hall
     owned(S).forEach(t => nb4.forEach(([dx, dy]) => {
         const x = t.x + dx, y = t.y + dy; if (!claimable(S, x, y)) return;
         const tid = terrainAt(x, y), td = TD[tid], d0 = toward(x, y);
         let room = 0, contested = 0; // AI only: unclaimed land beyond this tile, and whether someone else already holds a neighbour of it
         if (ai) { for (let ey = -1; ey <= 1; ey++) for (let ex = -1; ex <= 1; ex++) if (ex || ey) { const k2 = K(x + ex, y + ey); if (!WS.owner.has(k2) && !TD[terrainAt(x + ex, y + ey)].water) room++; } nb4.forEach(([ex, ey]) => { const o = WS.owner.get(K(x + ex, y + ey)); if (o && o.pid !== S.pid) contested = 1; }); }
         const ap = ai && S.view && S.aiP && S.aiP.aggro && S.time > ((G.war || {}).grace ?? 5400) / 2 ? S.aiP.aggro * AT(S, "aggroPull") * (Math.abs(x - S.view.tx) + Math.abs(y - S.view.ty)) : 0; // an aggressive neighbour grows towards you, once the early game is past
-        const sc = (td.water ? AT(S, "claimWater") : AT(S, "claimLand")) - ap - townDist(tw, { x, y }) * (ai ? AT(S, "claimTownDistAI") : AT(S, "claimTownDist")) + room * AT(S, "claimRoom") + contested * AT(S, "claimContested") * ((S.aiP && S.aiP.contest) ?? 1) + (G.deposits.some(d => dterr(d).includes(tid) && S.dep[d.id].cap === 0) ? AT(S, "claimMissingDeposit") : 0) + (d0 === 0 ? AT(S, "claimGoalNear") : Math.max(0, AT(S, "claimGoalReach") - AT(S, "claimGoalFall") * d0)) + (shore ? Math.max(0, AT(S, "claimShore") - AT(S, "claimShoreFall") * dist({ x, y }, shore)) : 0);
+        const sc = (td.water ? AT(S, "claimWater") : AT(S, "claimLand")) - ap - (tf(t) + moveCost1(x, y)) * (ai ? AT(S, "claimTownDistAI") : AT(S, "claimTownDist")) + room * AT(S, "claimRoom") + contested * AT(S, "claimContested") * ((S.aiP && S.aiP.contest) ?? 1) + (G.deposits.some(d => dterr(d).includes(tid) && S.dep[d.id].cap === 0) ? AT(S, "claimMissingDeposit") : 0) + (d0 === 0 ? AT(S, "claimGoalNear") : Math.max(0, AT(S, "claimGoalReach") - AT(S, "claimGoalFall") * d0)) + (shore ? Math.max(0, AT(S, "claimShore") - AT(S, "claimShoreFall") * dist({ x, y }, shore)) : 0);
         if (sc > top) { top = sc; best = [x, y]; }
     }));
     if (!best) return false;
@@ -498,7 +498,7 @@ const AUTO_KEYS = { food: "feed", storage: "storage", research: "research", prod
 
 const AUTO_STEPS = {
     food: (S, R, rs) => { if (autoFeed(S, R)) return true; const f = foodPlan(S, R); return f ? buyBuilding(S, f.b, rs, R) : false; },
-    storage: (S, R, rs, a) => { const b = storagePlan(S, R); if (!b) return false; return canPlace(S, b) ? buyBuilding(S, b, rs, R) : !!a.claim && autoClaim(S, true, rs); },
+    storage: (S, R, rs, a) => { if (autoRoad(S, rs)) return true; const b = storagePlan(S, R); if (!b) return false; return canPlace(S, b) ? buyBuilding(S, b, rs, R) : !!a.claim && autoClaim(S, true, rs); },
     research: (S, R, rs) => autoResearch(S, R, rs),
     production: (S, R, rs) => { const w = powerPlan(S); if (w && buyBuilding(S, w, rs, R)) return true; const p = producePlan(S, R); return p ? buyBuilding(S, p.b, rs, R) : false; },
     housing: (S, R, rs, a) => { const w = waterPlan(S); if (w && (canPlace(S, w) ? buyBuilding(S, w, rs, R) : !!a.claim && autoClaim(S, true, rs))) return true; return autoHousing(S, rs); },

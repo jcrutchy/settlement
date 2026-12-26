@@ -188,6 +188,7 @@ const ACTIONS = {
     buildBoat: S => buildBoat(S),
     claimAt: (S, x, y) => claimAt(S, x, y),
     expedition: (S, x, y, town) => expedition(S, x, y, !!town),
+    buildRoad: (S, x, y) => buildRoad(S, x, y),
     moveBuilding: (S, from, to) => moveBuilding(S, from, to),
     demolish: (S, key) => demolish(S, key),
     buildUnit: (S, pool) => buildUnit(S, pool),

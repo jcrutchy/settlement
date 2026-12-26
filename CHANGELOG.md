@@ -1,5 +1,17 @@
 # Changelog and findings
 
+## Commuting
+
+Workplaces beyond `map.commute.free` travel from a home make less. Auto-placement puts workplaces near homes and homes near far workplaces. The walker button on the map shows who is too far. Only distance counts, not how many people a home holds.
+
+## Built roads
+
+"Road to here" lays a paid road from the nearest town; the storage automation does the same for badly hauled deposits. Travel over a built road costs 0.4. One level only, no capacity or congestion yet.
+
+## Travel cost and land use
+
+Placement, claiming and hauling measure terrain travel cost (`move` per terrain, 8 directions) instead of counting tiles. Buildings use `land` out of `map.landPerTile` and that share of the tile's deposit is not worked. Balance baseline not re-measured.
+
 What was done and measured, with the numbers behind it, moved out of [ROADMAP.md](ROADMAP.md) so that stays short and forward-looking. Dates are 2026.
 
 ## Great Works, pollution, GPU smoke and speed (Dec 25, 2026)
