@@ -141,7 +141,7 @@ function panelFold(id) {
 function popOut(ids) { // a second window showing just these panels
     const mapOnly = ids.length === 1 && ids[0] === "land"; // the map gets a big window that it fills (?full=1), and is moved to another monitor where the browser allows it
     const w = window.open(location.pathname + "?panels=" + ids.join(",") + (mapOnly ? "&full=1" : "") + modsQuery(), "settlement-" + ids.join("-"), mapOnly ? "popup,width=1280,height=800" : "popup,width=460,height=760");
-    if (!w) return log(S, "The browser blocked the new window. Allow pop-ups for this page and try again.");
+    if (!w) return note("The browser blocked the new window. Allow pop-ups for this page and try again.");
     if (mapOnly && typeof window.getScreenDetails === "function") window.getScreenDetails().then(d => { // Chrome asks once for permission to see the monitors; if it is refused the window just stays where it opened
         const o = d.screens.find(s => s !== d.currentScreen); if (!o) return;
         try { w.moveTo(o.availLeft, o.availTop); w.resizeTo(o.availWidth, o.availHeight); } catch (e) { /* ignore */ }
@@ -150,7 +150,7 @@ function popOut(ids) { // a second window showing just these panels
 
 function openSecondScreen() { // a second window showing everything placed on "Second screen"
     const w = window.open(location.pathname + "?screen=2" + modsQuery(), "settlement-screen2", "popup,width=900,height=800");
-    if (!w) log(S, "The browser blocked the new window. Allow pop-ups for this page and try again.");
+    if (!w) note("The browser blocked the new window. Allow pop-ups for this page and try again.");
 }
 
 // --- RENDERING ---
@@ -189,45 +189,19 @@ function renderDynamic() { // the numbers, refreshed every tick without touching
 // Everything the player does to the game from a panel goes through act(name, ...args). In the main window it runs at once; in a second-screen window it is
 // sent to the main window, which runs it and sends back the new state. Only the names in ACTIONS are accepted, whoever asks.
 
-const touch = () => { S.rev++; saveLocal(); }; // a setting changed by hand: count it as progress for cloud sync and save
-
-const ACTIONS = {
-    gather: (S, id) => gather(S, id),
-    research: (S, id) => research(S, id),
-    togglePolicy: (S, id) => togglePolicy(S, id),
-    build: (S, id) => build(S, id),
-    adjustJob: (S, id, d) => adjustJob(S, id, d),
-    buildBoat: S => buildBoat(S),
-    claimAt: (S, x, y) => claimAt(S, x, y),
-    expedition: (S, x, y, town) => expedition(S, x, y, !!town),
-    buildRoad: (S, x, y) => buildRoad(S, x, y),
-    moveBuilding: (S, from, to) => moveBuilding(S, from, to),
-    demolish: (S, key) => demolish(S, key),
-    buildUnit: (S, pool) => buildUnit(S, pool),
-    disbandUnit: (S, pool) => disbandUnit(S, pool),
-    declareWar: (S, pid) => declareWar(S, pid),
-    proposePeace: (S, pid) => proposePeace(S, pid),
-    acceptPeace: (S, pid) => acceptPeace(S, pid),
-    humanTrade: (S, pid, give, get, qty) => humanTrade(S, pid, give, get, qty),
-    acceptOffer: (S, id) => acceptOffer(S, id),
-    declineOffer: (S, id) => declineOffer(S, id),
-    addRival: S => { if (!addRival(S)) log(S, "There's no room to settle another neighbour."); },
-    setAiLevel: (S, v) => { setAiLevel(S, v); saveLocal(); },
-    setAiSpread: (S, v) => { setAiSpread(S, v); saveLocal(); },
-    setAuto: (S, key, on) => { S.auto = S.auto || {}; S.auto[key] = !!on; touch(); },
-    setAutoOrder: (S, order) => { S.autoOrder = order; touch(); },
-    setAutoFocus: (S, id, v) => { S.autoFocus = S.autoFocus || {}; S.autoFocus[id] = v; touch(); },
-    setAutoExpand: (S, v) => { S.autoExpand = v; touch(); }
-};
-
 function act(name, ...args) {
     if (LINK.sat) return LINK.send({ t: "act", name, args });
     return runAct(name, args);
 }
 
 function runAct(name, args) { // in the main window: what a click, or a message from a second screen, ends up calling
-    const fn = ACTIONS[name]; if (!fn) throw new Error("unknown action: " + name);
-    const r = fn(S, ...args);
+    if (HOST.on) { // the worker runs it, and the new state comes back
+        if (!Object.prototype.hasOwnProperty.call(ACTIONS, name)) throw new Error("unknown action: " + name);
+        return HOST.send({ t: "cmd", name, args });
+    }
+    queueCommand(S, name, args);
+    const r = runCommands(S); // the page is between ticks whenever a click or message arrives, so it can run at once
+    if (name.startsWith("set")) saveLocal(); // a setting changed by hand is saved straight away
     renderAll(); if (LINK.publish) LINK.publish(true);
     return r;
 }

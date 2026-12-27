@@ -9,7 +9,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); 
     ok(run("typeof S === 'object' && !!S && !!S.macro && G.meta.title === 'World economy'"), "the page starts on the pack's rules and set up its model");
     ok(run("panelOf('indicators') && panelOf('indicators').mounted === true"), "the Indicators panel is on the page");
     ok(run("panelOf('stock') === undefined && panelOf('build') === undefined && panelOf('neighbours') === undefined"), "the panels the pack switched off are not on the page");
-    for (let i = 0; i < 400; i++) { clock.now += 1000; run("{ const a = advance(S), b = runAuto(S); a || b ? renderAll() : renderDynamic(); }"); }
+    for (let i = 0; i < 400; i++) { clock.now += 1000; run("{ RUN(S).acted = false; const a = advance(S), b = RUN(S).acted; a || b ? renderAll() : renderDynamic(); }"); }
     ok(run("Settlement.year(S)") > 1979.9, "the page loop runs the model by itself (" + run("Settlement.year(S).toFixed(1)") + ")");
     const svg = run("document.getElementById('ind-body').innerHTML");
     ok(/<svg/.test(svg) && /polyline/.test(svg) && /placeholder data/.test(svg), "the Indicators panel draws the model against the reference and says the reference is a placeholder");

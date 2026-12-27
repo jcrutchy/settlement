@@ -47,6 +47,31 @@ LINK.receive = function (m) {
     if (m.t === "primary") LINK.others = true;
 };
 
+// --- taking in a copy of the state ---
+// Many caches (the map picture, roads, tile lists) belong to particular objects. So a new copy is written into the objects already here, and they stay valid.
+
+function mergeInto(to, from) { // makes "to" equal to "from", keeping nested objects; true if anything differed
+    let diff = Array.isArray(to) && to.length !== from.length;
+    for (const k in from) {
+        const a = to[k], b = from[k];
+        if (a && b && typeof a === "object" && typeof b === "object" && Array.isArray(a) === Array.isArray(b)) { if (mergeInto(a, b)) diff = true; }
+        else if (!Object.is(a, b)) { to[k] = b; diff = true; }
+    }
+    if (Array.isArray(to)) to.length = from.length;
+    else for (const k in to) if (!(k in from)) { delete to[k]; diff = true; }
+    return diff;
+}
+
+function adoptState(cur, next) { // the same game, a moment later
+    const a = cur.rivals || [], b = next.rivals || [];
+    let land = a.length !== b.length; // whose tile is whose only needs working out again when the land changed
+    if (mergeInto(cur.own, next.own)) land = true;
+    for (let i = 0; i < Math.min(a.length, b.length); i++) if (mergeInto(a[i].st.own, b[i].st.own)) land = true;
+    mergeInto(cur, next);
+    [cur, ...(cur.rivals || []).map(r => r.st)].forEach(st => { RUN(st).hc = null; }); // hauling is cheap to work out again
+    if (land) rebuildWorld(cur);
+}
+
 // --- the second-screen window ---
 
 LINK.worldSig = "";
@@ -54,11 +79,13 @@ LINK.ready = false;
 
 LINK.onState = async function (m) {
     const st = m.S, sig = JSON.stringify([st.seed, st.map, st.wrap, st.rules]);
-    if (sig !== LINK.worldSig) { // a different world (first state, or a new game in the main window): load its map and rules before drawing anything
+    const fresh = sig !== LINK.worldSig || !S;
+    if (fresh) { // a different world (first state, or a new game in the main window): load its map and rules before drawing anything
         if (st.map) { try { await ensureMap(st.map); } catch (e) { return setSatStatus("Could not load the map: " + e.message); } }
         LINK.worldSig = sig; applyRules(st.rules); ensure(st);
     }
-    S = st; rebuildWorld(S); LINK.lastState = Date.now();
+    if (fresh) { S = st; rebuildWorld(S); } else adoptState(S, st);
+    LINK.lastState = Date.now();
     const first = !LINK.ready; LINK.ready = true; if (first) recenter(); // each window has its own camera
     setSatStatus("");
     if (first || m.full) renderAll(); else renderDynamic();

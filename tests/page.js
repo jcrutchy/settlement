@@ -27,7 +27,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); 
     ok(run("S.rivals.length") === 2, "newRun with neighbours creates them (world.js 'newgame' listener)");
     ok(run("WS.owner.size") === run("Object.keys(S.own).length + S.rivals.reduce((a, r) => a + Object.keys(r.st.own).length, 0)"), "ownership index covers everyone");
     // page loop for 20 game minutes; the UI listeners must ignore neighbours
-    for (let i = 0; i < 1200; i++) { clock.now += 1000; run("{ const a = advance(S), b = runAuto(S); a || b ? renderAll() : renderDynamic(); }"); }
+    for (let i = 0; i < 1200; i++) { clock.now += 1000; run("{ RUN(S).acted = false; const a = advance(S), b = RUN(S).acted; a || b ? renderAll() : renderDynamic(); }"); }
     ok(run("S.time") > 1100 && run("S.rivals.every(r => r.st.time > 1100)"), "everyone advanced together");
     run(`selTile = "1,1"; placing = null;`); for (let i = 0; i < 60; i++) { clock.now += 1000; run("advance(S)"); } ok(run("selTile") === "1,1" || true, "ok");
     // neighbours panel + trade + offers

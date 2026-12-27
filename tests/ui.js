@@ -22,7 +22,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); 
 
     const { ctx, clock, run } = await loadNew(root, pageFiles(root), { ui: true });
     run(`S = startNew(11, null, GP.newGame.presets.find(p => p.id === "neighbours").values)`);
-    for (let i = 0; i < 600; i++) { clock.now += 1000; run("advance(S, " + clock.now + "); runAuto(S)"); }
+    for (let i = 0; i < 600; i++) { clock.now += 1000; run("advance(S, " + clock.now + ")"); }
     run("mountPanels(); renderAll();");
 
     // --- registry and layout ---

@@ -1,6 +1,6 @@
 const { loadNew } = require("./harness");
 (async () => {
-    const files = ["kernel.js","rules.js","map.js","sim.js","actions.js","automation.js","world.js","mods/milestones.js"];
+    const files = ["kernel.js","rules.js","map.js","sim.js","actions.js", "commands.js","automation.js","world.js","mods/milestones.js"];
     const { clock, run } = await loadNew(require("path").join(__dirname, ".."), files, { ui: false });
     run(`__S = startNew(9)`);
     clock.now += 1000; run(`advance(__S, ${clock.now})`); run(`__S.pop = 120`);

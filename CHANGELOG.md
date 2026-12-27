@@ -1,5 +1,17 @@
 # Changelog and findings
 
+## Web Worker (opt in: add `?worker` to the address)
+- `worker.js` runs the engine (modules.json `"engine"`) and owns the clock; `host.js` is the page's side. The page draws and saves a copy of the state and sends commands.
+- Copies are written into the existing objects (`adoptState`, link.js), so caches such as the map picture stay valid. The second screen uses it too, and no longer repaints its map every second.
+- With mods on, or if the worker cannot start, the game runs on the page as before.
+- A hidden tab keeps playing live in the worker (events and war included) instead of being caught up later.
+
+## Fixed ticks and commands
+- `advance` now runs whole ticks and carries the remainder, so game time no longer depends on how evenly the browser fires the timer.
+- Player actions moved to `commands.js`: queued, run between ticks, and announced as a `"command"` event with the game time.
+- Your automation is part of the tick (`"ticked"` event) and its purchases are paced by game time (`S.autoBuyT`), not the wall clock. `?perf` no longer has a separate `auto` row.
+- `tests/replay.js` checks that the same commands give the same game. `tests/golden.json` re-recorded for the new save field; the scenarios otherwise match.
+
 ## Smoother late games with neighbours
 - Neighbours are stepped every few seconds (`ai.stepEvery`, never less often than they make decisions), spread across ticks.
 - Panel rebuilds caused by automation are gathered up and drawn at most every 3 s. Your own actions and new unlocks still draw at once.

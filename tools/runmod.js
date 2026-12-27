@@ -19,7 +19,7 @@ const root = path.join(__dirname, ".."), argv = process.argv.slice(2), pack = ar
 if (!pack || pack.startsWith("--")) { console.log(fs.readFileSync(__filename, "utf8").split("\n").filter(l => l.startsWith("//")).map(l => l.slice(3)).join("\n")); process.exit(1); }
 const opt = (n, d) => { const i = argv.indexOf("--" + n); return i >= 0 ? argv[i + 1] : d; }, has = n => argv.includes("--" + n);
 const sets = argv.map((a, i) => a === "--set" ? argv[i + 1] : null).filter(Boolean).map(s => s.split("="));
-const FILES = ["kernel.js", "mods.js", "rules.js", "map.js", "sim.js", "actions.js", "automation.js", "world.js"];
+const FILES = ["kernel.js", "mods.js", "rules.js", "map.js", "sim.js", "actions.js", "commands.js", "automation.js", "world.js"];
 let seed = +opt("seed", 1) || 1; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }, gauss = () => (rnd() + rnd() + rnd() + rnd() - 2) / 0.5774 / 2;
 
 (async () => {

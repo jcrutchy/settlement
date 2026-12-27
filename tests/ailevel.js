@@ -1,7 +1,7 @@
 // AI skill (ai.levels in gamedata.json): the default level leaves a neighbour exactly as it was, other levels set its expansion, pace, rivalry and
 // automations, the setting survives a save and load, and a sharper neighbour ends up holding more land than a duller one.
 const path = require("path"), root = path.join(__dirname, "..");
-const make = require("./adapter")(["kernel.js", "rules.js", "map.js", "roads.js", "sim.js", "actions.js", "automation.js", "world.js"], { ui: false });
+const make = require("./adapter")(["kernel.js", "rules.js", "map.js", "roads.js", "sim.js", "actions.js", "commands.js", "automation.js", "world.js"], { ui: false });
 let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
 const SEEDS = [26, 27, 29]; // a single run is noisy (land competes with everything else for wood and stone, and a tie or a swap of two close levels is easy), so levels are compared on totals over several seeds
 async function land(level, seed) { // two neighbours at an AI level, 30 game minutes: their total tiles

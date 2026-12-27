@@ -1,6 +1,5 @@
 "use strict";
 // Automation: the planners a player can switch on, and what AI neighbours run all the time.
-let lastAuto = 0; // wall-clock pacing for the player's own automation
 
 // THE TUNING TABLE. Every threshold, cushion and weight the planners below use, in one place, with the value they have always had. A game can override any of them
 // in gamedata.json under automation.tune, and one settlement can override them again in S.tune (an AI personality's "tune" in ai.personalities is copied there), so
@@ -519,10 +518,14 @@ function runAuto(S, sim) { // live ticks only. Assignment every tick; purchases 
     // sim: an AI neighbour, paced by its own game clock instead (everything, assignment included, once per 3 s of game time), so it can also play on in coarse steps while you are away
     if (sim) { if (S.time - (S.autoT ?? -99) < ((S.aiP && S.aiP.every) || 3) - 0.5) return false; S.autoT = S.time; } // S.aiP: a neighbour's skill (world.js), absent for the default level
     const a = S.auto || {}; let acted = false;
+    if (!sim && !Object.values(a).some(Boolean)) return false; // nothing switched on
     if (a.idle && getIdle(S) > 0 && autoAssign(S)) acted = true;
-    if (!sim) { const now = Date.now(); if (now - lastAuto < 3000) return acted; lastAuto = now; }
+    if (!sim) { if (S.time - (S.autoBuyT ?? -99) < 3) return acted; S.autoBuyT = S.time; } // paced by game time, so a replay buys at the same moments
     if (a.idle && autoTrim(S)) return true;
     const R = flows(S, 1).R, reserve = {};
     for (const cat of autoOrder(S)) { if (a[AUTO_KEYS[cat]] && AUTO_STEPS[cat](S, R, reserve, a)) return true; }
     return acted;
 }
+
+// Your own automation is part of the tick (neighbours are run by world.js).
+Settlement.on("ticked", S => { if (runAuto(S)) RUN(S).acted = true; });

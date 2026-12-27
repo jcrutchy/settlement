@@ -339,17 +339,30 @@ function fireEvent(S, ev) {
     log(S, `${ev.icon} ${ev.name}: ${ev.text}${bits.length ? " (" + bits.join(", ") + ")" : ""}${ev.mod ? " " + ev.mod.name + " for " + dur(ev.mod.duration) + "." : ""}`);
 }
 
-function advance(S, now = Date.now()) { // simulate real elapsed time since lastTick, in chunks
-    const total = Math.min((now - S.lastTick) / 1000, G.meta.maxOfflineSec);
-    S.lastTick = now;
-    if (total <= 0) return false;
-    const away = total > 10, st = away ? G.meta.offlineStepSec : G.meta.liveStepSec, p0 = S.pop;
-    let left = total;
-    RUN(S).quiet = away; RUN(S).popFloor = away ? Math.ceil(S.pop * 0.75) : 0; // away: at most a quarter can starve
-    while (left > 0) { const dt = Math.min(st, left); step(S, dt); Settlement.emit("tick", S, dt, away); left -= dt; }
-    if (away) { S.nextEvent = Math.max(S.nextEvent, S.time + 60); Settlement.emit("away", S, total); } // no event the moment you come back
+function advance(S, now = Date.now()) { // turns real elapsed time into whole ticks; the part of a tick left over is carried to the next call
+    const tick = G.meta.liveStepSec, elapsed = (now - S.lastTick) / 1000, capped = elapsed > G.meta.maxOfflineSec;
+    const n = Math.floor((Math.min(elapsed, G.meta.maxOfflineSec) + tick * 0.1) / tick); // a timer that fires a little early still gets its tick
+    if (n <= 0) { if (elapsed < -tick) S.lastTick = now; return false; } // the second case: the computer's clock was set back
+    S.lastTick = capped ? now : S.lastTick + n * tick * 1000;
+    const total = n * tick, away = total > 10, p0 = S.pop;
+    let changed = false;
+    if (!away) {
+        RUN(S).quiet = false; RUN(S).popFloor = 0;
+        for (let i = 0; i < n; i++) {
+            runCommands(S);
+            step(S, tick); Settlement.emit("tick", S, tick, false);
+            changed = checkUnlocks(S) || changed;
+            Settlement.emit("ticked", S, tick); // after the whole tick: where your automation acts
+        }
+        return changed;
+    }
+    runCommands(S);
+    RUN(S).quiet = true; RUN(S).popFloor = Math.ceil(S.pop * 0.75); // away: at most a quarter can starve
+    for (let left = total; left > 0;) { const dt = Math.min(G.meta.offlineStepSec, left); step(S, dt); Settlement.emit("tick", S, dt, true); left -= dt; }
+    S.nextEvent = Math.max(S.nextEvent, S.time + 60); // no event the moment you come back
+    Settlement.emit("away", S, total);
     RUN(S).quiet = false;
-    if (away) log(S, `Welcome back. Simulated ${Math.round(total / 60)} min away; population ${S.pop >= p0 ? "+" : ""}${S.pop - p0}.`);
+    log(S, `Welcome back. Simulated ${Math.round(total / 60)} min away; population ${S.pop >= p0 ? "+" : ""}${S.pop - p0}.`);
     return checkUnlocks(S);
 }
 
@@ -362,4 +375,4 @@ function log(S, msg, spam) {
 }
 
 const RUNS = new WeakMap(); // per-settlement scratch that is never saved: cached hauling, and flags that shape how one step logs and starves
-function RUN(st) { let r = RUNS.get(st); if (!r) RUNS.set(st, r = { quiet: false, popFloor: 0, hc: null, autoNote: false }); return r; }
+function RUN(st) { let r = RUNS.get(st); if (!r) RUNS.set(st, r = { quiet: false, popFloor: 0, hc: null, autoNote: false, queue: [], acted: false }); return r; }

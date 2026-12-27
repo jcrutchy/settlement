@@ -29,6 +29,7 @@
                 const run = (name, src) => { const sc = document.createElement("script"); sc.textContent = src + "\n//# sourceURL=" + name; document.body.append(sc); };
                 // classic scripts in manifest order, sharing one global scope: the core modules first
                 core.forEach((n, i) => run(n, code[i]));
+                Settlement.engine = M.engine; Settlement.sources = Object.fromEntries(core.map((n, i) => [n, code[i]])); // for the worker (host.js)
                 // then the mods: those listed under "mods" in modules.json, or, when the address has ?mods=a,b (or ?mod=a&mod=b), only those. A mod is a pack (a folder with a mod.json) or a script (name.js)
                 const pick = Settlement.pickMods(M.mods || [], typeof location !== "undefined" ? location.search : "");
                 Settlement.picked = pick; // (a second-screen window opened from this page is given the same ?mods=)

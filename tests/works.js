@@ -1,6 +1,6 @@
 // node tests/works.js   Great Works and pressures: building, repeating, severity, outbreaks, the offline cap and saving.
 const path = require("path");
-const FILES = ["kernel.js", "rules.js", "map.js", "roads.js", "sim.js", "actions.js", "automation.js", "world.js", "pools.js", "colony.js", "war.js", "greatworks.js", "pressures.js"];
+const FILES = ["kernel.js", "rules.js", "map.js", "roads.js", "sim.js", "actions.js", "commands.js", "automation.js", "world.js", "pools.js", "colony.js", "war.js", "greatworks.js", "pressures.js"];
 let failed = 0; const ok = (c, m) => { console.log((c ? "  ok   " : "FAIL ") + m); if (!c) failed++; };
 (async () => {
     const A = await require("./adapter")(FILES, { ui: false })(path.join(__dirname, "..")), run = c => A.run(c);

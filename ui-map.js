@@ -36,19 +36,19 @@ function roadTile() {
 function claimTile() {
     if (!selTile) return;
     const [x, y] = selTile.split(",").map(Number);
-    if (act("claimAt", x, y) || LINK.sat) { selTile = null; renderAll(); } // a second screen cannot know the result: the new state it is sent shows it
+    if (act("claimAt", x, y) || LINK.sat || HOST.on) { selTile = null; renderAll(); } // a second screen cannot know the result: the new state it is sent shows it
 }
 
 function seaTile() { // send a colony boat to the selected shore tile
     if (!selTile) return;
     const [x, y] = selTile.split(",").map(Number);
-    if (act("expedition", x, y, false) || LINK.sat) { selTile = null; renderAll(); }
+    if (act("expedition", x, y, false) || LINK.sat || HOST.on) { selTile = null; renderAll(); }
 }
 
 function seaTown() { // send a colony boat to found a town on the selected shore tile
     if (!selTile) return;
     const [x, y] = selTile.split(",").map(Number);
-    if (act("expedition", x, y, true) || LINK.sat) { selTile = null; renderAll(); }
+    if (act("expedition", x, y, true) || LINK.sat || HOST.on) { selTile = null; renderAll(); }
 }
 
 function renderMap() { // info line and buttons, then the canvas

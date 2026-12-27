@@ -6,7 +6,7 @@ module.exports = function (files, opts) {
         const J = JSON.stringify;
         return {
             async newGame(seed, preset) { run(`if (typeof __S === "undefined") __S = startNew(1); __S = startNew(${seed}, __S, GP.newGame.presets.find(p => p.id === "${preset}").values)`); },
-            tick(n, auto) { for (let i = 0; i < n; i++) { clock.now += 1000; run(auto ? `advance(__S, ${clock.now}); runAuto(__S);` : `advance(__S, ${clock.now});`); } },
+            tick(n, auto) { for (let i = 0; i < n; i++) { clock.now += 1000; run(`advance(__S, ${clock.now});`); } }, // automation is part of the tick: it follows the save's own settings
             catchUp(sec) { clock.now += sec * 1000; run(`advance(__S, ${clock.now});`); },
             reload() { run(`__S = JSON.parse(JSON.stringify(__S)); loadState(__S);`); },
             json: () => run("JSON.stringify(__S)"),

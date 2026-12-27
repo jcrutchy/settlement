@@ -126,6 +126,7 @@ function layoutEditor() { // where each panel sits: a column, the second screen,
 function newRun(seed, vals) { // a fresh run replaces the current one; the stats history starts again
     H = null; if (!(Settlement.activeIds && Settlement.activeIds().length)) { localStorage.removeItem(HKEY); localStorage.removeItem(HKEY0); } placing = selTile = null; // (a run with mods has no history of its own to clear)
     S = startNew(seed, S, vals); recenter();
+    if (HOST.on) HOST.load(S);
 }
 Settlement.on("log", st => { if (st === S) renderLogs(); });
 Settlement.on("changed", st => { if (st !== S) return; if (RUN(S).autoNote) panelsStale = true; else renderAll(); });

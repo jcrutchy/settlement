@@ -35,16 +35,17 @@ function loadLocal() { // the browser's own save, or null (and saveProblem says 
 
 function exportSave() { // downloads the game as a .json file, for backups and for moving between browsers
     if (LINK.sat) return;
-    advance(S); saveLocal();
+    if (!HOST.on) advance(S); // the worker's copy is already current
+    saveLocal();
     const blob = new Blob([JSON.stringify(S)], { type: "application/json" }), a = document.createElement("a");
     a.href = URL.createObjectURL(blob); a.download = `settlement-${S.seed}-${new Date().toISOString().slice(0, 10)}.json`;
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-    log(S, "Game exported to a file.");
+    note("Game exported to a file.");
 }
 
 async function adoptSave(p, cloudRev) { // replaces the running game with a checked save (from the cloud or a file)
     if (p.map) await ensureMap(p.map);
-    S = p; S.cloudRev = cloudRev ?? S.rev; placing = selTile = null; loadState(S); recenter(); advance(S); saveLocal(); renderAll(); renderDisplayUI();
+    S = p; S.cloudRev = cloudRev ?? S.rev; placing = selTile = null; loadState(S); recenter(); if (HOST.on) HOST.load(S); else advance(S); saveLocal(); renderAll(); renderDisplayUI();
 }
 
 async function importSave(file) { // a file the player chose: it must be a save of this version; it replaces the current game only after a confirmation
@@ -52,7 +53,7 @@ async function importSave(file) { // a file the player chose: it must be a save 
     try {
         const p = readSave(await file.text(), "That file");
         if (!confirm(`Replace your current game with the one in this file (seed ${p.seed}, saved ${new Date(p.lastTick).toLocaleString()})? Your current game will be lost unless you exported it.`)) return;
-        await adoptSave(p, p.cloudRev); log(S, "Game loaded from a file.");
+        await adoptSave(p, p.cloudRev); note("Game loaded from a file.");
     } catch (e) { alert("Could not load the file: " + e.message); }
 }
 
@@ -105,13 +106,14 @@ async function push(auto) {
             if (auto) return setStatus("Auto-sync skipped: cloud has progress from another device.", true);
             if (!confirm(`Cloud save has progress from another device (saved ${new Date(cloud.lastTick).toLocaleString()}). Overwrite it with this device?`)) return setStatus("Push cancelled.");
         }
-        advance(S); saveLocal();
+        if (!HOST.on) advance(S);
+        saveLocal();
         const r = await fetch(`https://api.github.com/gists/${c.gistId}`, {
             method: "PATCH", headers: { ...gistHeaders(c), "Content-Type": "application/json" },
             body: JSON.stringify({ files: { [FILE]: { content: JSON.stringify(S) } } })
         });
         if (!r.ok) throw new Error("HTTP " + r.status);
-        S.cloudRev = S.rev; saveLocal();
+        S.cloudRev = S.rev; if (HOST.on) HOST.send({ t: "cloudRev", v: S.cloudRev }); saveLocal();
         setStatus(`Synced at ${new Date().toLocaleTimeString()}.`);
     } catch (e) { setStatus("Push failed: " + e.message, true); }
 }
