@@ -1,4 +1,12 @@
 # Changelog and findings
+## Land villages (Dec 28, 2026)
+- With Navigation (which unlocks the Town Hall), 40+ people and room under `automation.towns.max`, the land automation claims out to distant deposits, founds a town and lays a road home. `automation.towns.land: false` turns it off.
+- Not yet measured in a long game or seen in a browser. Towns still share one stockpile.
+
+## Roads take their own tiles (Dec 28, 2026)
+- A tile with a built road takes no building or Great Work. "Road to here" goes round buildings where it can and never paves under one.
+- Not changed: the drawn footpaths (cosmetic), and old saves keep any building already on a road.
+
 
 ## Web Worker (opt in: add `?worker` to the address)
 - `worker.js` runs the engine (modules.json `"engine"`) and owns the clock; `host.js` is the page's side. The page draws and saves a copy of the state and sends commands.

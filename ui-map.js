@@ -12,7 +12,7 @@ const clampZoom = z => Math.max(zmin(), Math.min(ZMAX, z));
 
 function tapTile(k) { // placing = key of the tile whose building is being moved
     const t = S.own[k];
-    if (placing !== null && t && !t.b) {
+    if (placing !== null && t && isFree(t)) {
         const src = S.own[placing], b = bOf(src.b), c = moveCost(S, b);
         if (!allowed(b, t.x, t.y)) { renderMap(); $("tile-info").textContent = `${b.name} can't go on that tile.`; return; }
         if (!afford(S, c)) { placing = null; return renderMap(); }

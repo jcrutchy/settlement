@@ -44,7 +44,7 @@ function workBlock(S, id, key) {
     return W.done[id] || workTile(S, key) ? null : "Needs a free, dry tile";
 }
 function workTile(S, key) {
-    const ok = t => t && !t.b && !t.gw && TD[terrainAt(t.x, t.y)].buildable !== false;
+    const ok = t => t && isFree(t) && TD[terrainAt(t.x, t.y)].buildable !== false;
     if (key && ok(S.own[key])) return key;
     let best, near = Infinity; for (const k in S.own) { const t = S.own[k]; if (!ok(t)) continue; const d = Math.hypot(t.x - S.center.x, t.y - S.center.y); if (d < near) { near = d; best = k; } }
     return best;

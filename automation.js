@@ -273,7 +273,7 @@ function autoClaim(S, force, reserve) { // when building space runs out, or a wa
     const ai = S.pid > 0; // a neighbour also keeps its frontier open: a settlement that lets itself be boxed in has nowhere left to grow
     const open = ai ? frontier(S).length : Infinity, cramped = open < ((G.ai && G.ai.minFrontier) || 12);
     const X = expandOf(S); // the expansion level sets how many spare building tiles to keep in hand, and how much cash to hold beyond the price
-    if (!force && !goal.size && !cramped && !shore && owned(S).filter(t => !t.b && !TD[terrainAt(t.x, t.y)].water).length >= (X.spare ?? 2)) return false;
+    if (!force && !goal.size && !cramped && !shore && owned(S).filter(t => isFree(t) && !TD[terrainAt(t.x, t.y)].water).length >= (X.spare ?? 2)) return false;
     const c = claimCost(S); if (!afford1(S, c, force ? 1 : (X.margin ?? 1.5)) || !keeps(S, c, reserve)) return false;
     const toward = (x, y) => { // how close is the nearest tile of a wanted terrain (0 = this one)
         if (!goal.size) return 99;
@@ -432,6 +432,40 @@ function townPlan(S) { // a shore worth founding a colony town on: Navigation is
     return best;
 }
 
+// Land villages: with room under the town limit, pick a spot with good deposits well away from every town, claim a line of tiles out to it, found a Town Hall and lay a road back.
+// S.village = { x, y } while claiming towards a site, { road: [x, y] } while the road is still to be paid for.
+function villageSite(S) { // the unowned spot just beyond the Town Hall spacing with the most deposits round it (one you lack counts most), nearer the capital preferred
+    const b = bOf("townhall"), tw = towns(S), c = S.center; let best = null, top = 0;
+    for (let dy = -18; dy <= 18; dy++) for (let dx = -18; dx <= 18; dx++) {
+        const p = { x: c.x + dx, y: c.y + dy }, d = townDist(tw, p); if (d <= b.spacing || d > b.spacing + 5 || WS.owner.has(K(p.x, p.y)) || TD[terrainAt(p.x, p.y)].water || !allowed(b, p.x, p.y)) continue;
+        let sc = 0;
+        for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) { const tid = terrainAt(p.x + i, p.y + j); for (const q of G.deposits) if (dterr(q).includes(tid)) sc += S.dep[q.id].cap ? 0.1 : 1; }
+        sc -= 0.3 * dist(p, c); if (sc > top) { top = sc; best = { x: p.x, y: p.y }; }
+    }
+    return best;
+}
+
+function villageStep(S, R, rs) {
+    const T = (G.automation && G.automation.towns) || {}; let v = S.village;
+    if (v && v.road) { // pay for the road home when it can be afforded
+        const home = [S.center], p = roadRoute(S, v.road[0], v.road[1], home); if (!p) { delete S.village; return false; }
+        if (!afford1(S, p.cost, 1.5) || !keeps(S, p.cost, rs)) return false;
+        spend(S, p.cost); p.tiles.forEach(t => { t.r = 1; }); S.rev++; RUN(S).hc = null; delete S.village; Settlement.emit("changed", S); return true;
+    }
+    if (!T.land || !S.unlocked["bld:townhall"] || towns(S).length - 1 >= (T.max ?? 2) || S.pop < (T.minPop ?? 40)) return false;
+    const b = bOf("townhall");
+    if (canPlace(S, b)) { // there is land far enough out: found the town
+        const before = new Set(towns(S).map(p => K(p.x, p.y))); if (!buyBuilding(S, b, rs, R)) return false;
+        const t = towns(S).find(p => !before.has(K(p.x, p.y))); if (t) S.village = { road: [t.x, t.y] }; return true;
+    }
+    if (!v) { if (S.time < (S.villageWait || 0)) return false; v = villageSite(S); if (!v) { S.villageWait = S.time + 600; return false; } S.village = v; }
+    const c = claimCost(S); if (!afford1(S, c, 1.5) || !keeps(S, c, rs)) return false;
+    let best = null, bd = owned(S).reduce((m, t) => Math.min(m, Math.hypot(t.x - v.x, t.y - v.y)), Infinity); // only a claim that gets closer
+    owned(S).forEach(t => nb4.forEach(([i, j]) => { const x = t.x + i, y = t.y + j, d = Math.hypot(x - v.x, y - v.y); if (d < bd && claimable(S, x, y)) { bd = d; best = [x, y]; } }));
+    if (!best) { delete S.village; S.villageWait = S.time + 600; return false; } // the way is blocked, or we are there and it did not suit
+    return autoDo(S, () => claimAt(S, best[0], best[1]));
+}
+
 function berthBuilding(S, id) { // the cheapest building you could place now that gives berths to this pool
     let best = null, bc = Infinity;
     G.buildings.forEach(b => { if (b.auto === false || !S.unlocked["bld:" + b.id] || !b.effects.some(e => e.type === "berths" && e.pool === id) || !canPlace(S, b)) return; const c = sum(b.cost); if (c < bc) { bc = c; best = b; } });
@@ -503,7 +537,7 @@ const AUTO_STEPS = {
     housing: (S, R, rs, a) => { const w = waterPlan(S); if (w && (canPlace(S, w) ? buyBuilding(S, w, rs, R) : !!a.claim && autoClaim(S, true, rs))) return true; return autoHousing(S, rs); },
     welfare: (S, R, rs) => { const b = welfarePlan(S); return b ? buyBuilding(S, b, rs, R) : false; },
     policy: (S, R, rs) => autoPolicy(S, R, rs),
-    land: (S, R, rs) => autoClaim(S, false, rs),
+    land: (S, R, rs) => villageStep(S, R, rs) || autoClaim(S, false, rs),
     sea: (S, R, rs) => autoSea(S, R, rs),
     military: (S, R, rs) => autoMilitary(S, R, rs)
 };

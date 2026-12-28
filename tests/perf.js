@@ -15,7 +15,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); 
     ok(A.run(`owned(__S).length === 1`), "replacing S.own altogether is noticed");
     A.run(`__S = startNew(7, __S, GP.newGame.presets.find(p => p.id === "relaxed").values); for (const k in __S.auto) __S.auto[k] = true;`); A.tick(900, true);
     // canPlace against the plain, uncached rule, for every building, at several moments
-    const ref = `G.buildings.every(b => { const tw = b.spacing ? towns(__S) : null; const want = Object.values(__S.own).some(t => !t.b && allowed(b, t.x, t.y) && !heldFrom(__S, t, b) && (!tw || spaceOk(b, tw, t))); return canPlace(__S, b) === want; })`;
+    const ref = `G.buildings.every(b => { const tw = b.spacing ? towns(__S) : null; const want = Object.values(__S.own).some(t => isFree(t) && allowed(b, t.x, t.y) && !heldFrom(__S, t, b) && (!tw || spaceOk(b, tw, t))); return canPlace(__S, b) === want; })`;
     ok(A.run(ref), "canPlace agrees with the uncached rule for every building");
     A.tick(900, true); ok(A.run(ref), "and later in the game, after more claims and buildings");
     console.log(fails ? fails + " FAILED" : "all passed"); process.exit(fails ? 1 : 0);

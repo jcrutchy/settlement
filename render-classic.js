@@ -66,7 +66,7 @@
                 c.globalAlpha = 0.32; c.fillStyle = f.color; c.fillRect(px, py, z + 0.5, z + 0.5); c.globalAlpha = 0.9; c.strokeStyle = f.color; c.lineWidth = 1; c.strokeRect(px + 0.5, py + 0.5, z - 1, z - 1); c.globalAlpha = 1;
                 if (f.b && z >= 20) text(c, world, f.b === "center" ? f.icon : world.building(f.b).icon || "🏗️", px + z / 2, py + z / 2 + 1, Math.floor(z * 0.62));
             }
-            if (moving && o && !o.b && world.allowed(moving, x0 + x, y0 + y)) movable.push(px, py);
+            if (moving && o && isFree(o) && world.allowed(moving, x0 + x, y0 + y)) movable.push(px, py);
             if (sel === world.key(x0 + x, y0 + y)) { c.strokeStyle = "#e2e8f0"; c.lineWidth = 2; c.strokeRect(px + 1, py + 1, z - 2, z - 2); }
         }
 

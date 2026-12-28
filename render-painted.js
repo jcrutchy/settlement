@@ -507,7 +507,7 @@
             }
             if (dash.length) { c.setLineDash([3, 3]); c.strokeStyle = "#f59e0b"; c.lineWidth = 1.5; c.beginPath(); for (let i = 0; i < dash.length; i += 2) c.rect(dash[i] + 1, dash[i + 1] + 1, z - 2, z - 2); c.stroke(); c.setLineDash([]); }
         }
-        if (moving) { c.strokeStyle = "#34d399"; c.lineWidth = 2; c.beginPath(); for (const t of ol) if (!t.b && world.allowed(moving, t.x, t.y)) c.rect(PX(t.x) + 1, PY(t.y) + 1, z - 2, z - 2); c.stroke(); }
+        if (moving) { c.strokeStyle = "#34d399"; c.lineWidth = 2; c.beginPath(); for (const t of ol) if (isFree(t) && world.allowed(moving, t.x, t.y)) c.rect(PX(t.x) + 1, PY(t.y) + 1, z - 2, z - 2); c.stroke(); }
         if (sel) { const p = String(sel).split(","); c.strokeStyle = "#f8fafc"; c.lineWidth = 2; c.strokeRect(PX(+p[0]) + 1, PY(+p[1]) + 1, z - 2, z - 2); }
     }
 
