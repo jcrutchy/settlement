@@ -36,7 +36,7 @@ function updateColony() {
     });
     const lp = militaryPower(S, "land"), sp = militaryPower(S, "sea"), anyWar = info.some(x => x.d.role === "war" && (x.pi.cap > 0 || x.p.n > 0));
     set("col-power", anyWar ? `⚔️ Strength: ${Math.round(lp)} on land, ${Math.round(sp)} at sea (berthed, fed units only). Soldiers fight when you declare war on a neighbour.` : "");
-    const nt = towns(S).length - 1, lk = nt ? ` Goods from your ${nt} colony town${nt === 1 ? "" : "s"} reach home at ${Math.round(colonyLink(S) * 100)}%; transport boats raise that.` : "";
+    const nt = overseasTowns(S).length, lk = nt ? ` Goods from your ${nt} overseas town${nt === 1 ? "" : "s"} reach home at ${Math.round(colonyLink(S) * 100)}%; transport boats raise that.` : "";
     set("col-hint", `${seaReach(S).size} shore tiles are in reach of your ports (ringed on the map). Tap one and press Settle by sea; it costs the claim price plus a little per tile sailed.${nt || S.unlocked["bld:townhall"] ? " With Navigation, Found a town by sea adds a Town Hall to the price (12+ tiles from any town)." : ""}${lk}`);
     const free = poolInfo(S, cp).free, sb = $("sea-btn"); if (sb && sb.style.display !== "none" && selTile) { const [x, y] = selTile.split(",").map(Number), tg = seaTarget(S, x, y); if (tg) sb.disabled = free < 1 || !afford(S, tg.cost); }
     const tb = $("town-btn"); if (tb && tb.style.display !== "none" && selTile) { const [x, y] = selTile.split(",").map(Number), tt = seaTarget(S, x, y, true); if (tt) tb.disabled = free < 1 || !afford(S, tt.cost); }

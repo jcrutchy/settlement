@@ -1,6 +1,10 @@
 # Changelog and findings
+## Saving for land (Dec 28, 2026)
+- Fixed: a settlement with no free tiles could stop growing because converters (sawyers, charcoal burners) ate the wood needed for the next claim. Job automation now stands them down while that price is short and arriving slowly, but only after land has all but stopped (under 2 claims in 15 minutes).
+
 ## Land villages (Dec 28, 2026)
 - With Navigation (which unlocks the Town Hall), 40+ people and room under `automation.towns.max`, the land automation claims out to distant deposits, founds a town and lays a road home. `automation.towns.land: false` turns it off.
+- Fixed: land villages were treated as overseas colonies (20% delivered without boats). A town joined by land now sends goods by cart: less the longer the walk, more by road (`map.cart`).
 - Not yet measured in a long game or seen in a browser. Towns still share one stockpile.
 
 ## Roads take their own tiles (Dec 28, 2026)

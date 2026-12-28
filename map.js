@@ -224,18 +224,33 @@ function travelFrom(S, src) { // returns tile => cost
 const landOf = bid => { if (!bid || bid === "center") return 0; const b = bOf(bid); return b.land ?? (b.effects.some(e => e.type === "housing") ? 2 : 4); };
 const landShare = bid => Math.min(1, landOf(bid) / (G.map.landPerTile || 16));
 
+// Towns joined to the capital by your own land send goods home by cart: the further the walk (roads make it shorter), the less gets through, down to map.cart.min.
+// A town cut off from the capital is overseas and needs transport boats (colonyLink in pools.js).
+const cartRule = () => ({ free: 6, penalty: 0.03, min: 0.4, ...(G.map.cart || {}) });
+function landReach(S) { // keys of the tiles you can walk to from the capital over your own land
+    const c = S.center, seen = new Set([K(c.x, c.y)]), q = [c];
+    for (let i = 0; i < q.length; i++) for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const k = K(q[i].x + dx, q[i].y + dy), t = S.own[k]; if (t && !seen.has(k)) { seen.add(k); q.push(t); } }
+    return seen;
+}
+const overseasTowns = S => { const tw = towns(S); if (tw.length < 2) return []; const r = landReach(S); return tw.slice(1).filter(t => !r.has(K(t.x, t.y))); };
+function townLinks(S) { // for each of towns(S), the share of its goods that reaches the capital
+    const tw = towns(S); if (tw.length < 2) return [1];
+    const reach = landReach(S), walk = travelFrom(S, [S.center]), R = cartRule(), sea = typeof colonyLink === "function" ? colonyLink(S) : 1;
+    return tw.map((t, i) => !i ? 1 : reach.has(K(t.x, t.y)) ? Math.max(R.min, 1 - R.penalty * Math.max(0, walk(t) - R.free)) : sea);
+}
+
 function haul(S, id) { // delivery efficiency: mean distance from owned deposit tiles to the nearest depot
     if (!RUN(S).hc) {
         RUN(S).hc = {};
-        const ts = owned(S), depots = ts.filter(t => isDepot(t.b)), M = G.map, tw = towns(S), lk = tw.length > 1 && typeof colonyLink === "function" ? colonyLink(S) : 1;
-        const colonial = t => { let bi = 0, bd = Infinity; tw.forEach((q, i) => { const d = dist(t, q); if (d < bd) { bd = d; bi = i; } }); return bi > 0; }; // nearer a colony town than the capital
+        const ts = owned(S), depots = ts.filter(t => isDepot(t.b)), M = G.map, tw = towns(S), lk = townLinks(S);
+        const colonial = t => { let bi = 0, bd = Infinity; tw.forEach((q, i) => { const d = dist(t, q); if (d < bd) { bd = d; bi = i; } }); return bi; }; // which town a tile is nearest to (0: the capital)
         const rr = typeof roadReach === "function" ? roadReach(S) : null; // roads (roads.js) make a deposit tile nearer to a depot than the crow flies, once you have the tech and a road to it
         const mines = minesOf(ts), near = travelFrom(S, depots);
         G.deposits.forEach((d, i) => {
             const mine = mines[i];
             const avg = mine.length ? mine.reduce((a, t) => a + Math.min(rr ? rr.via(t) : Infinity, near(t)), 0) / mine.length : 0;
             let eff = Math.max(M.minEfficiency, 1 - M.distancePenalty * Math.max(0, avg - M.freeRadius));
-            if (lk < 1 && mine.length) eff *= mine.reduce((a, t) => a + (colonial(t) ? lk : 1), 0) / mine.length; // goods from colony land reach home only as fast as the boats allow (pools.js)
+            if (tw.length > 1 && mine.length) eff *= mine.reduce((a, t) => a + lk[colonial(t)], 0) / mine.length; // goods from another town's land must still get home, by cart or boat
             const open = mine.length ? mine.reduce((a, t) => a + 1 - landShare(t.b), 0) / mine.length : 1;
             RUN(S).hc[d.id] = { avg, eff, open, road: !!rr };
         });

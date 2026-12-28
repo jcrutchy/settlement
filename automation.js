@@ -64,6 +64,18 @@ const sustain = (S, d) => { // workers a regrowing deposit can feed without bein
     return cap > 0 ? Math.max(1, Math.floor(d.regrow * cap / (2 * rate))) : 0;
 };
 
+// Boxed in with the next tile too dear: the resources that are short for it and arriving too slowly (over five minutes).
+// Converters would otherwise eat them as fast as they come in, and the settlement could never grow again.
+function boxedShort(S, R) {
+    if (!claimOk(S) || freeTiles(S)) return [];
+    const B = S.boxed || (S.boxed = { n: S.claims, t: S.time, slow: false }); // only step in when land has all but stopped: under 2 claims in the last quarter hour
+    if (S.time - B.t >= 900) { B.slow = S.claims - B.n < 2; B.n = S.claims; B.t = S.time; }
+    if (!B.slow) return [];
+    const c = claimCost(S);
+    return Object.keys(c).filter(k => S.res[k] < Math.min(c[k] * 1.6, capOf(S, k) * 0.95) && netOf(R, k) < c[k] / 300);
+}
+const feedsNeed = j => Object.keys(j.outputs).some(k => G.pop.needs[k]); // food makers are never stood down to save for land
+
 function autoTrim(S) { // release a worker from an input-starved job or an over-staffed deposit so it can be reassigned elsewhere
     for (const d of G.deposits) { // finite deposit used up: its workers produce nothing
         if (d.regrow || S.dep[d.id].amt >= 1) continue;
@@ -73,6 +85,11 @@ function autoTrim(S) { // release a worker from an input-starved job or an over-
     const R = flows(S, 1).R, flo = surplusFloor(S);
     // with nobody idle and something wanted still short, workers parked on full stockpiles are the only ones to move, so accept a thin surplus
     const slack = getIdle(S) === 0 && Object.entries(wants(S)).some(([k, v]) => S.res[k] < v && netOf(R, k) < 0.3) ? AT(S, "slackThin") : AT(S, "slackNorm");
+    for (const k of boxedShort(S, R)) { // stand down half of the biggest job eating it
+        const j = G.jobs.filter(x => x.inputs && x.inputs[k] && S.jobs[x.id] > 0 && !feedsNeed(x)).sort((a, b) => S.jobs[b.id] * b.inputs[k] - S.jobs[a.id] * a.inputs[k])[0];
+        if (!j) continue;
+        const n = Math.ceil(S.jobs[j.id] / 2); S.jobs[j.id] -= n; S.rev++; RUN(S).autoNote = true; log(S, `released ${n > 1 ? n : "a"} ${j.name}${n > 1 ? "s" : ""}: saving ${RES[k].name.toLowerCase()} for more land.`); RUN(S).autoNote = false; return true;
+    }
     for (const j of G.jobs) { // everything this job makes is full and in surplus: let a twentieth of them go, at most every ten seconds, so a full stockpile that is about to be spent does not empty the job and refill it in a loop
         const ks = Object.keys(j.outputs);
         // a processing job with everything it makes full has stopped (see flows), so it shows no surplus; with nobody idle it is just parked workers
@@ -99,10 +116,11 @@ function autoAssign(S) { // put idle settlers where something is actually needed
     let did = false, idle = getIdle(S);
     const flo = surplusFloor(S);
     while (idle > 0) { // each pass re-plans, then moves a batch (a twelfth of the idle) so thousands of idle settlers cost a dozen passes, not thousands
-        const R = flows(S, 1).R, want = wants(S); let best = null, top = 0, bestNeed = Infinity;
+        const R = flows(S, 1).R, want = wants(S), saving = boxedShort(S, R); let best = null, top = 0, bestNeed = Infinity;
         G.jobs.forEach(j => {
             if (!S.unlocked["job:" + j.id] || S.jobs[j.id] >= slotCap(S, j)) return;
             if (j.deposit && !(S.dep[j.deposit].cap > 0 && S.dep[j.deposit].amt > 1)) return;
+            if (j.inputs && !feedsNeed(j) && saving.some(k => j.inputs[k])) return;
             if (j.deposit && DEP[j.deposit].regrow && workersOn(S, DEP[j.deposit]) >= sustain(S, DEP[j.deposit])) return; // more hands would only strip the deposit
             if (Object.keys(j.inputs || {}).some(k => jobStock(S, j, k, flo) < AT(S, "inputMin") || (netOf(R, k) < 0 && S.res[k] < AT(S, "inputCapFrac") * capOf(S, k) && S.res[k] < AT(S, "inputCoverSec") * j.inputs[k] * (S.jobs[j.id] + 1)))) return; // would stand idle, or deepen a shortage of its input (a stock that covers five minutes of work is fine)
             let score = 0, need = Infinity;
@@ -489,7 +507,7 @@ function fleetStep(S, id, want, rs, R) { // grows a fleet pool towards want: a b
 
 function autoTransport(S, R, rs) { // with colony towns, keep goods flowing home: transport boats up to what the colonies can use, and a harbour for their berths
     if (typeof colonyLink !== "function") return false;
-    const n = towns(S).length - 1; if (n < 1 || colonyLink(S) >= 1) return false;
+    const n = overseasTowns(S).length; if (n < 1 || colonyLink(S) >= 1) return false;
     const want = n * (((G.land || {}).link || {}).maxBoats ?? 2); let acted = false;
     (G.pools || []).filter(p => p.role === "haul").forEach(d => { if (!acted) acted = fleetStep(S, d.id, want, rs, R); });
     return acted;
