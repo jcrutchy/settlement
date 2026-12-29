@@ -8,7 +8,7 @@ let failed = 0; const ok = (c, m) => { console.log((c ? "  ok   " : "FAIL ") + m
     for (let i = 0; i < 3600; i++) A.tick(1, true);
     run(`__S.pop = Math.max(__S.pop, 1000); __S.auto = {}`);
     const finish = () => run(`(() => { const S = __S; for (let i = 0; i < 20000 && S.works.site; i++) { for (const r of G.resources) S.res[r.id] = capOf(S, r.id); __S.pop = Math.max(__S.pop, 1000); stepWorks(S, 5); } return !S.works.site; })()`);
-    const free = () => run(`(() => { const S = __S, t = Object.values(S.own).find(t => t.b && t.b !== "center"); if (!workTile(S)) { S.bld[t.b]--; t.b = null; S.rev++; } })()`);
+    const free = () => run(`(() => { const S = __S, t = Object.values(S.own).find(t => t.b && !t.r && t.b !== "center"); if (!workTile(S)) { S.bld[t.b]--; t.b = null; S.rev++; } })()`);
     for (const id of ["great_aqueduct", "great_storehouse", "great_cathedral", "great_forest", "monument"]) {
         free(); ok(run(`startWork(__S, "${id}")`) && finish() && run(`!!__S.works.done["${id}"]`), id + " can be started and finished");
     }

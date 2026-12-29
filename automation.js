@@ -236,7 +236,7 @@ function depotPlan(S) { // workers are hauling over long distances: a depot buil
     let best = null, topGain = AT(S, "depotMinGain");
     G.buildings.filter(b => b.auto !== false && S.unlocked["bld:" + b.id] && b.effects.some(e => e.type === "depot")).forEach(b => {
         const t = bestTile(S, b.id); if (!t) return;
-        const before = score(); t.b = b.id; RUN(S).hc = null; const gain = score() - before; t.b = null; RUN(S).hc = null;
+        const before = score(); putOn(t, b.id); RUN(S).hc = null; const gain = score() - before; takeFrom(t); RUN(S).hc = null;
         if (gain > topGain) { topGain = gain; best = b; }
     });
     return best;

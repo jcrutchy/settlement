@@ -31,7 +31,7 @@ function build(S, id) { // auto-places on the best free tile; returns the tile, 
     const b = bOf(id), c = costOf(S, b), t = bestTile(S, id);
     if (!t) { log(S, `No free tile suits ${b.name}${b.terrain ? " (needs " + b.terrain.join("/") + ")" : ""}${b.near ? " (must be next to " + b.near.join("/") + ")" : ""}.`); return null; }
     if (!afford(S, c)) return null;
-    spend(S, c); t.b = id; S.bld[id]++; S.rev++; RUN(S).hc = null;
+    spend(S, c); putOn(t, id); S.bld[id]++; S.rev++; RUN(S).hc = null;
     log(S, `Built ${b.name} (${S.bld[id]}) at ${t.x},${t.y}.`); checkUnlocks(S); Settlement.emit("built", S, t, id); Settlement.emit("changed", S); return t;
 }
 
@@ -40,7 +40,7 @@ function demolish(S, key) { // removes the building on tile key (never the town 
     if (!t || !t.b || t.b === "center") return false;
     const b = bOf(t.b), refund = frac(scaled(b.cost, b.growth || {}, S.bld[b.id] - 1), 0.5);
     for (const k in refund) S.res[k] = Math.min(capOf(S, k), S.res[k] + refund[k]);
-    t.b = null; S.bld[b.id]--; S.rev++; RUN(S).hc = null;
+    takeFrom(t); S.bld[b.id]--; S.rev++; RUN(S).hc = null;
     G.jobs.forEach(j => { if (S.jobs[j.id] > slotCap(S, j)) S.jobs[j.id] = slotCap(S, j); }); // workers lose their slots
     log(S, `Demolished ${b.name}.`); checkUnlocks(S); Settlement.emit("demolished", S, t); Settlement.emit("changed", S); return true;
 }
@@ -80,7 +80,7 @@ function seedStart(S, opts, val, withAuto) { // applies the start options (settl
         const v = val(o);
         if (o.kind === "auto") { if (withAuto) S.auto[o.auto] = !!v; }
         else if (o.kind === "settlers") S.pop = v;
-        else if (o.kind === "building") for (let k = 0; k < v; k++) { const t = bestTile(S, o.building); if (!t) break; t.b = o.building; S.bld[o.building]++; }
+        else if (o.kind === "building") for (let k = 0; k < v; k++) { const t = bestTile(S, o.building); if (!t) break; putOn(t, o.building); S.bld[o.building]++; }
     });
     RUN(S).hc = null;
     opts.filter(o => o.kind === "resource").forEach(o => { S.res[o.resource] = Math.min(capOf(S, o.resource), val(o)); });
@@ -88,7 +88,7 @@ function seedStart(S, opts, val, withAuto) { // applies the start options (settl
 
 function moveBuilding(S, srcKey, dstKey) { // moves the building on one of your tiles to another empty tile and pays for it; the caller has checked it is allowed and affordable
     const src = S.own[srcKey], t = S.own[dstKey], b = bOf(src.b);
-    if (t.gw || t.r) return false; spend(S, moveCost(S, b)); t.b = src.b; src.b = null; S.rev++; RUN(S).hc = null;
+    if (t.gw || t.r) return false; spend(S, moveCost(S, b)); putOn(t, src.b); takeFrom(src); S.rev++; RUN(S).hc = null;
     log(S, `Moved ${b.name}.`);
 }
 

@@ -87,7 +87,7 @@ function roadsAll(S) { // everyone's roads in one: your own network, then each r
 }
 
 // --- BUILT ROADS ---
-// A road you pay for is a mark on your tile (t.r), saved and taken with the tile. The tile is then the road's: nothing is built on it (isFree in map.js). Travel over it is cheap (travelFrom in map.js), so placement, claiming and hauling follow it.
+// A road you pay for is a mark on your tile (t.r), saved and taken with the tile. A road may cross a built tile, which keeps its building; nothing new is built on a road tile (isFree in map.js). Travel over it is cheap (travelFrom in map.js), so placement, claiming and hauling follow it.
 function roadRoute(S, x, y, from_ = towns(S)) { // the cheapest way over your own tiles from a town to (x, y): { tiles still needing road, cost }, or null when there is nothing to build
     if (!S.own[K(x, y)]) return null;
     const best = new Map(), from = new Map(), q = [];
@@ -96,12 +96,13 @@ function roadRoute(S, x, y, from_ = towns(S)) { // the cheapest way over your ow
         const u = q[i]; if (!u) continue;
         for (const [dx, dy] of nb4) {
             const v = S.own[K(u.x + dx, u.y + dy)]; if (!v) continue;
-            const water = TD[terrainAt(v.x, v.y)].water, c = best.get(K(u.x, u.y)) + (v.r ? 0.05 : moveCost1(v.x, v.y) * (water ? 3 : 1) * (v.b || v.gw ? 4 : 1)) // go round buildings where there is a way;
+            if (!v.r && v.b && (v.x !== x || v.y !== y) && (bOf(v.b)?.size || [0]).every(n => n >= 1)) continue; // fills its tile: no way through
+            const water = TD[terrainAt(v.x, v.y)].water, c = best.get(K(u.x, u.y)) + (v.r ? 0.05 : moveCost1(v.x, v.y) * (water ? 3 : 1) * (v.b || v.gw ? 4 : 1)) // open ground is preferred, but a road can pass between buildings
             if (c < (best.get(K(v.x, v.y)) ?? Infinity)) { best.set(K(v.x, v.y), c); from.set(K(v.x, v.y), u); q.push(v); }
         }
     }
     const tiles = []; if (!best.has(K(x, y))) return null;
-    for (let t = S.own[K(x, y)]; t; t = from.get(K(t.x, t.y))) if (!t.r && !t.b && !t.gw) tiles.push(t); // never paved under a building: the road passes its door
+    for (let t = S.own[K(x, y)]; t; t = from.get(K(t.x, t.y))) if (!t.r && !t.gw && !(t.b && (t.b === "center" || bOf(t.b).town))) tiles.push(t); // a built tile keeps its building, with the road running between
     if (!tiles.length) return null;
     const per = G.map.roads.build || { stone: 4, wood: 2 }, units = tiles.reduce((n, t) => n + (TD[terrainAt(t.x, t.y)].water ? 3 : TD[terrainAt(t.x, t.y)].move || 1), 0);
     return { tiles, cost: Object.fromEntries(Object.entries(per).map(([k, v]) => [k, Math.ceil(v * units)])) };

@@ -6,7 +6,7 @@ let animOn = false; // a repaint loop is running (animated renderers, or flow li
 function recenter() { cam = { x: S.center.x + 0.5, y: S.center.y + 0.5 }; }
 
 const FLOW_MS = 30, SKY_MS = 80; // repaint interval for the flow lines alone, and for drifting clouds and villagers alone
-const ZMIN = 2, ZMAX = 224, ZFAR = 6; // zoom range (pixels per tile); below ZFAR the renderer plugins are bypassed for a fast flat view
+const ZMIN = 2, ZMAX = 448, ZFAR = 6; // zoom range (pixels per tile); below ZFAR the renderer plugins are bypassed for a fast flat view
 const zmin = () => { const w = $("map") ? $("map").clientWidth : 0; return WMAP && w ? Math.max(0.02, Math.min(ZMIN, w / WMAP.w)) : ZMIN; }; // on a real-world map you can zoom out until the whole world is as wide as the screen
 const clampZoom = z => Math.max(zmin(), Math.min(ZMAX, z));
 
@@ -60,7 +60,7 @@ function renderMap() { // info line and buttons, then the canvas
     if (!mv && xy) {
         const tid = terrainAt(xy[0], xy[1]), ds = G.deposits.filter(q => dterr(q).includes(tid));
         const ll = tileLL(xy[0], xy[1]);
-        msg = `${tid} (${xy[0]}, ${xy[1]})${ll ? " · " + fmtLL(ll) : ""}${ds.map(d => ` · ${tileCap(d, xy[0], xy[1])} ${d.name.toLowerCase()}`).join("")} · ${t ? (t.b ? (t.b === "center" ? "town centre" : bOf(t.b).name) : "yours, empty") : foreignAt(S, xy[0], xy[1]) ? "held by " + foreignAt(S, xy[0], xy[1]).name : claimable(S, xy[0], xy[1]) ? "next to your land" : seaTarget(S, xy[0], xy[1]) ? "shore in reach of your ports" : TD[tid].water && nb4.some(([dx, dy]) => S.own[K(xy[0] + dx, xy[1] + dy)]) ? `too far out to claim on foot (${waterMax(S)} water tiles at most)` : "out of reach"}`;
+        msg = `${tid} (${xy[0]}, ${xy[1]})${ll ? " · " + fmtLL(ll) : ""}${ds.map(d => ` · ${tileCap(d, xy[0], xy[1])} ${d.name.toLowerCase()}`).join("")} · ${t ? (t.b ? (t.b === "center" ? "town centre" : bOf(t.b).name + (t.n ? ` ×${t.n}` : "")) : "yours, empty") : foreignAt(S, xy[0], xy[1]) ? "held by " + foreignAt(S, xy[0], xy[1]).name : claimable(S, xy[0], xy[1]) ? "next to your land" : seaTarget(S, xy[0], xy[1]) ? "shore in reach of your ports" : TD[tid].water && nb4.some(([dx, dy]) => S.own[K(xy[0] + dx, xy[1] + dy)]) ? `too far out to claim on foot (${waterMax(S)} water tiles at most)` : "out of reach"}`;
     }
     const ce = t && !mv && commuteNet(S).at.get(selTile);
     $("tile-info").textContent = ce !== undefined && ce !== false && ce !== null ? `${msg} · commute ${Math.round(ce * 100)}%` : msg;
@@ -700,7 +700,7 @@ function mapSig(force) { // a short string that changes whenever land, buildings
     const now = performance.now();
     if (!force && SIG.S === S && now - SIG.at < 750) return SIG.v;
     let h = 0, n = 0;
-    const tally = st => { const ts = owned(st); for (let i = 0; i < ts.length; i++) { const t = ts[i], b = t.b; n++; h = (Math.imul(h, 31) + t.x * 7919 + t.y * 104729 + (b ? b.length * 131 + b.charCodeAt(0) * 7 + b.charCodeAt(b.length - 1) * 3 : 0)) | 0; } };
+    const tally = st => { const ts = owned(st); for (let i = 0; i < ts.length; i++) { const t = ts[i], b = t.b; n++; h = (Math.imul(h, 31) + t.x * 7919 + t.y * 104729 + (b ? (b.length + 64 * (t.n || 1)) * 131 + b.charCodeAt(0) * 7 + b.charCodeAt(b.length - 1) * 3 : 0)) | 0; } };
     tally(S); (S.rivals || []).forEach(r => tally(r.st));
     SIG.S = S; SIG.at = now; return (SIG.v = `${n}:${h}:${waterMax(S)}:${WS.owner.size}`);
 }

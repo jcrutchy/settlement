@@ -148,6 +148,11 @@ const dist = (a, b) => dxw(a.x, b.x) + Math.abs(a.y - b.y);
 const isDepot = bid => bid === "center" || (!!bid && bOf(bid).effects.some(e => e.type === "depot"));
 
 const isFree = t => !t.b && !t.r && !t.gw; // a tile holds a building, a built road or a Great Work: one of them
+// Small buildings share: up to four of one kind to a tile (t.b the kind, t.n how many when more than one). Wells and others with a reach do not.
+const perTile = id => { const b = id && id !== "center" && bOf(id); return b && b.size && b.size.every(n => n <= 0.34) && !b.effects.some(e => e.type === "water" || e.type === "power") ? 4 : 1; };
+const canShare = (t, id) => t.b === id && (t.n || 1) < perTile(id);
+const putOn = (t, id) => { if (t.b === id) t.n = (t.n || 1) + 1; else t.b = id; };
+const takeFrom = t => { if (t.n > 2) t.n--; else if (t.n) delete t.n; else t.b = null; };
 const freeTiles = (S) => owned(S).filter(isFree).length;
 
 const allowed = (b, x, y) => { // terrain and "next to water"-style placement rules
@@ -317,7 +322,8 @@ function commuteNet(S) { // asked for by every job in every step, so it must cos
 }
 
 function bestTile(S, bid) { // depots go where hauling improves most; everything else hugs the town centre
-    const b = bOf(bid), tw = towns(S), cand = owned(S).filter(t => isFree(t) && allowed(b, t.x, t.y) && !heldFrom(S, t, b) && spaceOk(b, tw, t));
+    const b = bOf(bid), room = owned(S).find(t => canShare(t, bid) && !heldFrom(S, t, b)); if (room) return room; // fill a started cluster first
+    const tw = towns(S), cand = owned(S).filter(t => isFree(t) && allowed(b, t.x, t.y) && !heldFrom(S, t, b) && spaceOk(b, tw, t));
     if (!cand.length) return null;
     const sited = typeof siteFor === "function" && siteFor(S, b, cand, tw); if (sited) return sited;
     const wr = waterRadius(bid), reach = wr || powerRadius(bid);

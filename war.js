@@ -102,7 +102,7 @@ function raid(S, w, rv, byMe) { // false if there was nothing to hit
     const victim = byMe ? rv.st : S, taker = byMe ? S : rv.st;
     const targets = Object.keys(victim.own).map(k => victim.own[k]).filter(t => t.b && !protectedTile(t) && coastal(t)); if (!targets.length) return false;
     const t = targets[Math.floor(hash(Math.floor(S.time), 61 + (byMe ? 1 : 0), S.seed) * targets.length) % targets.length];
-    const name = bOf(t.b).name; victim.bld[t.b] = Math.max(0, (victim.bld[t.b] || 0) - 1); t.b = null;
+    const name = bOf(t.b).name; victim.bld[t.b] = Math.max(0, (victim.bld[t.b] || 0) - 1); takeFrom(t);
     const loot = SEAC().loot ?? 0.02; G.resources.forEach(r => { const amt = (victim.res[r.id] || 0) * loot; if (amt > 0) { victim.res[r.id] -= amt; taker.res[r.id] = Math.min(capOf(taker, r.id), (taker.res[r.id] || 0) + amt); } });
     RUN(victim).hc = null; victim.rev++; trimJobs(victim);
     if (byMe) { w.raided = (w.raided || 0) + 1; warNote(S, w, "raid", t.x, t.y); rv.rel = clamp(relOf(rv) - 0.1, -1, 1); log(S, `🚢 Your warships raided ${rv.name}'s coast (${t.x}, ${t.y}): its ${name} was razed and some of its goods carried off.`, true); }

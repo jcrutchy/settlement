@@ -1,4 +1,17 @@
 # Changelog and findings
+## Shared tiles (Dec 29, 2026)
+- Up to four of the same small building (footprint a third of a tile or less) share a tile. New ones fill a started tile first.
+
+## Building footprints (Dec 29, 2026)
+- `size: [width, depth]` in tiles for buildings in gamedata.json (default half a tile). The painted map draws to it.
+- A road cannot cross a building that fills its whole tile. Maximum zoom doubled.
+
+## Bigger mountains (Dec 29, 2026)
+- On the painted map, many 2 by 2 blocks of clear hills are drawn as one large peak. Drawing only.
+
+## Roads through built tiles (Dec 29, 2026)
+- A road can now cross a tile with a building. The painted map draws that building smaller, in the corners, clear of the road.
+
 ## Saving for land (Dec 28, 2026)
 - Fixed: a settlement with no free tiles could stop growing because converters (sawyers, charcoal burners) ate the wood needed for the next claim. Job automation now stands them down while that price is short and arriving slowly, but only after land has all but stopped (under 2 claims in 15 minutes).
 

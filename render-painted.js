@@ -371,15 +371,34 @@
         };
         const lists = [ol, fl];
         for (const L of lists) for (const o of L) { // [by, kind, cx, s, extra, id, px, py]
-            if (!o.b || FIELD[o.b]) continue; const px = PX(o.x), py = PY(o.y), s = z * 0.82, cx = px + z * 0.5, by = py + z * 0.88;
+            if (!o.b || FIELD[o.b]) continue; const px = PX(o.x), py = PY(o.y);
+            // drawn to its footprint (size in gamedata, tiles). A long building is a row of parts; on a road tile it keeps to the corners, clear of the road
+            const [bw, bh] = (world.building(o.b) || {}).size || (o.b === "center" ? [0.86, 0.86] : [0.5, 0.5]);
+            const long = bw >= 2 * bh, ns = long && o.r && (world.tile(o.x, o.y - 1)?.r || world.tile(o.x, o.y + 1)?.r) && !(world.tile(o.x - 1, o.y)?.r || world.tile(o.x + 1, o.y)?.r);
+            const fs = Math.min(long ? bh * 0.95 : bw, o.r ? 0.42 : 1) * 0.95;
+            const spots = long ? (ns ? [[0.23, 0.45, fs], [0.23, 0.95, fs]] : [[0.25, o.r ? 0.42 : 0.72, fs], [0.75, o.r ? 0.42 : 0.72, fs]])
+                : bw <= 0.34 && o.n > 1 ? [[0.23, 0.45, fs], [0.77, 0.95, fs], [0.77, 0.45, fs], [0.23, 0.95, fs]].slice(0, o.n)
+                : o.r ? [[hash(o.x, o.y, 5) < 0.5 ? 0.23 : 0.77, 0.42, fs]]
+                : [[0.5 + (hash(o.x, o.y, 6) - 0.5) * (1 - bw) * 0.6, Math.min(0.92, 0.55 + fs / 2), fs]];
+            for (const [fx, fy, fs] of spots) { const s = z * fs, cx = px + z * fx, by = py + z * fy;
             if (detail && z >= 14) { shadow(cx, by, s * 1.1, 0.75 * (tall && TALL[o.b] || 1), s * 0.34 * (tall && WIDE[o.b] || 1)); add(o.y - y0, [by, 0, cx, s, 0, o.b, px, py]); } else add(o.y - y0, [by, 4, cx, s, 0, o.b, px, py]);
+            }
         }
         if (detail && opts.scenery) {
             const kind = ids.map(id => id === "forest" ? 1 : id === "hills" ? 2 : id === "orebed" ? 3 : 0);
+            const clear = (x, y) => { const tx = x - x0, ty = y - y0, i = ty * w + tx, o = tx >= 0 && ty >= 0 && tx < w && ty < h ? O[i] || F[i] : world.tile(x, y); return world.terrainAt(x, y) === "hills" && !(o && (o.b || o.r)) && !(RT && RT.has(world.key(x, y))); };
+            const massif = (ax, ay) => hash(ax, ay, 65) < 0.75 && clear(ax, ay) && clear(ax + 1, ay) && clear(ax, ay + 1) && clear(ax + 1, ay + 1);
             for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++) {
                 const i = ty * w + tx, k = kind[idx[i]]; if (!k) continue;
                 const x = x0 + tx, y = y0 + ty, px = PX(x), py = PY(y), o = O[i] || F[i], free = !(o && o.b);
                 if (free && k < 3 && RT && RT.has(world.key(x, y))) continue; // the road goes through the wood
+                if (k === 2) { // many 2 by 2 blocks of clear hills are drawn as one big mountain; blocks sit on even coordinates so they stay put while you pan
+                    const ax = x - (x & 1), ay = y - (y & 1);
+                    if (massif(ax, ay)) {
+                        if (x === Math.max(ax, x0) && y === Math.max(ay, y0)) { const by = PY(ay) + z * 1.85; add(ty, [by, 2, PX(ax) + z, z * (1.9 + 0.3 * hash(ax, ay, 66)), hash(ax, ay, 12) > 0.3]); }
+                        continue;
+                    }
+                }
                 if (k === 1 && small) { const cnt = (hash(x, y, 10) > 0.55 ? 3 : 2) - (free ? 0 : 1); for (let q = 0; q < cnt; q++) { const v = hash(x, y, 20 + q), f = 0.9 + 0.2 * ((v * 47.3) % 1); tb[f < 0.97 ? 0 : f < 1.03 ? 1 : 2].push(px + z * (0.2 + 0.6 * v), py + z * (0.45 + 0.5 * ((v * 13.7) % 1)), z * (0.85 + 0.3 * ((v * 29.1) % 1))); } } // one hash a tree is enough at this size
                 else if (k === 1) { const cnt = (hash(x, y, 10) > 0.55 ? 3 : 2) - (free ? 0 : 1); for (let q = 0; q < cnt; q++) { const cx = px + z * (0.2 + 0.6 * hash(x, y, 20 + q)), by = py + z * (0.45 + 0.5 * hash(x, y, 30 + q)), s = z * (0.85 + 0.3 * hash(x, y, 40 + q)), f = 0.9 + 0.2 * hash(x, y, 50 + q); const oak = tall && hash(x, y, 100 + q) < 0.4; shadow(cx, by, s, oak ? 0.85 : 1, s * (oak ? 0.24 : 0.17)); add(ty, [by, oak ? 6 : 1, cx, s, f]); } }
                 else {
@@ -441,7 +460,7 @@
                     if (lush) { c.fillStyle = "#5c4a40"; c.fillRect(cx + s * 0.18, by - s * 0.62, s * 0.07, s * 0.2); c.fillStyle = "#f4e9c9"; c.fillRect(cx - s * 0.235, by - s * 0.215, s * 0.13, s * 0.13); c.fillStyle = "rgba(40,52,70,.85)"; c.fillRect(cx - s * 0.22, by - s * 0.2, s * 0.1, s * 0.1); }
                 } else if (o[1] === 2) { // peak
                     const snow = (o[4] && rich) || (ser && ser.snow > 0.3 && z >= 12) ? 1 : 0, k = s / z, SW = z * 1.4, SH = z * 1.3;
-                    const sp = sprite(world, `peak|${z}|${snow}|${dprOf()}`, SW, SH, g => paintPeak(g, SW / 2, SH - 1, z, snow));
+                    const sp = k <= 1.5 && sprite(world, `peak|${z}|${snow}|${dprOf()}`, SW, SH, g => paintPeak(g, SW / 2, SH - 1, z, snow));
                     if (sp) c.drawImage(sp.cv, cx - sp.w * k / 2, by - (SH - 1) * k, sp.w * k, sp.h * k); else paintPeak(c, cx, by, s, snow);
                 } else if (o[1] === 3) { ell(cx, by, s, s * 0.75, "#c2703a"); if (rich) ell(cx - s * 0.3, by - s * 0.25, s * 0.4, s * 0.28, "#e7a66a"); }
                 else if (o[1] === 4) { c.fillStyle = o[5] === "center" ? "#efe6cf" : roofOf(o[5]); c.fillRect(o[6] + z * 0.2, o[7] + z * 0.2, z * 0.6, z * 0.6); }
