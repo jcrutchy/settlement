@@ -1,4 +1,19 @@
 # Changelog and findings
+## Auto-play and tier goods (Jan 1, 2027)
+- While a tenth of the settlement is studying, full auto adds a workshop (at most one every 2 minutes) for a consumed good that has run out, and staffs it from the students.
+
+## Droughts and wet seasons (Dec 31, 2026)
+- With pressures on, the last 4 of every 20 minutes are a drought (less food: 15/30/45% by severity) or a wet season (15% more), announced 2 minutes ahead. Farms beside fresh water and the Great Aqueduct soften a drought.
+
+## Carts and town stores (Dec 31, 2026)
+- New Carter job (needs a Town Hall): each adds cart capacity. With idle settlers on automatic, carters are hired and released to match, up to a tenth of the population.
+- Land towns no longer also lose a share of goods to distance. Longer routes slow their carts instead (`map.carts.slow`).
+- Carts show on the map as dots running to the capital: red where the road is full, amber where the capital's stores are. The flow lines switch hides them.
+- A town joined by land holds its surplus locally; carts bring it home at `map.carts` rates (faster by road, wheelwrighting, paving). A full local store wastes the excess. Yours only; overseas towns still use boats. Balance not re-measured.
+## Town flows (Dec 30, 2026)
+- A Towns panel (from the second town) shows each town's share of homes and what it makes and uses a second. Display only: stock is still shared. The split is an estimate from where workplaces, deposits and homes are.
+- `tests/soak.js` now loads Great Works and pollution. The balance baseline has not been re-measured.
+
 ## Shared tiles (Dec 29, 2026)
 - Up to four of the same small building (footprint a third of a tile or less) share a tile. New ones fill a started tile first.
 

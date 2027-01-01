@@ -17,8 +17,29 @@ function pollution(S) { // { at: { "x,y": 0..1 }, homes, fields }: smoke from wo
 const sickNow = S => (S.outbreak || 0) > S.time;
 const pollHealth = S => S.pid || !S.pressure ? 0 : -(POLL_HEALTH[pressureLevel(S)] * Math.min(1, pollution(S).homes * 2) + (sickNow(S) ? 0.2 : 0));
 
+// Droughts and wet seasons: the last 4 minutes of every 20 are a spell, known 2 minutes ahead. Worked out from the clock alone, so replays agree.
+const SPELL_EVERY = 1200, SPELL_LEN = 240, SPELL_WARN = 120, DRY = [0, 0.15, 0.3, 0.45], WET = 0.15;
+function spell(time) { // { kind: "drought" | "wet", now, in: seconds until it starts or ends }, or null
+    const n = Math.floor(time / SPELL_EVERY), t = time - n * SPELL_EVERY, start = SPELL_EVERY - SPELL_LEN;
+    if (t < start - SPELL_WARN) return null;
+    return { kind: (n * 7 + 3) % 5 < 3 ? "drought" : "wet", now: t >= start, in: t >= start ? SPELL_EVERY - t : start - t };
+}
+function spellFood(S) { // what the weather does to food right now (1: nothing). Farms beside a river or lake, and the Great Aqueduct, soften a drought.
+    const w = !S.pid && S.pressure ? spell(S.time) : null; if (!w || !w.now) return 1;
+    if (w.kind === "wet") return 1 + WET;
+    const farms = Object.values(S.own).filter(t => t.b === "farm"), watered = farms.length ? farms.filter(freshBy).length / farms.length : 0;
+    return 1 - DRY[pressureLevel(S)] * (1 - watered) * (S.works && S.works.done.great_aqueduct ? 0.5 : 1);
+}
+Settlement.on("afterStep", (S, dt) => { // tell the player when one is coming and when it starts
+    if (S.pid || !S.pressure) return;
+    const w = spell(S.time), was = spell(S.time - dt); if (!w || (was && was.now === w.now)) return;
+    const dry = w.kind === "drought";
+    log(S, w.now ? (dry ? "Drought: the fields are drying out." : "A wet season: the crops are thriving.") : (dry ? "A drought is coming in two minutes. Fill the stores." : "A wet season is coming in two minutes."), dry);
+});
+
 Settlement.override("flows", (S, dt, next) => {
     const r = next(S, dt);
+    if (r.R.food) r.R.food.p *= spellFood(S);
     if (!S.pid && S.pressure && r.R.food) r.R.food.p *= 1 - POLL_FOOD[pressureLevel(S)] * Math.min(1, pollution(S).fields * 2);
     return r;
 });
@@ -61,12 +82,13 @@ function drawPollution(c, W, H) { // a brown haze over land and water
     }
     c.restore();
 }
+const spellText = S => { const w = S.pressure ? spell(S.time) : null; if (!w) return ""; const name = w.kind === "drought" ? "Drought" : "Wet season"; return ` · ${name} ${w.now ? "for" : "in"} ${Math.ceil(w.in / 60)} min${w.now ? `, food ${Math.round(100 * (spellFood(S) - 1))}%` : ""}`; };
 if (Settlement.panel) Settlement.panel({
     id: "environment", title: "Environment", col: "b", order: 46,
     html: `<label>Pressures <select id="pressure-pick">${PRESSURE_LEVELS.map((n, i) => `<option value="${i}">${n}</option>`).join("")}</select></label><div id="poll-info"></div><div>Clear smoke with a <button type="button" class="pedia-link" data-help="bld:grove">Grove</button> or the <button type="button" class="pedia-link" data-help="work:great_forest">Great Forest</button>.</div>`,
     build() { $("pressure-pick").onchange = e => act("setPressure", e.target.value); },
     update() {
         const p = pollution(S), pc = v => Math.round(100 * v) + "%"; $("pressure-pick").value = String(S.pressure || 0);
-        $("poll-info").textContent = `Smoke at homes ${pc(p.homes)}, at farms ${pc(p.fields)}${sickNow(S) ? " · sickness is spreading" : ""}`;
+        $("poll-info").textContent = `Smoke at homes ${pc(p.homes)}, at farms ${pc(p.fields)}${sickNow(S) ? " · sickness is spreading" : ""}${spellText(S)}`;
     }
 });

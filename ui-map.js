@@ -620,9 +620,10 @@ const skyOn = () => { // drifting clouds are showing, or villagers and smoke are
     const r = curRenderer(); if (!r || !S || !r.options) return false; const o = optsOf(r); return !!NETVIEW || (o.weather !== false && !!skyNow() && !FXOFF.weather) || (!!o.clouds && o.clouds !== "off" && !FXOFF.clouds) || (!!o.life && zoom >= 18 && !FXOFF.villagers) || (!!o.wildlife && zoom >= 8 && zoom >= ZFAR && !FXOFF.wildlife) || (!!o.activity && zoom >= 16 && !FXOFF.activity && activityList().length > 0);
 };
 
+const cartsMoving = () => typeof cartsOn === "function" && cartsOn();
 function syncAnim() { // renderers with animated: true, and the resource flow lines when they are showing, get a repaint every frame while the tab is visible
     if (animOn) return;
-    const want = () => { const r = curRenderer(); return !!((r && r.animated) || flowsOn() || skyOn()); };
+    const want = () => { const r = curRenderer(); return !!((r && r.animated) || flowsOn() || skyOn() || cartsMoving()); };
     if (!want()) return;
     animOn = true;
     let last = 0, cost = 0, failed = false;
@@ -630,7 +631,7 @@ function syncAnim() { // renderers with animated: true, and the resource flow li
         try {
             if (!want()) { animOn = false; return; }
             const r = curRenderer();
-            if (!document.hidden && ((r && r.animated) || now - last >= (flowsOn() ? FLOW_MS : skyNow() ? 40 : SKY_MS)) && now - last >= cost * 3) {
+            if (!document.hidden && ((r && r.animated) || now - last >= (flowsOn() || cartsMoving() ? FLOW_MS : skyNow() ? 40 : SKY_MS)) && now - last >= cost * 3) {
                 last = now; const t0 = performance.now(); drawMap(); cost += (Math.min(performance.now() - t0, 250) - cost) * 0.3;
             }
         } catch (e) { if (!failed) console.error("Settlement: a map animation frame failed", e); failed = true; } // one bad frame must not stop the animation for good
@@ -829,6 +830,7 @@ function drawMap() {
             if (rd.animated) { /* the renderer draws the selection itself */ } else drawSelection(c, W, Hh);
         } else { drawAtmosphere(c, W, Hh, ATMO, true); drawSelection(c, W, Hh); }
         if (flowsOn() && !NETVIEW) drawFlows(c, W, Hh);
+        if (typeof drawCarts === "function" && !NETVIEW) drawCarts(c, W, Hh);
         drawSea(c, W, Hh);
         MAPSEEN = mapSig();
         syncAnim(); // starts or stops the per-frame repaint as the flow lines come into and out of view

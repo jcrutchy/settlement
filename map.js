@@ -241,7 +241,7 @@ const overseasTowns = S => { const tw = towns(S); if (tw.length < 2) return []; 
 function townLinks(S) { // for each of towns(S), the share of its goods that reaches the capital
     const tw = towns(S); if (tw.length < 2) return [1];
     const reach = landReach(S), walk = travelFrom(S, [S.center]), R = cartRule(), sea = typeof colonyLink === "function" ? colonyLink(S) : 1;
-    return tw.map((t, i) => !i ? 1 : reach.has(K(t.x, t.y)) ? Math.max(R.min, 1 - R.penalty * Math.max(0, walk(t) - R.free)) : sea);
+    return tw.map((t, i) => !i ? 1 : reach.has(K(t.x, t.y)) ? (!S.pid && G.map.carts && typeof cartStep === "function") ? 1 : Math.max(R.min, 1 - R.penalty * Math.max(0, walk(t) - R.free)) : sea);
 }
 
 function haul(S, id) { // delivery efficiency: mean distance from owned deposit tiles to the nearest depot

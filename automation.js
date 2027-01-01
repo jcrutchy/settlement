@@ -547,11 +547,21 @@ function autoSea(S, R, rs) { // colonise by sea: build the first port when it is
 
 const AUTO_KEYS = { food: "feed", storage: "storage", research: "research", production: "production", housing: "housing", welfare: "welfare", policy: "policy", land: "claim", sea: "sea", military: "military" };
 
+// Students are spare hands. While a tenth of the settlement studies and a good people use has run out with every workshop staffed, add one, at most every 2 minutes.
+function goodsShort(S, R, rs) {
+    if (S.time < (S.goodsAt || 0) || (S.jobs.student || 0) < S.pop * 0.1) return false;
+    for (const j of G.jobs) {
+        if (!j.slots || !S.unlocked["job:" + j.id] || S.jobs[j.id] < slotCap(S, j) || !Object.keys(j.outputs).some(k => S.res[k] < 1 && R[k].c > 0)) continue;
+        const b = bOf(j.slots.building); if (Object.keys(j.inputs || {}).some(k => S.res[k] < 5) || !S.unlocked["bld:" + b.id] || !canPlace(S, b) || !buyBuilding(S, b, rs, R)) continue;
+        const n = Math.min(S.jobs.student, slotCap(S, j) - S.jobs[j.id]); S.jobs.student -= n; S.jobs[j.id] += n; S.goodsAt = S.time + 120; return true;
+    }
+    return false;
+}
 const AUTO_STEPS = {
     food: (S, R, rs) => { if (autoFeed(S, R)) return true; const f = foodPlan(S, R); return f ? buyBuilding(S, f.b, rs, R) : false; },
     storage: (S, R, rs, a) => { if (autoRoad(S, rs)) return true; const b = storagePlan(S, R); if (!b) return false; return canPlace(S, b) ? buyBuilding(S, b, rs, R) : !!a.claim && autoClaim(S, true, rs); },
     research: (S, R, rs) => autoResearch(S, R, rs),
-    production: (S, R, rs) => { const w = powerPlan(S); if (w && buyBuilding(S, w, rs, R)) return true; const p = producePlan(S, R); return p ? buyBuilding(S, p.b, rs, R) : false; },
+    production: (S, R, rs) => { const w = powerPlan(S); if (w && buyBuilding(S, w, rs, R)) return true; const p = producePlan(S, R); return (p && buyBuilding(S, p.b, rs, R)) || goodsShort(S, R, rs); },
     housing: (S, R, rs, a) => { const w = waterPlan(S); if (w && (canPlace(S, w) ? buyBuilding(S, w, rs, R) : !!a.claim && autoClaim(S, true, rs))) return true; return autoHousing(S, rs); },
     welfare: (S, R, rs) => { const b = welfarePlan(S); return b ? buyBuilding(S, b, rs, R) : false; },
     policy: (S, R, rs) => autoPolicy(S, R, rs),
